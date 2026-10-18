@@ -1,2 +1,5 @@
 # Local game install — large binaries, do not track
 assets/
+
+# Rust build artifacts
+tools/bfstool/target/
