@@ -2,6 +2,7 @@ use std::error::Error;
 
 use clap::{Parser, Subcommand, ValueEnum};
 
+mod archive;
 mod decrypt;
 mod display;
 mod encrypt;
@@ -31,6 +32,9 @@ enum Commands {
     Decrypt(decrypt::Arguments),
     /// Encrypt an archive
     Encrypt(encrypt::Arguments),
+    /// Create an archive from a directory
+    #[clap(visible_alias = "a", visible_alias = "pack")]
+    Archive(archive::Arguments),
 }
 
 #[derive(ValueEnum, Clone, Eq, PartialEq)]
@@ -71,5 +75,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         Commands::Extract(arguments) => extract::run(arguments),
         Commands::Decrypt(arguments) => decrypt::run(arguments),
         Commands::Encrypt(arguments) => encrypt::run(arguments),
+        Commands::Archive(arguments) => archive::run(arguments),
     }
 }

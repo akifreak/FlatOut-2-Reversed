@@ -10,6 +10,7 @@ pub use huffman_dict_entry::{HuffmanDictEntry, HuffmanDictNodeType};
 pub use huffman_helpers::decode_all_names;
 pub use metadata_header::MetadataHeader;
 pub use raw_archive::RawArchive;
+pub use writer::{InputFile, WriteError, hash_name, write_archive};
 
 use crate::ArchivedFileInfo;
 use crate::archive_reader::ReadError::{InvalidHashSize, InvalidMagic, InvalidVersion};
@@ -25,6 +26,7 @@ mod metadata_header;
 /// Utilities to help deserialize metadata
 pub mod metadata_helpers;
 mod raw_archive;
+mod writer;
 
 /// Amount of entries in the hash table
 pub const HASH_SIZE: u32 = 0x3E5;
