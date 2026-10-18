@@ -219,3 +219,57 @@ separate question:
 - Lobby/HUD/scoreboard slot layouts above 8
 
 Needs real clients joining to test.
+
+---
+
+# The actual hard limit: 8 cars per race
+
+`CreateAllPlayers` @ `0x45da40` is where it ends.
+
+```asm
+0x45da4c: LEA EAX, [EBP + 0x628]   ; slot array, inline in the race struct
+0x45dc4a: ADD ECX, 0x44            ; stride 68 bytes per slot
+0x45dc4d: CMP ESI, 0x8             ; hard bound
+0x45dc58: JL  0x0045da60
+```
+
+A **fixed, inline 8-slot array** at struct offset `0x628`, spanning `0x628`-`0x848`.
+The switch inside handles three slot kinds - case 1 local player, case 4 AI, and
+**case 2 network player** (`malloc(0x740)` then `CALL 0x4e2c00`, in the networking
+cluster). So this one loop builds the grid for multiplayer too.
+
+## Why the loop bound cannot simply be patched
+
+Bumping `CMP ESI, 0x8` to `0x10` would walk slots 9-16 across `0x848`-`0xA68`, which
+overlaps fields this very function uses:
+
+| Offset | Use |
+|---|---|
+| `0x9b8` | pointer to the race's player container |
+| `0x9bc` / `0x9c0` / `0x9c4` | begin / end / capacity of the player vector |
+
+Iterating past slot 8 would overwrite those pointers with player data. Raising the real
+limit means relocating the array and fixing every offset that references it - genuine
+binary surgery, not a one-byte patch.
+
+## Two different structures, two different limits
+
+This is why the earlier findings looked contradictory:
+
+| Structure | Kind | Limit |
+|---|---|---|
+| Session player list (`0x820`/`0x824`) | dynamic vector, grows | 15 (4-bit `MaxPublicSlots`) |
+| Race slot array (`0x628`) | **fixed inline array** | **8** |
+
+The lobby genuinely holds 15. Only 8 ever reach the grid.
+
+## Where that leaves the mod
+
+| Layer | Status |
+|---|---|
+| Script player-count caps | defeated - lobby offers and holds 15 |
+| Track starting grids | extended to 16 slots, loader honours patch additions |
+| **Race slot array** | **hard 8, structural** |
+
+The shipped mod is still correct and useful - it just cannot be verified past 8 racers
+without relocating that array.
