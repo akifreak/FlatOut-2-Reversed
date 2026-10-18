@@ -143,3 +143,79 @@ Menus, the garage, cup management and save flow are all script-bound
 **This may be the easier lever entirely.** If lobby and session setup are driven by Lua
 scripts shipped in the `.bfs` archives, raising the player count could be a script edit
 rather than a binary patch. Worth checking before any further disassembly.
+
+---
+
+# RESOLVED — the limit is 15, and it was never 8
+
+Confirmed empirically against the running game.
+
+## Result
+
+**8 was only a script-side default. The engine imposes no 8-player limit.**
+The real ceiling is **15**, because `MaxPublicSlots` is stored in a **4-bit field**.
+
+| Created with | Lobby reports | Why |
+|---|---|---|
+| 9 | 9 | fits in 4 bits |
+| 15 | 15 | `0b1111`, the maximum |
+| 16 | 0 | `0b10000` truncates to `0` |
+| 17 | 1 | `0b10001` truncates to `1` |
+
+16 and 17 wrapping to 0 and 1 is what proves the width — a clamp would have produced
+8 in both cases, and a wider field would have accepted them.
+
+## How it was found
+
+Static analysis could not settle it: `Session:CreateSession()` at `0x4f0020` is only a
+Lua binding stub that dispatches through `(*vtbl + 8)`, and `MaxPublicSlots` is referenced
+solely from a property-name table at `0x698880`. Both dead ends for following the value.
+
+So the answer came from instrumenting the game instead. The lobby sets its dropdown via
+`SetSelectedItem(Players, info.MaxPublicSlots + info.MaxPrivateSlots - 1)`, which renders
+`NO_TEXT` when the index falls outside the list. Widening the list to 2..64 and replacing
+that call with a bucketing snippet turned the UI into a readout of the stored value:
+
+```lua
+local __p = info.MaxPublicSlots
+local __i
+if __p == nil then __i = 1                      -- displays "2"  => nil
+else
+    local __n = __p + (info.MaxPrivateSlots or 0)
+    __i = __n - 1
+    if __i < 1 then __i = 2                     -- displays "3"  => sum <= 1
+    elseif __i > 63 then __i = 63 end           -- displays "64" => sum >= 64
+end
+SetSelectedItem(Players, __i)
+```
+
+Creating a 16-player game displayed `3`, i.e. the field held 0 — not 8. That ruled out
+clamping and pointed straight at truncation, which the 9/15/16/17 sweep then confirmed.
+
+## The mod
+
+`tools/make-player-mod.sh <patch1.bfs> <out.bfs> [max]` — defaults to 15 and refuses
+anything higher. It edits five scripts:
+
+| File | Change |
+|---|---|
+| `multiplayermenu.bed:156` | `MaxPublicSlots = 8` -> `15` (the `-host` path) |
+| `lancreategame.bed` | Players `{2..8}` -> `{2..15}`, Reserved `{0..8}` -> `{0..15}` |
+| `multiplayercreategame.bed` | Players `{2..8}` -> `{2..15}` |
+| `lobbychangeoptions.bed` | Players `{2..8}` -> `{2..15}` |
+| `lobbysessiondetails.bed` | Players `{2..8}` -> `{2..15}` |
+
+Verified in-game: the create screen offers up to 15 and the lobby reports the chosen
+count back correctly.
+
+## Still unverified
+
+Everything above concerns the **session**. Whether 15 cars actually spawn and race is a
+separate question:
+
+- **Track starting-grid spawn points** (per-track data in `fo2a.bfs`) - the most likely
+  remaining wall
+- Network packet layout with more than 8 peers
+- Lobby/HUD/scoreboard slot layouts above 8
+
+Needs real clients joining to test.

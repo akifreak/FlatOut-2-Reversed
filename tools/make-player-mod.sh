@@ -3,12 +3,19 @@
 #
 #   ./tools/make-player-mod.sh <path-to-patch1.bfs> <out.bfs> [max-players]
 #
-# Defaults to 16 players. The original archive is never modified.
+# Defaults to 15 players (the engine's 4-bit field caps it there). The original archive is never modified.
 set -euo pipefail
 
 SRC="${1:?usage: make-player-mod.sh <patch1.bfs> <out.bfs> [max-players]}"
 OUT="${2:?usage: make-player-mod.sh <patch1.bfs> <out.bfs> [max-players]}"
-MAXP="${3:-16}"
+MAXP="${3:-15}"
+
+# The engine stores MaxPublicSlots in a 4-bit field, so 15 is the hard ceiling.
+# 16 truncates to 0 and the session reports no slots at all.
+if (( MAXP > 15 )); then
+    echo "error: max players is 15 (MaxPublicSlots is a 4-bit field; 16 wraps to 0)" >&2
+    exit 1
+fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BFSTOOL="$ROOT/tools/bfstool/target/release/bfstool-cli"
