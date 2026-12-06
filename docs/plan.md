@@ -8,6 +8,7 @@ The goals for the native build after the first boots (Linux x86-64 and Windows x
 
 1. Update the subsystems (SDL and the rest).
 2. Vulkan instead of OpenGL.
+3. 16 players in a race. Only after the technical base (wishes 1 and 2) is done.
 
 Constraint, carried over: the physics stays in double precision (x87 window in double; upstream's
 single-precision step is never applied).
@@ -19,6 +20,7 @@ single-precision step is never applied).
 - **The GLES backend goes:** `d3d9_gles`, MojoShader, the GL loader (`win64/gen_gl_loader.py`), ANGLE and
   the EGL/GLES headers are removed once DXVK renders.
 - Minimum GPU: Vulkan 1.3 (what DXVK 3.x needs).
+- Order: the technical base first (Phases 1-3), then 16 players (Phase 4).
 
 ## Where things stand
 
@@ -98,3 +100,24 @@ Done after Phase 1 on purpose: the GLES backend is retired by then, so its SDL c
   have to be rebased first.
 - Desktop polish from the R36S defaults: window mode and resolution without environment variables, a
   config file or launcher.
+
+### Phase 4 — 16 players
+
+Starting point: `player-count.md`. The session already holds 15 (the script mod); 16 needs a 4-bit field
+(`MaxPublicSlots`) to grow. The race itself stops at **8**: `CreateAllPlayers` (`0x45da40`) builds the
+grid in a fixed inline array of 8 slots (stride `0x44` at offset `0x628` of the race struct), and the
+fields right behind it (`0x9b8`-`0x9c4`, the player vector) rule out simply raising the loop bound.
+
+The recomp does not lift that limit by itself: the lifted code keeps the game's memory layout one to
+one. What it changes is the cost of the surgery. Code can be added anywhere (no code caves), the lifter
+has hooks before any address, and the Linux build debugs with gdb and host-side logging.
+
+1. Find every access to the slot array. A first scan of the exe: 4 `lea [r+0x628]` (base loads,
+   `0x45da4c` among them) and 14 `imul ...,0x44` near a displacement in `0x628`-`0x848`. Heuristic; to be
+   confirmed one site at a time.
+2. Move the slots to a 16-entry array of their own (guest heap, one per race struct) and point those
+   accesses at it, in the lift (per-instruction rewrites) or with hooks.
+3. Offline first: a single race with more than 8 AI cars. No network involved, and it shows the next
+   fixed-8 structure straight away (HUD, results, cameras, sound, AI, physics are all candidates).
+4. Then LAN with 9-15 players, then 16 (widen `MaxPublicSlots`, or test 15 public + 1 private slot).
+   Every player needs the same modified build; the original game cannot join such a session.
