@@ -1,0 +1,74 @@
+--- a/runtime/guest/guest_runtime.cpp
++++ b/runtime/guest/guest_runtime.cpp
+@@ -1654,6 +1654,61 @@
+         else wf(o+at,0.0f);
+     }
+ }
++// Widescreen. 0x5A7130 (ecx = the screen, [esp+4] = frustum {left, right, bottom, top, near, far, ortho}) turns
++// every projection of the game into its matrix, perspective (ortho 0) and orthographic (1) alike. The game
++// knows only 4:3: the frustum keeps that shape whatever the back buffer is, so a wide screen got it stretched.
++// A frustum of 4:3 shape (8:3 split screen) is widened about its centre by (screen aspect) / (4:3), on a copy
++// the argument is pointed to (the caller's own frustum is not changed).
++static uint32_t fo2Viewport2D=0;       // guest D3DVIEWPORT9 x2: the saved one, the 4:3 one
++static bool fo2Viewport2DSet=false;
++static void fo2WidescreenFrustum(){
++    const uint32_t w=renderWidth,h=renderHeight;
++    if(!w||!h)return;
++    const float k=(float(w)/float(h))/(4.0f/3.0f);
++    const uint32_t frustum=read32(g_esp+4);
++    if(!frustum)return;
++    float f[7];
++    for(int i=0;i<7;++i){const uint32_t raw=read32(frustum+4*i);std::memcpy(&f[i],&raw,4);}
++    const uint32_t ortho=read32(frustum+24);   // 1: orthographic (the shadow maps)
++    const float width=f[1]-f[0],height=f[3]-f[2],ratio=height!=0.0f?width/height:0.0f;
++    const bool base=std::fabs(std::fabs(ratio)-4.0f/3.0f)<0.002f||std::fabs(std::fabs(ratio)-8.0f/3.0f)<0.004f;
++    if(!base||std::fabs(k-1.0f)<0.001f)return;
++    static uint32_t copy=0;
++    if(!copy)copy=allocate(32);
++    const float centre=(f[0]+f[1])*0.5f,half=(f[1]-f[0])*0.5f*k;
++    f[0]=centre-half;f[1]=centre+half;
++    for(int i=0;i<6;++i){uint32_t raw;std::memcpy(&raw,&f[i],4);write32(copy+4*i,raw);}
++    write32(copy+24,ortho);
++    write32(g_esp+4,copy);
++}
++// 2D (HUD, menus, texts). Begin2D (0x5AB2F0, the outermost of nested calls) gives the device a matrix from the
++// screen's pixels to clip space, and the game places all its 2D in pixels of the full width: on a wide screen every
++// element came out stretched, and what the game keeps outside the picture (a sliding panel, the end of a carousel)
++// would show. At 0x5AB445 the device's viewport is saved and set to the 4:3 middle of itself, so the 2D keeps
++// its shape and is cut at that frame; End2D puts it back when the outermost section ends (0x5AB49A). Both
++// through the device's own SetViewport / GetViewport (vtable +0xBC / +0xC0), queued like the game's calls.
++static void fo2Widescreen2DBegin(){
++    const uint32_t device=read32(0x008DA788u);
++    if(!device)return;
++    if(!fo2Viewport2D)fo2Viewport2D=allocate(48);
++    const uint32_t vtable=read32(device);
++    callGuest(read32(vtable+0xC0),{device,fo2Viewport2D});   // GetViewport
++    const uint32_t x=read32(fo2Viewport2D),y=read32(fo2Viewport2D+4),w=read32(fo2Viewport2D+8),h=read32(fo2Viewport2D+12);
++    const uint32_t narrow=uint32_t(double(h)*4.0/3.0+0.5);
++    if(!h||narrow+1>=w)return;   // 4:3 or narrower already
++    for(uint32_t i=0;i<24;i+=4)write32(fo2Viewport2D+24+i,read32(fo2Viewport2D+i));
++    write32(fo2Viewport2D+24,x+(w-narrow)/2);write32(fo2Viewport2D+32,narrow);
++    callGuest(read32(vtable+0xBC),{device,fo2Viewport2D+24});   // SetViewport
++    fo2Viewport2DSet=true;
++    static bool logged=false;
++    if(!logged){logged=true;NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","[FO2 WIDE] 2D in %ux%u at %u of %ux%u",narrow,h,x+(w-narrow)/2,w,h);(void)y;}
++}
++static void fo2Widescreen2DEnd(){
++    if(!fo2Viewport2DSet)return;
++    fo2Viewport2DSet=false;
++    const uint32_t device=read32(0x008DA788u);
++    if(device)callGuest(read32(read32(device)+0xBC),{device,fo2Viewport2D});
++}
+ extern "C" void recomp_hook(uint32_t va){
+     if(va==0x0056C850u){
+         lastRacePhysics.store(std::chrono::steady_clock::now().time_since_epoch().count(),std::memory_order_relaxed);physicsSteps.fetch_add(1,std::memory_order_relaxed);
+@@ -1665,6 +1720,9 @@
+         if(!fo2_video_available())write32(0x8DA61Cu,0);
+     }
+     else if(va==0x0041A7F0u)fo2EngineSoundGuard();
++    else if(va==0x005A7130u)fo2WidescreenFrustum();
++    else if(va==0x005AB445u)fo2Widescreen2DBegin();
++    else if(va==0x005AB49Au)fo2Widescreen2DEnd();
+     else if(va==0x004C8320u)fo2_video_close(g_esi);   // the player (esi) closes its streams
+     else if(va==0x00524276u)fo2CameraScriptRead();
+     else if(va==0x00524294u)fo2MultiplayerMenuScriptRead();

@@ -1,0 +1,5 @@
+# Our own hook sites, appended to upstream's config/hooks.txt by lift.sh (same format: "VA  comment").
+# The runtime handles them in guest/guest_runtime.cpp (recomp hook dispatch).
+0x005A7130 Screen::SetFrustum (frustum*: left, right, bottom, top, near, far, ortho): widened to the screen's aspect (widescreen)
+0x005AB445 Begin2D (outermost), before its matrix goes to the device: the viewport becomes the 4:3 middle of the screen (widescreen)
+0x005AB49A End2D, when the outermost 2D section ends: the viewport is put back

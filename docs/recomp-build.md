@@ -561,3 +561,27 @@ did, from 172.17.0.1. The same harness built for Windows (llvm-mingw, `win64_com
 through `GetAdaptersAddresses`, the container reached; `fo2FirewallFirstStart` runs once (about 4 s, Wine's `netsh`
 is a stub), writes the marker, and the next start asks nothing. Untested: the rule on a real Windows, and a LAN race
 between two machines with this build.
+
+## Widescreen: 16:9, 21:9, 32:9 (patch 0015, tools/recomp/hooks.txt)
+
+The game knows 4:3 only (its own aspect setting in `device.cfg`, offset 0x88, offers 4:3, 16:10, 16:9 and 5:4, and only
+narrows the vertical view, Vert-). On a wide back buffer the 3D and all 2D came out stretched. Now:
+
+- **3D, Hor+.** Every projection passes `Screen::SetFrustum` (0x5A7130, frustum {left, right, bottom, top, near, far,
+  ortho}, built into the matrix for `SetTransform(PROJECTION)`). A perspective frustum of 4:3 shape (8:3 for split
+  screen) is widened about its centre by (render aspect) / (4:3), on a copy the argument is pointed to. Seen in a
+  race: three such frustums (race camera n 1 f 55000, n 0.5 f 450, n 0.1 f 20); the square ones (env maps) and the
+  orthographic ones (shadow maps) are left alone.
+- **2D (HUD, menus, texts, videos) in the 4:3 middle.** `Begin2D` (0x5AB2F0) gives the device a pixel matrix of the
+  full width. At 0x5AB445 (outermost section) the viewport is saved and set to the middle 4:3 of itself, at
+  0x5AB49A (End2D, outermost) put back, both through the device's own `GetViewport` / `SetViewport` (`callGuest`,
+  queued like the game's calls). The 2D keeps its shape and is cut at that frame, so what the game parks outside the
+  picture (the highscore panel of the track menu, the end of the car carousel) stays hidden.
+- New hook sites need a lift: `lift.sh` now runs upstream's scripts from a copy in `build/lift-port/` whose
+  `config/hooks.txt` gets `tools/recomp/hooks.txt` appended, and lifts again when that config changes.
+
+Checked headless at 1920x1080, 2560x1080 and 3840x1080 (frame dumps): race with the road to the screen edges and
+the HUD round and centred, menus, intro video and car selection undistorted in the middle with black sides, the car
+in the showroom the same shape as at 4:3. 4:3 is unchanged (factor 1). Known: full-screen 2D overlays (the
+darkening behind the "start race" box, fades) cover only the 4:3 middle; at 32:9 the HUD is small in the middle
+(no anchoring to the screen edges). The Windows exe is built, not run.

@@ -16,8 +16,16 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 game=${1:-"$root/assets/FlatOut2"}
 port=$root/external/flatout2-portmaster
-scripts=$port/scripts
 py="$root/.venv/bin/python -I"
+
+# Upstream's scripts read their config/ next to them (hooks.txt: the instructions that call recomp_hook first).
+# They run from a copy in build/lift-port/, whose config/hooks.txt also gets our own hook sites
+# (tools/recomp/hooks.txt), so the submodule stays clean. A change of the config lifts again.
+lport=$root/build/lift-port
+rm -rf "$lport"; mkdir -p "$lport"
+cp -a "$port/scripts" "$port/config" "$lport/"
+{ printf '\n# tools/recomp/hooks.txt\n'; cat "$root/tools/recomp/hooks.txt"; } >> "$lport/config/hooks.txt"
+scripts=$lport/scripts
 
 # The lifter: pcrecomp at the NFSU2 port's pin (external/pcrecomp is checked out there) with its patches
 # plus ours (tools/recomp/patches/pcrecomp). Upstream pcrecomp has none of RECOMP_HOOK / the x87 window
@@ -80,9 +88,15 @@ if grep -lq '#define NFS_LW_T float' "$gen"/recomp_[0-9]*.c 2>/dev/null; then
     echo "single-precision sources from an earlier run: lifting again"
     rm -f "$work/lift.done" "$gen/lw.done"
 fi
+config_sum=$(cat "$lport"/config/*.txt | md5sum | cut -d' ' -f1)
+if [[ -f $work/lift.done && $(cat "$work/lift.config" 2>/dev/null) != "$config_sum" ]]; then
+    echo "hooks or other config changed: lifting again"
+    rm -f "$work/lift.done" "$gen/lw.done"
+fi
 if [[ ! -f $work/lift.done ]]; then
     $py "$scripts/run_lift.py" lift "$exe" "$work/catalog.json" "$gen" | lift_summary
     touch "$work/lift.done"
+    echo "$config_sum" > "$work/lift.config"
 fi
 
 echo "== d3dx9_30.dll: relocate to 0x00A00000, seeds, catalog, reachable filter, lift"
