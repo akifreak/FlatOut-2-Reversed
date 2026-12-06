@@ -446,6 +446,8 @@ reproduced: a deterministic collision with and without the fix side by side (the
 for frame), so the before/after pair is the user's observation. The real fix would be in the lifted particle
 code (find what leaves the slots unwritten).
 
+Its first version also hit the bloom's screen quad: see patch 0012.
+
 ## No switches that turn features or fixes off (patch 0011)
 
 Policy: this is a desktop port, so every feature and every repair is always on. An environment variable may
@@ -461,3 +463,28 @@ Left in place: pure diagnostics (`*_TRACE`, `FO2_RT_PROF`, `NFSU2_COM_*`, `FO2_F
 frame dump), and the handheld-only settings in `main.cpp` and `sdl_gamepad.h` (`NFSU2_ROTATE`, `FO2_PAD_KEYS`,
 ...). Checked: Linux builds and runs to the track selection with the videos on; the Windows exe builds.
 
+## Bloom that came and went (patch 0012)
+
+Third hand test: the bloom was there one moment and gone the next. Without it the picture is cool and sharp
+(bluish road, no glow on the grass); with it warm and soft. On the frame dumps the ratio of blue to red over the
+whole frame shows it: ~0.80 without bloom, ~0.45-0.70 with it, switching from one frame to the next and then staying
+for hundreds of frames, the starting grid often without.
+
+The cause was patch 0010's particle repair. The bloom's first pass draws a screen quad as a 4-vertex triangle strip
+of 24-byte vertices from the same big dynamic buffer as the sparks, but with no vertex shader (pre-transformed
+vertices). The repair tells particles from the HUD by c3 (the clip w row) in the constant shadow; when the game had
+set the camera matrices into c0-c9 just before the quad, c3 looked like a perspective draw, the quad passed for a
+particle strip, its corners "jumped" by more than 4 units and were collapsed onto each other: an empty triangle,
+no bloom, until the next synchronous call or state-block Apply made c3 unknown again. Found by logging every
+queued command for 800 frames next to the frame dumps and comparing the last frame with bloom to the first one
+without: the only difference in the post-effect part was a `SetVertexShaderConstantF(c0, 10)` and a 72-byte buffer
+update (three vertices) right before the quad.
+
+Fix: the repair now also needs a vertex shader the game is known to have set (`SetVertexShader` as issued, before the
+redundant-call filter; unknown after a state-block Apply or Reset). Particles are always drawn with one. Checked on
+800 race frames: no frame without bloom (the starting grid included), and the sparks still repaired.
+
+Side notes from the hunt: a run under `gamescope --backend headless -W 1280 -H 720` with `SDL_AUDIO_DRIVER=dummy`
+keeps test windows and sound off the desktop; the menu timing differs there, so the key script needs one less
+step (`0;300:enter:5,500:enter:5,700:enter:5,1100:enter:5,1300:right:5,1500:enter:5`, then Enter every 200
+frames reaches a race at ~2750). Headless runs are not repeatable frame for frame either.

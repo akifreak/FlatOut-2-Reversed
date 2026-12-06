@@ -1,0 +1,62 @@
+diff -ruN a/runtime/guest/d3d9_render_thread.inc b/runtime/guest/d3d9_render_thread.inc
+--- a/runtime/guest/d3d9_render_thread.inc	2026-12-06 22:03:27.245580878 +0100
++++ b/runtime/guest/d3d9_render_thread.inc	2026-12-06 22:06:22.819879166 +0100
+@@ -65,6 +65,10 @@
+     float psc[32][4];bool pscValid[32];
+ };
+ Shadow* shadow=nullptr;
++// SetVertexShader as the game issued it (before the redundant-call filter); unknownShader after a state-block Apply
++// or Reset, which set the shader behind this side.
++constexpr uint32_t unknownShader=~0u;
++uint32_t issuedVertexShader=unknownShader;
+ // Only the validity flags are cleared (~1KB): this runs at every synchronous call (buffer locks, ...).
+ void forgetShadow(){
+     if(!shadow){shadow=new Shadow;std::memset(shadow,0,sizeof(Shadow));return;}
+@@ -210,7 +214,7 @@
+     nfsWaitAdd(5,1);syncCounts[token]++;
+     const uint32_t syncKind=(token-methodBase)/4096,syncMethod=((token-methodBase)%4096)/16;
+     if(syncKind==5&&syncMethod==2)plainSurfaces.erase(args[0]);
+-    if((syncKind==2&&syncMethod==16)||(syncKind==11&&syncMethod==5))viewportKnown=false;   // Reset, an Apply not queued
++    if((syncKind==2&&syncMethod==16)||(syncKind==11&&syncMethod==5)){viewportKnown=false;issuedVertexShader=unknownShader;}   // Reset, an Apply not queued
+     // the calls that write pixels behind the surface copies: Reset, UpdateSurface ... ColorFill, texture locks
+     if((syncKind==2&&(syncMethod==16||(syncMethod>=30&&syncMethod<=35)))||(syncKind==3&&syncMethod==19))dropSurfaceShadows(syncKind==3?args[0]:0);
+     waitDone([&]{return slot.done.load(std::memory_order_acquire);},50,1);
+@@ -808,13 +812,17 @@
+     ++o->refDelta;++o->references;write(out,h);return true;
+ }
+ uint32_t streamBind[4][3]={};   // SetStreamSource as the game issued it: buffer handle, offset, stride
+-// FlatOut 2's particle strips (sparks, dust): 24-byte vertices, triangle strips from a big dynamic buffer. The HUD
+-// is drawn the same way from the same buffer but flat on the screen (c3, the clip w row, is 0,0,0,1): only
+-// perspective draws count, and with c3 unknown here (the constant shadow is forgotten at synchronous calls) the
+-// draw is left alone.
++// FlatOut 2's particle strips (sparks, dust): 24-byte vertices, triangle strips from a big dynamic buffer, drawn with
++// a vertex shader. The HUD is drawn the same way from the same buffer but flat on the screen (c3, the clip w row, is
++// 0,0,0,1): only perspective draws count, and with c3 unknown here (the constant shadow is forgotten at synchronous
++// calls) the draw is left alone. The post effects (bloom) draw a screen quad the same way too, a 4-vertex strip from
++// that buffer, but with no vertex shader (pre-transformed vertices) and with whatever the camera left in c3: a quad
++// taken for a particle strip lost its corners to the repair, and the bloom vanished for as long as c3 stayed known.
++// So a draw needs a vertex shader the game is known to have set.
+ bool particleStrip(uint32_t type,uint32_t vertices){
+     const uint32_t handle=streamBind[0][0],stride=streamBind[0][2];
+     if(type!=D3DPT_TRIANGLESTRIP||stride!=24||!handle||vertices<4)return false;
++    if(issuedVertexShader==0||issuedVertexShader==unknownShader)return false;
+     if(!shadow||!shadow->vscValid[3])return false;
+     const float* w=shadow->vsc[3];
+     if(std::fabs(w[0])+std::fabs(w[1])+std::fabs(w[2])<1e-6f)return false;
+@@ -870,6 +878,7 @@
+ __attribute__((always_inline)) inline bool queueDeviceCall(uint32_t method,const uint32_t* args,uint32_t* count,IUnknown* device){
+     if(method==100&&args[1]<4){streamBind[args[1]][0]=args[2];streamBind[args[1]][1]=args[3];streamBind[args[1]][2]=args[4];}
+     else if(method==83||method==84)streamBind[0][0]=0;   // a UP draw unsets stream 0
++    else if(method==92)issuedVertexShader=args[1];
+     else if(method==81){
+         patchParticleStrip(args[1],args[2],vertexCount(static_cast<D3DPRIMITIVETYPE>(args[1]),args[3]));
+     }
+@@ -1036,7 +1045,7 @@
+     if((kind==6||kind==7)&&method==12)return unlockBufferAsync(kind,args,count,result);
+     if(kind==11&&(method==4||method==5)){  // state block Capture / Apply (~120-150 a frame)
+         Object* block=cachedObject(args[0]);if(!block||block->kind!=Kind::StateBlock)return false;
+-        if(method==5)forgetShadow();  // Apply changes device state behind the shadow
++        if(method==5){forgetShadow();issuedVertexShader=unknownShader;}  // Apply changes device state behind the shadow
+         {   // the viewport: unchanged by a block without one, restored by one that has it
+             auto vb=blockViewports.find(args[0]);
+             if(method==4&&vb!=blockViewports.end()&&vb->second.has){vb->second.known=viewportKnown;vb->second.value=viewportShadow;}
