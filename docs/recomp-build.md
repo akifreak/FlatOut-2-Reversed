@@ -446,3 +446,18 @@ reproduced: a deterministic collision with and without the fix side by side (the
 for frame), so the before/after pair is the user's observation. The real fix would be in the lifted particle
 code (find what leaves the slots unwritten).
 
+## No switches that turn features or fixes off (patch 0011)
+
+Policy: this is a desktop port, so every feature and every repair is always on. An environment variable may
+choose a setting (`FO2_FULLSCREEN`, `FO2_RENDER`, `FO2_AUDIO_SAMPLES`, `FO2_VIDEO=0`, `FO2_DIRECTINPUT_PAD=1`,
+the pad deadzone and so on, also from `flatout2.cfg`), but none brings a bug or a slow path back. Patch 0011 takes
+out, with the code behind them: `NFSU2_RENDER_THREAD`, `NFSU2_D3D_SHORTCUTS`, `NFSU2_INSTANCING`,
+`NFSU2_ASYNC_BUFFERS`, `NFSU2_ASYNC_STATIC_BUFFERS`, `NFSU2_ASYNC_TEX`, `NFSU2_ASYNC_TEXTURES`,
+`FO2_ASYNC_RELOCKS`, `FO2_ASYNC_TARGETS`, `AS2_ASYNC_SURFACE_LOCKS`, `AS2_QUEUE_BITS`, `NFSU2_DECODE_THREADS`,
+`FO2_EXP_NOBLOCK`, `NFSU2_THUNK_FAST`, `FO2_YIELD_WITH_LOCKS`, `FO2_CPUID_EDX_OFF`, `FO2_PHYSICS_HALF` (a
+slow-CPU experiment that changes the handling), `FO2_CAM4`, `FO2_ENGINE_GUARD` (the engine-sound repair is
+always on), `FO2_MAX_FRAME_MS` (50), `FO2_VIDEOS`; earlier `FO2_PARTICLE_FIX`, `FO2_PARTICLE_JUMP`, `FO2_SPARKS`.
+Left in place: pure diagnostics (`*_TRACE`, `FO2_RT_PROF`, `NFSU2_COM_*`, `FO2_FRAME_LOG`, the key script and
+frame dump), and the handheld-only settings in `main.cpp` and `sdl_gamepad.h` (`NFSU2_ROTATE`, `FO2_PAD_KEYS`,
+...). Checked: Linux builds and runs to the track selection with the videos on; the Windows exe builds.
+

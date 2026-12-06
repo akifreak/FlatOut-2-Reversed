@@ -1,0 +1,214 @@
+diff -ruN a/runtime/guest/d3d9_render_thread.inc b/runtime/guest/d3d9_render_thread.inc
+--- a/runtime/guest/d3d9_render_thread.inc	2026-12-06 19:55:41.007500284 +0100
++++ b/runtime/guest/d3d9_render_thread.inc	2026-12-06 19:58:11.000999431 +0100
+@@ -35,7 +35,7 @@
+ // Ring of queued calls (AS2_QUEUE_BITS, default 16: 65536 calls). A ring small enough for the L2 (12 bits)
+ // was measured in Alien Shooter 2: the cache misses on the stores went, but the game thread then waited on a
+ // full ring (sched_yield) for more than it saved.
+-const uint32_t queueSize=[]{const char* e=std::getenv("AS2_QUEUE_BITS");int b=e?std::atoi(e):16;return 1u<<(b<10?10:b>16?16:b);}();
++const uint32_t queueSize=1u<<16;
+ Cmd* queue=nullptr;
+ std::atomic<uint32_t> head{0},tail{0};
+ std::atomic<bool> running{false},sleeping{false};
+@@ -176,7 +176,7 @@
+     }
+ public:
+     bool enabled(){
+-        static const unsigned threads=[]{const char* e=std::getenv("NFSU2_DECODE_THREADS");return e?unsigned(std::atoi(e)):2u;}();
++        static const unsigned threads=2u;
+         if(threads&&workers.empty()){for(unsigned i=0;i<threads&&i<4;++i)workers.emplace_back([this]{work();});
+             for(auto& w:workers)w.detach();}
+         return threads!=0;
+@@ -336,7 +336,7 @@
+             surface->UnlockRect();
+         }
+         break;}
+-    case OpStateBlock:{static const bool noBlock=[]{const char* e=std::getenv("FO2_EXP_NOBLOCK");return e&&e[0]=='1';}();if(noBlock)break;}if(c.method==4)static_cast<IDirect3DStateBlock9*>(c.obj)->Capture();else static_cast<IDirect3DStateBlock9*>(c.obj)->Apply();break;
++    case OpStateBlock:if(c.method==4)static_cast<IDirect3DStateBlock9*>(c.obj)->Capture();else static_cast<IDirect3DStateBlock9*>(c.obj)->Apply();break;
+     case OpInstancedDraw:{  // a[0..5] DrawIndexedPrimitive arguments, a[6] registers per instance, a[7] instances; p0 registers then data
+         auto device=static_cast<IDirect3DDevice9*>(c.obj);const uint32_t count=c.a[6],instances=c.a[7];
+         const auto registers=static_cast<const uint16_t*>(c.p0);
+@@ -396,7 +396,7 @@
+ }
+ void start(){
+     if(running.load())return;
+-    const char* e=std::getenv("NFSU2_RENDER_THREAD");enabled=!(e&&e[0]=='0');nfsSetPaceOnGameThread(enabled);
++    enabled=true;nfsSetPaceOnGameThread(enabled);
+     if(!enabled)return;
+     queue=new Cmd[queueSize];running=true;worker=std::thread(loop);
+     NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","D3D9 render thread started (NFSU2_RENDER_THREAD=0 disables it)");
+@@ -479,12 +479,12 @@
+         // Static buffers (world geometry streamed in while driving): the first lock of a new buffer fills
+         // it, so it needs no previous contents. Lock hands out a zeroed temporary; Unlock queues the bytes.
+         // Later locks (the contents then matter) stay synchronous. ~5 synchronous calls per frame before.
+-        static const bool off=[]{const char* e=std::getenv("NFSU2_ASYNC_STATIC_BUFFERS");return e&&e[0]=='0';}();
++        static const bool off=false;
+         const uint32_t offset=args[1];uint32_t size=args[2];
+         // FlatOut 2 locks some static buffers again every race frame (~1.2 lock/unlock pairs a frame): at its
+         // second lock a buffer gets the dynamic buffers' permanent guest copy (read once here), so this one and
+         // the next locks no longer wait. FO2_ASYNC_RELOCKS=0: those locks stay synchronous.
+-        static const bool relocks=[]{const char* e=std::getenv("FO2_ASYNC_RELOCKS");return !(e&&e[0]=='0');}();
++        static const bool relocks=true;
+         if(!off&&relocks&&sh.touched&&!sh.locked&&!sh.temp&&sh.size&&sh.size<=(4u<<20)&&args[3]){
+             sh.guest=allocateGuest(sh.size);
+             if(sh.guest){
+@@ -555,7 +555,7 @@
+     }
+ }
+ bool textureLockAsync(uint32_t method,const uint32_t* args,uint32_t* count,uint32_t* result){
+-    static const bool off=[]{const char* e=std::getenv("NFSU2_ASYNC_TEX");return e&&e[0]=='0';}();
++    static const bool off=false;
+     const uint32_t level=args[1];const uint64_t key=(uint64_t(args[0])<<32)|level;
+     if(method==19){
+         const uint32_t out=args[2],rect=args[3],flags=args[4];
+@@ -619,7 +619,7 @@
+ // pixels back into the native surface) runs on this thread; their LockRect stays synchronous, since it
+ // must see a queued GetRenderTargetData. A handle reused by another object leaves the set (sweep).
+ bool surfaceLockAsync(uint32_t method,const uint32_t* args,uint32_t* count,uint32_t* result){
+-    static const bool on=[]{const char* e=std::getenv("AS2_ASYNC_SURFACE_LOCKS");return !(e&&e[0]=='0');}();
++    static const bool on=true;
+     if(!on)return false;
+     if(method==14){
+         auto plain=plainSurfaces.find(args[0]);
+@@ -724,7 +724,7 @@
+ // at once. A final Release retires the guest wrapper here and queues the native Release behind every command
+ // that still uses the buffer. NFSU2_ASYNC_BUFFERS=0: synchronous as before.
+ uint64_t statAsyncCreates=0,statAsyncReleases=0;
+-static bool asyncBuffersOn(){static const bool on=[]{const char* e=std::getenv("NFSU2_ASYNC_BUFFERS");return !(e&&e[0]=='0');}();return on;}
++static bool asyncBuffersOn(){return true;}
+ bool createBufferAsync(IUnknown* deviceObject,uint32_t method,const uint32_t* args,uint32_t* count,uint32_t* result){
+     if(!asyncBuffersOn()||!args[5]||args[6]||!args[1]||args[1]>(16u<<20))return false;
+     auto device=static_cast<IDirect3DDevice9*>(deviceObject);
+@@ -750,7 +750,7 @@
+ // its GL storage deferred to first use on the render thread (g_glesDeferTextureGL); the guest wrapper is made at
+ // once. Render-target and depth textures keep the synchronous path. NFSU2_ASYNC_TEXTURES=0: synchronous as before.
+ uint64_t statAsyncTextureCreates=0;
+-static bool asyncTexturesOn(){static const bool on=[]{const char* e=std::getenv("NFSU2_ASYNC_TEXTURES");return !(e&&e[0]=='0');}();return on;}
++static bool asyncTexturesOn(){return true;}
+ bool createTextureAsync(IUnknown* deviceObject,const uint32_t* args,uint32_t* count,uint32_t* result){
+     // CreateTexture(device, width, height, levels, usage, format, pool, out texture, shared handle)
+     const uint32_t width=args[1],height=args[2],levels=args[3],usage=args[4],outTexture=args[7],sharedHandle=args[8];
+@@ -779,7 +779,7 @@
+ // (noteSurfaceQuery). The answer is that guest surface with one more reference, as D3D does. Reset forgets
+ // them. FO2_ASYNC_TARGETS=0: synchronous as before.
+ uint32_t knownTarget[4]={};bool targetKnown[4]={};uint32_t knownDepth=0;bool depthKnown=false;
+-static bool asyncTargetsOn(){static const bool on=[]{const char* e=std::getenv("FO2_ASYNC_TARGETS");return !(e&&e[0]=='0');}();return on;}
++static bool asyncTargetsOn(){return true;}
+ // The game Releases what it got at once; its count then fell to zero, the wrapper was retired and the next query
+ // went synchronous again to make a new one. A surface learnt from a query keeps one reference of the bridge
+ // (a "hold", with its native AddRef queued like any other) until Reset.
+@@ -1258,7 +1258,7 @@
+ // handler, which passes the guest stack straight here. The recording hooks run as tryDefer runs them (pass watch, HUD
+ // recording, capture, in that order, for deferred calls); a device handle not seen yet goes the generic way.
+ // NFSU2_D3D_SHORTCUTS=0: generic path only.
+-extern "C" int nfsD3dShortcutsEnabled(){static const bool on=[]{const char* e=std::getenv("NFSU2_D3D_SHORTCUTS");return !(e&&e[0]=='0');}();return on;}
++extern "C" int nfsD3dShortcutsEnabled(){return 1;}
+ // AddRef/Release of textures and buffers (D3DX changes a texture's count every time an effect sets it: ~1500 calls
+ // a frame): the count change only, as tryDeferImpl does. A Release that would retire the object goes the generic way.
+ extern "C" int nfsD3dReferenceShortcut(uint32_t kind,uint32_t method,const uint32_t* args,uint32_t* result){
+@@ -1279,7 +1279,7 @@
+ // device's register file does. 0 = not queued (render thread off, or something is being recorded): draw them singly.
+ extern "C" int nfsD3dDrawInstanced(const uint32_t* dip,uint32_t registerCount,const uint16_t* registers,uint32_t instances,const float* data){
+     using namespace rt;
+-    static const bool off=[]{const char* e=std::getenv("NFSU2_INSTANCING");return e&&e[0]=='0';}();
++    static const bool off=false;
+     if(off||!enabled||!shadow||!deviceNative||passMode||hudRecording||capActive||!registerCount||registerCount>16||instances<2||instances>64)return 0;
+     const size_t dataBytes=size_t(instances)*registerCount*16,payloadBytes=instanceDataOffset(registerCount)+dataBytes;
+     std::vector<uint8_t>& payload=instancePayload;payload.assign(payloadBytes,0);
+diff -ruN a/runtime/guest/guest_kernel.inc b/runtime/guest/guest_kernel.inc
+--- a/runtime/guest/guest_kernel.inc	2026-12-06 19:56:02.147410733 +0100
++++ b/runtime/guest/guest_kernel.inc	2026-12-06 19:58:11.001987012 +0100
+@@ -269,7 +269,7 @@
+     return now>seen?now:seen;
+ }
+ void guestFramePresented() {   // nfsGuestFramePresented (guest_runtime.cpp), from the D3D9 bridge's Present
+-    static const uint64_t cap=[]{const char* e=std::getenv("FO2_MAX_FRAME_MS");return uint64_t(e?std::strtoul(e,nullptr,10):50)*1000000ull;}();
++    static const uint64_t cap=50*1000000ull;
+     static uint64_t previous=0;
+     const uint64_t now=realCounter();
+     if(cap&&previous&&now-previous>cap)clockOffset.fetch_add(now-previous-cap,std::memory_order_relaxed);
+diff -ruN a/runtime/guest/guest_runtime.cpp b/runtime/guest/guest_runtime.cpp
+--- a/runtime/guest/guest_runtime.cpp	2026-12-06 19:56:02.147370433 +0100
++++ b/runtime/guest/guest_runtime.cpp	2026-12-06 19:58:11.001506082 +0100
+@@ -380,9 +380,7 @@
+         if(bootDeadline!=std::chrono::steady_clock::time_point::max()&&now>bootDeadline)throw GuestStop("CRT bring-up time budget reached at "+hex(g_cur_func));
+         // Time slicing only matters while threads take turns; parallel guest code holds no machine.
+         if(now>=nextYield&&(!parallelGuest||machine.heldByMe())){
+-            // FO2_YIELD_WITH_LOCKS=1 (test): hand the machine over even while this thread holds a guest critical section
+-            static const bool yieldWithLocks=[]{const char* e=std::getenv("FO2_YIELD_WITH_LOCKS");return e&&e[0]=='1';}();
+-            if(yieldWithLocks||!currentTrace().holdsLocks()){
++            if(!currentTrace().holdsLocks()){
+                 if(machine.hasWaiters())yieldGuestMachine();
+                 nextYield=std::chrono::steady_clock::now()+std::chrono::microseconds(500);
+             }
+@@ -1013,7 +1011,7 @@
+     // pushed, return address, callee pops nothing. The machine is released once for the whole chain (callGuest
+     // released it around every call; the interpreter between calls only touches guest memory). Targets with
+     // a runtime override (or the self-tests) still go through callGuest.
+-    static const bool fastCalls=[]{const char* e=std::getenv("NFSU2_THUNK_FAST");return !e||std::atoi(e)!=0;}();
++    static const bool fastCalls=true;
+     const unsigned held=fastCalls&&parallelGuest&&freeRunning?machine.releaseAll():0;
+     struct Reacquire{unsigned depth;~Reacquire(){machine.reacquire(depth);}} reacquireOnExit{held};
+     struct TargetSlot{uint32_t va;recomp_func_t fn;};
+@@ -1464,12 +1462,6 @@
+ bool guestDrivingControls() {return inputDrivingMode.load();}
+ extern "C" int nfsGuestDriving(){return inputDrivingMode.load()?1:0;}
+ extern "C" void nfsGuestFramePresented(){guestFramePresented();}
+-// FO2_CPUID_EDX_OFF=<hex>: CPUID leaf 1 EDX bits the guest does not see (26 = SSE2: its video decoder then
+-// takes another IDCT path). g_cpuid_edx1 is the lifted code's mask (recomp_types.h, constant-initialized).
+-extern "C" uint32_t g_cpuid_edx1;
+-static const int cpuidMaskInit=[]{
+-    if(const char* e=std::getenv("FO2_CPUID_EDX_OFF"))g_cpuid_edx1&=~uint32_t(std::strtoul(e,nullptr,16));
+-    return 0;}();
+ // config/hooks.txt: 0x56C850 is FlatOut 2's physics step, which runs only while a race is on (not in the menus,
+ // nor in the race's pause menu). The pad's buttons mean different keys there (host/sdl_gamepad.h).
+ std::atomic<int64_t> lastRacePhysics{0};
+@@ -1482,7 +1474,7 @@
+ // "Cameras=" and has five cameras (the other camera files have another count); at its end this text is read as more of
+ // the file. Only the language itself is used: the game does not open every Lua library.
+ static void fo2CameraScriptRead(){
+-    static const bool on=[]{const char* e=std::getenv("FO2_CAM4");return !e||e[0]!='0';}();
++    static const bool on=true;
+     if(!on)return;
+     static const char text[]=
+         "\nlocal n=0 while Cameras[n+1] do n=n+1 end\n"
+@@ -1638,11 +1630,10 @@
+ // 0x41A7F0 (eax = a car's engine sound state, [esp+4] = milliseconds since its last update) smooths the engine speed (+0x64),
+ // the load (+0x68) and a start-up wobble (+0xA0, +0xA4) from one update to the next, and divides by that time. A state value
+ // that is not finite once stays so for the whole race: every band of the engine sound is then played at volume 0 (user
+-// report: the player's car silent in about one race in three, its jet flames missing too). FO2_ENGINE_GUARD: 1 (default) a
+-// time step that is not positive becomes 1 ms and non-finite state is put back to rest; 2 only logs; 0 off.
++// report: the player's car silent in about one race in three, its jet flames missing too). A
++// time step that is not positive becomes 1 ms and non-finite state is put back to rest.
+ static void fo2EngineSoundGuard(){
+-    static const int mode=[]{const char* e=std::getenv("FO2_ENGINE_GUARD");return e?std::atoi(e):1;}();
+-    if(!mode)return;
++    static const int mode=1;
+     const uint32_t o=g_eax;
+     const auto rf=[](uint32_t va){uint32_t raw=read32(va);float v;std::memcpy(&v,&raw,4);return v;};
+     const auto wf=[](uint32_t va,float v){uint32_t raw;std::memcpy(&raw,&v,4);write32(va,raw);};
+@@ -1665,23 +1656,12 @@
+ extern "C" void recomp_hook(uint32_t va){
+     if(va==0x0056C850u){
+         lastRacePhysics.store(std::chrono::steady_clock::now().time_since_epoch().count(),std::memory_order_relaxed);physicsSteps.fetch_add(1,std::memory_order_relaxed);
+-        // FO2_PHYSICS_HALF=1: the game runs a tick every 10 ms and steps its physics world in each. The world step takes
+-        // its time step as an argument ([esp+8], 0.01) and its forces are computed inside it: here it runs one tick in
+-        // two with 0.02, the cars' own logic staying at 100 Hz. Slow CPUs only: the handling can change.
+-        static const bool half=[]{const char* e=std::getenv("FO2_PHYSICS_HALF");return e&&e[0]=='1';}();
+-        if(half){
+-            static uint32_t tick=0;
+-            if(++tick&1)g_recomp_skip_function=1;
+-            else{const float dt=0.02f;uint32_t bits;std::memcpy(&bits,&dt,4);write32(g_esp+8,bits);}
+-        }
+     }
+     // 0x451386: the game has just set its video system's "on" flag (0x8DA61C, read only by the AVI player
+     // 0x4C8F00). The videos (menu backgrounds, attract demos) are decoded by the system's FFmpeg
+     // (native/fo2_video.c); without it the flag is cleared and every video takes the player's own "no video" path.
+-    // FO2_VIDEOS=0 / 1 forces them off / on.
+     else if(va==0x00451386u){
+-        const char* e=std::getenv("FO2_VIDEOS");
+-        if(!(e?e[0]=='1':fo2_video_available()!=0))write32(0x8DA61Cu,0);
++        if(!fo2_video_available())write32(0x8DA61Cu,0);
+     }
+     else if(va==0x0041A7F0u)fo2EngineSoundGuard();
+     else if(va==0x004C8320u)fo2_video_close(g_esi);   // the player (esi) closes its streams
