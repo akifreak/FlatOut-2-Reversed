@@ -364,3 +364,26 @@ videos stayed off under Wine.
 - Checked: the intro/menu videos render on Linux, and the Windows exe under Wine 11.23 shows the menu video
   frames (`FO2_VIDEO=0` still turns them off).
 
+## Desktop window and settings
+
+Patch `0007-desktop-window.patch` (the handheld's "window = whole panel" does not suit a desktop):
+- The D3D9 device is always created **windowed** (the bridge overrides `Windowed` and the refresh rate);
+  SDL owns the window and fullscreen, DXVK presents into it and scales the back buffer. The game's own
+  fullscreen request made DXVK enter its fullscreen mode on a window that was already screen-sized.
+- The window starts resizable, at an integer scale of the game's back buffer that fits 85 % of the screen
+  (1280x720 on a 2560x1440 screen, 2560x1440 on 4K), centred, with its **aspect locked** to the picture. The
+  bridge reports the back buffer size (`dxvkHostBackBufferSize`); the main loop resizes the window once per
+  change (`dxvkHostTakeBackBufferSize`, both in `dxvk_host.cpp`).
+- **F11 or Alt+Enter** switch to borderless fullscreen on the desktop's mode and back (the game does not see
+  the keys). `FO2_FULLSCREEN=1` or `--fullscreen` start in fullscreen. Fullscreen stretches the picture to the
+  screen, so a screen that is not 16:9 shows it distorted; a letterboxed fullscreen is not done yet.
+- **`flatout2.cfg`** (working directory or `gamedata/`): `KEY=value` lines, `#` comments. The keys are the
+  `FO2_*` / `NFSU2_*` environment variables (`FO2_FULLSCREEN=1`, `FO2_VIDEO=0`, `FO2_AUDIO_SAMPLES=512`,
+  `FO2_RENDER=1920x1080`, ...); a variable that is already set in the environment wins.
+
+Checked on Linux (Wayland) and under Wine: the menu path and a frame at the track selection. The handheld
+(aarch64) keeps its fullscreen default.
+
+pcrecomp stays at `35548b8`: nothing in the lift needs a newer one, and the 16 patches would have to be rebased
+for no gain (`plan.md`, Phase 3).
+

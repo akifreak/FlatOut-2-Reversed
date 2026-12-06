@@ -132,5 +132,6 @@ has hooks before any address, and the Linux build debugs with gdb and host-side 
   pad and the audio. The Windows build ships `SDL3.dll` beside the exe (no static MinGW library).
 - Phase 3, FFmpeg: **done** (`recomp-build.md`, patch 0006): a VP3-only FFmpeg built from source, shared
   libraries, headers instead of struct offsets; the videos now also play under Wine/Windows. The rest of
-  phase 3 (pcrecomp, desktop settings) is open.
+  phase 3: pcrecomp stays pinned (no fix needed), and the desktop window and `flatout2.cfg` are done
+  (patch 0007).
 - Phase 4 (16 players): not started, and only after everything before it is done.

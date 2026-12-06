@@ -42,6 +42,18 @@ std::mutex g_csWaitMutex;
 std::map<uint32_t, uint64_t> g_csWait;
 }
 
+// The back buffer size the game asks for (device creation, Reset). The bridge reports it from the render
+// thread; the main loop takes it once per change and fits the window to its aspect.
+namespace { std::atomic<uint64_t> g_backBuffer{0}, g_backBufferSeen{0}; }
+extern "C" void dxvkHostBackBufferSize(unsigned w, unsigned h) { g_backBuffer = (uint64_t(w) << 32) | h; }
+extern "C" bool dxvkHostTakeBackBufferSize(unsigned* w, unsigned* h) {
+    const uint64_t now = g_backBuffer.load();
+    if (!now || now == g_backBufferSeen.load()) return false;
+    g_backBufferSeen = now;
+    *w = unsigned(now >> 32); *h = unsigned(now & 0xffffffffu);
+    return true;
+}
+
 extern "C" void dxvkAndroidSetWindow(void* window) { g_window = window; }
 extern "C" HWND dxvkAndroidGetWindowHandle() {
     void* window = g_window.load();

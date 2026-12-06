@@ -1,0 +1,143 @@
+diff -ruN a/runtime/guest/d3d9_bridge.cpp b/runtime/guest/d3d9_bridge.cpp
+--- a/runtime/guest/d3d9_bridge.cpp	2026-12-06 19:09:55.158772713 +0100
++++ b/runtime/guest/d3d9_bridge.cpp	2026-12-06 19:09:55.159227894 +0100
+@@ -23,6 +23,7 @@
+ extern "C" IDirect3D9* Direct3DCreate9(UINT sdk);
+ extern "C" void dxvkAndroidSetWindow(ANativeWindow* window);
+ extern "C" HWND dxvkAndroidGetWindowHandle();
++extern "C" void dxvkHostBackBufferSize(unsigned w, unsigned h);   // dxvk_host.cpp: the window follows the picture's size
+ extern "C" void dxvkAndroidSetRenderSize(uint32_t width,uint32_t height);
+ 
+ #if !defined(NFS_R36S)
+@@ -202,7 +203,7 @@
+     auto p=static_cast<const uint32_t*>(pointer(address));if(!p)throw std::runtime_error("Null D3D9 presentation parameters");
+     D3DPRESENT_PARAMETERS result{};result.BackBufferWidth=p[0];result.BackBufferHeight=p[1];result.BackBufferFormat=static_cast<D3DFORMAT>(p[2]);result.BackBufferCount=hostBackBufferCount(p[3]);
+     result.MultiSampleType=static_cast<D3DMULTISAMPLE_TYPE>(p[4]);result.MultiSampleQuality=p[5];result.SwapEffect=static_cast<D3DSWAPEFFECT>(p[6]);result.hDeviceWindow=dxvkAndroidGetWindowHandle();
+-    result.Windowed=p[8];result.EnableAutoDepthStencil=p[9];result.AutoDepthStencilFormat=static_cast<D3DFORMAT>(p[10]);result.Flags=p[11];result.FullScreen_RefreshRateInHz=p[12];result.PresentationInterval=D3DPRESENT_INTERVAL_IMMEDIATE;return result;
++    result.Windowed=TRUE;dxvkHostBackBufferSize(p[0],p[1]);/* SDL owns window/fullscreen (F11): DXVK presents into the window */result.EnableAutoDepthStencil=p[9];result.AutoDepthStencilFormat=static_cast<D3DFORMAT>(p[10]);result.Flags=p[11];result.FullScreen_RefreshRateInHz=0;result.PresentationInterval=D3DPRESENT_INTERVAL_IMMEDIATE;return result;
+ }
+ #include "d3d9_locks.inc"
+ bool compressedFormat(D3DFORMAT format){return format>=D3DFMT_DXT1&&format<=D3DFMT_DXT5;}
+@@ -421,7 +422,7 @@
+             if(!window)return D3DERR_DEVICELOST;
+             D3DPRESENT_PARAMETERS parameters{};parameters.BackBufferWidth=p[0];parameters.BackBufferHeight=p[1];parameters.BackBufferFormat=static_cast<D3DFORMAT>(p[2]);parameters.BackBufferCount=hostBackBufferCount(p[3]);
+             parameters.MultiSampleType=static_cast<D3DMULTISAMPLE_TYPE>(p[4]);parameters.MultiSampleQuality=p[5];parameters.SwapEffect=static_cast<D3DSWAPEFFECT>(p[6]);parameters.hDeviceWindow=window;
+-            parameters.Windowed=p[8];parameters.EnableAutoDepthStencil=p[9];parameters.AutoDepthStencilFormat=static_cast<D3DFORMAT>(p[10]);parameters.Flags=p[11];parameters.FullScreen_RefreshRateInHz=p[12];parameters.PresentationInterval=D3DPRESENT_INTERVAL_IMMEDIATE;
++            parameters.Windowed=TRUE;dxvkHostBackBufferSize(p[0],p[1]);parameters.EnableAutoDepthStencil=p[9];parameters.AutoDepthStencilFormat=static_cast<D3DFORMAT>(p[10]);parameters.Flags=p[11];parameters.FullScreen_RefreshRateInHz=0;parameters.PresentationInterval=D3DPRESENT_INTERVAL_IMMEDIATE;
+             IDirect3DDevice9* device=nullptr;HRESULT status=d3d->CreateDevice(args[1],static_cast<D3DDEVTYPE>(args[2]),window,args[4],&parameters,&device);
+             NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","D3D9 backbuffer %ux%u CreateDevice result=%08x",parameters.BackBufferWidth,parameters.BackBufferHeight,uint32_t(status));
+             // Without a device the game carries on and faults later in its own
+diff -ruN a/runtime/host/main.cpp b/runtime/host/main.cpp
+--- a/runtime/host/main.cpp	2026-12-06 19:09:55.157798961 +0100
++++ b/runtime/host/main.cpp	2026-12-06 19:09:55.158277772 +0100
+@@ -412,6 +412,38 @@
+ }
+ 
+ extern "C" void nfsInstallCrashHandler();   // guest_runtime.cpp
++extern "C" bool dxvkHostTakeBackBufferSize(unsigned* w, unsigned* h);   // dxvk_host.cpp: the game's back buffer size, once changed
++
++// flatout2.cfg (the working directory or gamedata/): "KEY=value" lines, '#' starts a comment. The keys are the
++// FO2_* / NFSU2_* environment variables (FO2_FULLSCREEN, FO2_RENDER, FO2_VIDEO, FO2_AUDIO_SAMPLES, ...); an
++// environment variable that is already set wins over the file.
++static void loadPortConfig() {
++    for (const char* path : {"flatout2.cfg", "gamedata/flatout2.cfg"}) {
++        FILE* f = std::fopen(path, "r");
++        if (!f) continue;
++        char line[512];
++        while (std::fgets(line, sizeof line, f)) {
++            std::string l = line;
++            if (const size_t hash = l.find('#'); hash != std::string::npos) l.resize(hash);
++            const size_t eq = l.find('=');
++            if (eq == std::string::npos) continue;
++            auto trim = [](std::string t) { const char* ws = " \t\r\n"; const size_t a = t.find_first_not_of(ws); if (a == std::string::npos) return std::string(); return t.substr(a, t.find_last_not_of(ws) - a + 1); };
++            const std::string key = trim(l.substr(0, eq)), value = trim(l.substr(eq + 1));
++            if (!key.empty()) SDL_setenv_unsafe(key.c_str(), value.c_str(), 0);
++        }
++        std::fclose(f);
++        std::printf("[NFSU2] settings from %s\n", path);
++        return;
++    }
++}
++
++// The window for a back buffer of bw x bh: its size at an integer scale (or smaller) that fits 85 % of the
++// screen, and its aspect locked to the picture, so the stretch never distorts it.
++static void fitWindow(unsigned bw, unsigned bh, unsigned screenW, unsigned screenH, int& w, int& h) {
++    double scale = std::min(0.85 * screenW / bw, 0.85 * screenH / bh);
++    if (scale >= 1.0) scale = std::floor(scale);
++    w = std::max(320, int(bw * scale)); h = std::max(240, int(bh * scale));
++}
+ extern "C" void d3d9AddNotice(const char* text, uint32_t rgba, int seconds);   // d3d9_gles.cpp
+ int main(int argc, char** argv) {
+     // The port's version: "--version" prints it (the launcher's update check), and the game shows it for its first
+@@ -426,15 +458,21 @@
+     // Line-buffered logs: the launcher pipes them to log.txt, and a hang must not swallow the last lines.
+     std::setvbuf(stdout, nullptr, _IOLBF, 0);
+     std::setvbuf(stderr, nullptr, _IOLBF, 0);
++    loadPortConfig();
+     R36SHostConfig config;
+     config.gameDir = findGamePath(argc, argv);
+     if (const char* envLang = std::getenv("NFSU2_LANG")) {
+         if (envLang[0]) config.language = envLang;
+     }
+ 
++#if !(defined(__linux__) && defined(__aarch64__))
++    config.fullscreen = false;   // a desktop starts in a window (F11 / Alt+Enter, FO2_FULLSCREEN=1 or --fullscreen)
++#endif
++    if (const char* fs = std::getenv("FO2_FULLSCREEN")) config.fullscreen = fs[0] == '1';
+     for (int i = 1; i < argc; ++i) {
+         std::string arg = argv[i];
+         if (arg == "--windowed") config.fullscreen = false;
++        else if (arg == "--fullscreen") config.fullscreen = true;
+         else if (arg == "--cap30") config.frameLimit = 30;
+         else if (arg == "--cap60") config.frameLimit = 60;
+         else if (arg.rfind("--cap=", 0) == 0) config.frameLimit = static_cast<uint32_t>(std::atoi(arg.c_str() + 6));
+@@ -502,11 +540,13 @@
+ #else
+     Uint32 windowFlags = SDL_WINDOW_VULKAN;
+ #endif
+-    g_window = SDL_CreateWindow(   // SDL3 centres a new window
+-        "FlatOut 2",
+-        static_cast<int>(config.screenWidth), static_cast<int>(config.screenHeight),
+-        windowFlags
+-    );
++    // A resizable window with the picture's aspect (16:9 until the game says its back buffer size), or
++    // borderless fullscreen on the desktop's mode. SDL3 centres a new window.
++    windowFlags |= SDL_WINDOW_RESIZABLE | (config.fullscreen ? SDL_WINDOW_FULLSCREEN : 0);
++    int windowW = int(config.screenWidth), windowH = int(config.screenHeight);
++    if (!config.fullscreen) fitWindow(1280, 720, config.screenWidth, config.screenHeight, windowW, windowH);
++    g_window = SDL_CreateWindow("FlatOut 2", windowW, windowH, windowFlags);
++    if (g_window && !config.fullscreen) SDL_SetWindowAspectRatio(g_window, 16.0f / 9.0f, 16.0f / 9.0f);
+ #endif
+     if (!g_window) {
+         std::fprintf(stderr, "Failed to create SDL window: %s\n", SDL_GetError());
+@@ -772,6 +812,18 @@
+             }
+         }
+ 
++        {   // the game's back buffer changed (device creation / reset): the window takes its aspect and a fitting size
++            unsigned bw = 0, bh = 0;
++            if (dxvkHostTakeBackBufferSize(&bw, &bh) && bw && bh && !(SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN)) {
++                int w, h;
++                fitWindow(bw, bh, config.screenWidth, config.screenHeight, w, h);
++                const float aspect = float(bw) / float(bh);
++                SDL_SetWindowAspectRatio(g_window, aspect, aspect);
++                SDL_SetWindowSize(g_window, w, h);
++                std::printf("[NFSU2] window %dx%d for the game's %ux%u picture\n", w, h, bw, bh);
++                SDL_SetWindowPosition(g_window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
++            }
++        }
+         SDL_Event event;
+         while (SDL_PollEvent(&event)) {
+             switch (event.type) {
+@@ -836,6 +888,11 @@
+                 case SDL_EVENT_KEY_DOWN:
+                 case SDL_EVENT_KEY_UP: {
+                     bool down = (event.type == SDL_EVENT_KEY_DOWN);
++                    // F11 and Alt+Enter: window <-> borderless fullscreen (not for the game)
++                    if (event.key.key == SDLK_F11 || (event.key.key == SDLK_RETURN && (event.key.mod & SDL_KMOD_ALT))) {
++                        if (down && !event.key.repeat) SDL_SetWindowFullscreen(g_window, !(SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN));
++                        break;
++                    }
+                     unsigned scan = scanFromKeycode(event.key.key);
+                     if (scan) {
+                         setGuestKey(scan, down);
