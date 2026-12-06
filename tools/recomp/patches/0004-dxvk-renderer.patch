@@ -82,13 +82,17 @@
  #include "guest_boot_worker.h"
  #include "nfs_widescreen.h"
  #include "runtime_log.h"
-@@ -486,6 +492,16 @@
+@@ -486,6 +492,20 @@
      setvbuf(stdout, nullptr, _IONBF, 0);
      setvbuf(stderr, nullptr, _IONBF, 0);
  
 +#if defined(NFS_DXVK)
 +    // DXVK presents through Vulkan on the SDL window (its SDL WSI takes the SDL_Window* as the HWND).
++#if defined(_WIN32)
++    Uint32 windowFlags = SDL_WINDOW_SHOWN;   // DXVK's Win32 window system creates the surface from the HWND
++#else
 +    Uint32 windowFlags = SDL_WINDOW_VULKAN | SDL_WINDOW_SHOWN;
++#endif
 +    g_window = SDL_CreateWindow(
 +        "FlatOut 2",
 +        SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
@@ -99,7 +103,7 @@
      // Create SDL2 window with OpenGL ES 2.0 support
      SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
      SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
-@@ -521,6 +537,7 @@
+@@ -521,6 +541,7 @@
              windowFlags
          );
      }

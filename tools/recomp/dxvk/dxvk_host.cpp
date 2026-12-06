@@ -8,6 +8,9 @@
 //   instance).
 #include <SDL2/SDL.h>
 #include <d3d9.h>
+#if defined(_WIN32)
+#include <SDL2/SDL_syswm.h>
+#endif
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -16,8 +19,10 @@
 #include <map>
 #include <mutex>
 #include <thread>
+#if !defined(_WIN32)
 #include <unistd.h>
 #include <sys/syscall.h>
+#endif
 #include "vkbd.h"   // main.cpp's on-screen keyboard state (header only; vkbd::layout is inline)
 
 extern "C" unsigned long long g_nfs_call_count = 0;   // lifted calls (guest objects built with -DNFS_COUNT_CALLS)
@@ -28,9 +33,11 @@ thread_local bool g_glesDeferTextureGL = false;
 
 namespace {
 // DXVK native needs to be told which window system it sits on; this build only has the SDL2 one.
+#if !defined(_WIN32)
 struct DxvkEnvironment {
     DxvkEnvironment() { setenv("DXVK_WSI_DRIVER", "SDL2", 0); }
 } g_dxvkEnvironment;
+#endif
 std::atomic<void*> g_window{nullptr};
 std::atomic<long> g_gameTid{0};
 std::atomic<uint64_t> g_waitNs[14];
@@ -39,15 +46,48 @@ std::map<uint32_t, uint64_t> g_csWait;
 }
 
 extern "C" void dxvkAndroidSetWindow(void* window) { g_window = window; }
-extern "C" HWND dxvkAndroidGetWindowHandle() { return static_cast<HWND>(g_window.load()); }
+extern "C" HWND dxvkAndroidGetWindowHandle() {
+    void* window = g_window.load();
+#if defined(_WIN32)
+    // DXVK's Win32 window system wants the real HWND of the SDL window
+    SDL_SysWMinfo info;
+    SDL_VERSION(&info.version);
+    if (!window || !SDL_GetWindowWMInfo(static_cast<SDL_Window*>(window), &info)) return nullptr;
+    return info.info.win.window;
+#else
+    return static_cast<HWND>(window);   // DXVK's SDL2 window system takes the SDL_Window*
+#endif
+}
+
+#if defined(_WIN32)
+// DXVK's d3d9.dll, loaded from the exe's own folder by full path: the system has a d3d9.dll of its own, and
+// this build wants DXVK's whatever the search order says. dxgi.dll next to it resolves to DXVK's too.
+extern "C" IDirect3D9* WINAPI Direct3DCreate9(UINT sdk) {
+    static auto create = []() -> IDirect3D9* (WINAPI*)(UINT) {
+        char path[MAX_PATH];
+        DWORD n = GetModuleFileNameA(nullptr, path, MAX_PATH);
+        while (n && path[n - 1] != '\\' && path[n - 1] != '/') --n;
+        std::snprintf(path + n, sizeof(path) - n, "d3d9.dll");
+        HMODULE dll = LoadLibraryExA(path, nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+        if (!dll) { std::fprintf(stderr, "[FO2] cannot load %s (error %lu): DXVK's d3d9.dll has to sit next to the exe\n", path, GetLastError()); return nullptr; }
+        return reinterpret_cast<IDirect3D9*(WINAPI*)(UINT)>(GetProcAddress(dll, "Direct3DCreate9"));
+    }();
+    return create ? create(sdk) : nullptr;
+}
+#endif
 extern "C" void dxvkAndroidSetRenderSize(uint32_t, uint32_t) {}   // the swap chain takes the game's back buffer size
 
+#if defined(_WIN32)
+static long hostThreadId() { return static_cast<long>(GetCurrentThreadId()); }
+#else
+static long hostThreadId() { return static_cast<long>(syscall(SYS_gettid)); }
+#endif
 extern "C" void d3d9NoteGameThread() {
     if (g_gameTid.load()) return;
-    g_gameTid = static_cast<long>(syscall(SYS_gettid));
+    g_gameTid = hostThreadId();
 }
 extern "C" bool nfsIsGameThread() {
-    static thread_local long tid = syscall(SYS_gettid);
+    static thread_local long tid = hostThreadId();
     return tid == g_gameTid.load(std::memory_order_relaxed);
 }
 extern "C" void nfsWaitAdd(int kind, uint64_t ns) { g_waitNs[kind].fetch_add(ns, std::memory_order_relaxed); }
@@ -87,7 +127,11 @@ void dxvkMaybeDumpFrame(IDirect3DDevice9* device, uint32_t frame) {
         if (SUCCEEDED(sys->LockRect(&lr, nullptr, D3DLOCK_READONLY))) {
             char name[64];
             std::snprintf(name, sizeof name, "frames/frame_%06u.ppm", frame);
+            #if defined(_WIN32)
+            CreateDirectoryA("frames", nullptr);
+#else
             std::system("mkdir -p frames");
+#endif
             if (FILE* f = std::fopen(name, "wb")) {
                 std::fprintf(f, "P6\n%u %u\n255\n", desc.Width, desc.Height);
                 for (UINT y = 0; y < desc.Height; ++y) {

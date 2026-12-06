@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # Cross-compile the lifted code and the runtime for 64-bit Windows with llvm-mingw (clang + lld, UCRT).
 # Same sources as tools/recomp/build.sh; the POSIX parts of the runtime run on the shims in
-# tools/recomp/win64 (sockets on Winsock, mmap on VirtualAlloc, dlopen on LoadLibrary, ...), and the
-# GLES entry points come from a generated loader (gen_gl_loader.py). Run tools/recomp/lift.sh first.
+# tools/recomp/win64 (sockets on Winsock, mmap on VirtualAlloc, dlopen on LoadLibrary, ...). Rendering is
+# DXVK's Direct3D 9 on Vulkan (tools/recomp/build-dxvk.sh win64): d3d9.dll and dxgi.dll go beside the exe.
+# Run tools/recomp/lift.sh first.
 #
 #   tools/recomp/build-win64.sh [guest|host|all]      (default: all)
 #
 # Env: MINGW (default /opt/llvm-mingw), JOBS (default nproc), ARCH_FLAGS (default -march=x86-64-v2),
 #      OPT (default -O2), SDL2_VERSION (default 2.32.10; the MinGW dev package is downloaded once into
-#      build/deps), NO_ANGLE=1 (leave out the ANGLE fallback DLLs).
-# Result: build/win64/FlatOut2/: FlatOut2.exe (SDL2 linked in) and ANGLE's four DLLs. Copy the game's
-# files into a folder named gamedata next to the exe (or start it from a directory that has one).
+#      build/deps).
+# Result: build/win64/FlatOut2/: FlatOut2.exe (SDL2 linked in) and DXVK's d3d9.dll and dxgi.dll. Copy the
+# game's files into a folder named gamedata next to the exe (or start it from a directory that has one).
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -19,7 +20,6 @@ pc=$root/build/pcrecomp
 src=$root/build/src
 rt=$src/runtime
 sdk=$rt/sdk/include
-mojo=$src/third_party/mojoshader
 rinc=$root/tools/recomp/include
 w64=$root/tools/recomp/win64
 gen=$root/build/gen
@@ -89,47 +89,19 @@ fetch_sdl() {
     tar xzf "$tgz" -C "$root/build/deps"
 }
 
-# ANGLE (GLES on Direct3D 11), the fallback for drivers without an OpenGL ES profile on WGL. SDL tries the
-# driver's WGL_EXT_create_context_es2_profile first (NVIDIA, AMD, Intel have it) and loads libEGL.dll from
-# the exe's folder when that is missing, as under Wine; SDL_OPENGL_ES_DRIVER=1 forces ANGLE. Prebuilt by
-# MSYS2 (clang64, the same libc++ ABI); ANGLE needs its libc++.dll and zlib1.dll next to it.
-msys=https://repo.msys2.org/mingw/clang64
-angle_pkgs=(mingw-w64-clang-x86_64-angleproject-2.1.r25748.890b5d8f-3-any.pkg.tar.zst
-    mingw-w64-clang-x86_64-libc%2B%2B-runtime-23.1.6-2-any.pkg.tar.zst
-    mingw-w64-clang-x86_64-zlib-1.4-2-any.pkg.tar.zst)
-angle_dlls=(libEGL.dll libGLESv2.dll libc++.dll zlib1.dll)
-angle=$root/build/deps/angle
-fetch_angle() {
-    local f
-    for f in "${angle_dlls[@]}"; do [[ -f $angle/clang64/bin/$f ]] || { f=; break; }; done
-    [[ -n ${f:-} ]] && return
-    mkdir -p "$angle"
-    for f in "${angle_pkgs[@]}"; do
-        curl -sSLf -o "$root/build/deps/$f" "$msys/$f"
-        tar --zstd -xf "$root/build/deps/$f" -C "$angle"
-    done
-}
-
 build_host() {
     fetch_sdl
-    [[ ${NO_ANGLE:-} == 1 ]] || fetch_angle
-    mkdir -p "$hobj"
-    python3 -I "$w64/gen_gl_loader.py" "$sdk" "$wb/gl_loader.c"
+    "$root/tools/recomp/build-dxvk.sh" win64
+    rm -rf "$hobj"; mkdir -p "$hobj"   # whole host side every time: seconds, and no stale objects
     local opt=(-O2 -g -DNDEBUG -fno-strict-aliasing -ffp-contract=off -ffunction-sections $ARCH_FLAGS)
-    local mojodef=(-DSUPPORT_PROFILE_ARB1=0 -DSUPPORT_PROFILE_ARB1_NV=0 -DSUPPORT_PROFILE_HLSL=0
-        -DSUPPORT_PROFILE_METAL=0 -DSUPPORT_PROFILE_D3D=0 -DSUPPORT_PROFILE_BYTECODE=0
-        -DSUPPORT_PROFILE_SPIRV=0 -DSUPPORT_PROFILE_GLSPIRV=0
-        -DMOJOSHADER_DEPTH_CLIPPING -DMOJOSHADER_FLIP_RENDERTARGET)
-    # The POSIX shims first. MinGW's own windows.h and d3d9.h, not the dxvk "native" copies (they hide
-    # Win32). KHRONOS_STATIC: the GL prototypes are the loader's functions, not DLL imports.
-    local compat=(-include "$w64/win64_compat.h" "-I$w64/compat" -DKHRONOS_STATIC)
-    local sdlinc=("-I$sdk" "-I$sdk/SDL2")
-    local glesinc=("-I$rt/d3d9_gles" "-I$mojo" "-I$sdk/dxvk" "${sdlinc[@]}")
+    # The POSIX shims first. MinGW's own windows.h and d3d9.h, not the dxvk "native" copies (they hide Win32).
+    local compat=(-include "$w64/win64_compat.h" "-I$w64/compat")
+    local sdlinc=("-I$sdl/include" "-I$sdl/include/SDL2")   # the headers of the SDL the exe links, not upstream's 2.0.20 copy
     local appinc=("-I$inc" "-I$rinc" "-I$sdk/dxvk" "-I$rt/host" "-I$rt/d3d9_gles" "-I$rt/guest"
         "-I$rt/native" "-I$sdk/recomp32" "-I$sdk/win32hle" "${sdlinc[@]}")
     local appdef=(-DRECOMP_TLS=__thread -DRECOMP_TLS_STRUCT -DNFS_PARALLEL_GUEST -DNFS_FIXED_GUEST_BASE=0x1000000000ULL
-        -DNFS_R36S -DNFS_GLES -DNFS_D3D9_BACKEND -DNFS_SDL_AUDIO -DRECOMP_STRICT_ICALL -DRECOMP_X87_WINDOW
-        -DFO2_D3DX_LIFTED "${mojodef[@]}")
+        -DNFS_R36S -DNFS_DXVK -DNFS_D3D9_BACKEND -DNFS_SDL_AUDIO -DRECOMP_STRICT_ICALL -DRECOMP_X87_WINDOW
+        -DFO2_D3DX_LIFTED)
 
     local pids=() names=()
     unit() {   # <compiler> <source> <flags...>
@@ -138,18 +110,14 @@ build_host() {
         ( "$cc" -c "$s" -o "$hobj/$name.o" "$@" 2> "$hobj/$name.log" ) &
         pids+=($!); names+=("$name")
     }
-    unit "$CXX" "$rt/d3d9_gles/d3d9_gles.cpp" -std=c++17 "${opt[@]}" "${compat[@]}" "${mojodef[@]}" -DNFS_R36S -DNFS_GLES "${glesinc[@]}"
+    unit "$CXX" "$root/tools/recomp/dxvk/dxvk_host.cpp" -std=c++17 "${opt[@]}" "${compat[@]}" "${appdef[@]}" "-I$rt/d3d9_gles" "${sdlinc[@]}"
     for s in host/main.cpp guest/guest_runtime.cpp guest/d3d9_bridge.cpp; do
         unit "$CXX" "$rt/$s" -std=c++17 "${opt[@]}" "${compat[@]}" "${appdef[@]}" "${appinc[@]}"
     done
     for s in native/as2_native.c native/fo2_video.c; do
         unit "$CC" "$rt/$s" "${opt[@]}" "${compat[@]}" "${appdef[@]}" "${appinc[@]}"
     done
-    for s in mojoshader.c mojoshader_common.c profiles/mojoshader_profile_common.c profiles/mojoshader_profile_glsl.c; do
-        unit "$CC" "$mojo/$s" "${opt[@]}" "${mojodef[@]}" -DKHRONOS_STATIC -DNFS_R36S -DNFS_GLES "-I$mojo"
-    done
     unit "$CC" "$w64/win64_compat.c" "${opt[@]}" -Wall "-I$w64/compat"
-    unit "$CC" "$wb/gl_loader.c" "${opt[@]}" -DKHRONOS_STATIC "-I$sdk"
     local failed=0 i
     for i in "${!pids[@]}"; do
         if wait "${pids[$i]}"; then echo "  CC ${names[$i]}"
@@ -172,9 +140,7 @@ build_host() {
         -Wl,--image-base=0x10000000 -Wl,--disable-dynamicbase -Wl,--disable-high-entropy-va \
         -Wl,--stack,0x4000000
     rm -f "$pkg/SDL2.dll"
-    if [[ ${NO_ANGLE:-} != 1 ]]; then
-        local d; for d in "${angle_dlls[@]}"; do cp -f "$angle/clang64/bin/$d" "$pkg/"; done
-    fi
+    cp -f "$root/build/dxvk/win64/src/d3d9/d3d9.dll" "$root/build/dxvk/win64/src/dxgi/dxgi.dll" "$pkg/"
     echo "built $pkg/FlatOut2.exe ($(stat -c %s "$pkg/FlatOut2.exe") bytes)"
 }
 
