@@ -9,7 +9,7 @@
 #
 # Env: JOBS (default nproc), CC/CXX (default clang/clang++), ARCH_FLAGS (default -march=x86-64-v2),
 #      OPT (default -O2), EXTRA_FLAGS (appended to the guest flags).
-# Needs the SDL2 dev package (pkg-config) and a Vulkan 1.3 driver at run time.
+# Needs the SDL3 dev package (pkg-config) and a Vulkan 1.3 driver at run time.
 # Result: build/fo2.x86_64. Objects newer than their source are kept, so a rerun resumes.
 set -euo pipefail
 
@@ -85,7 +85,7 @@ build_host() {
     local opt=(-O2 -g -DNDEBUG -fno-strict-aliasing -ffp-contract=off -ffunction-sections $ARCH_FLAGS)
     # DXVK's own headers (the library's version) stand in for upstream's copy of the native ones
     local dx=$dxvkdir/include/dxvk
-    local sdlinc=("-I$sdk" "-I$sdk/SDL2")
+    local sdlinc=($(pkg-config --cflags sdl3))   # the system SDL3 (the runtime's own sdk/ copy is SDL 2.0.20)
     # build/include first: this lift's exe profile shadows the upstream copy in runtime/native
     local appinc=("-I$inc" "-I$rinc" "-I$sdk/dxvk" "-I$rt/host" "-I$rt/d3d9_gles" "-I$rt/guest"
         "-I$rt/native" "-I$sdk/recomp32" "-I$sdk/win32hle" "${sdlinc[@]}"
@@ -119,7 +119,7 @@ build_host() {
     (( failed == 0 )) || { echo "host: $failed failed"; exit 1; }
 
     "$CXX" -o "$out" $ARCH_FLAGS "$hobj"/*.o "$gobj"/*.o \
-        $(pkg-config --libs sdl2) "-L$dxvkdir/lib" -ldxvk_d3d9 "-Wl,-rpath,$dxvkdir/lib" \
+        $(pkg-config --libs sdl3) "-L$dxvkdir/lib" -ldxvk_d3d9 "-Wl,-rpath,$dxvkdir/lib" \
         -lpthread -ldl -lm -rdynamic -no-pie
     echo "built $out ($(stat -c %s "$out") bytes)"
 }

@@ -8,9 +8,9 @@
 #   tools/recomp/build-win64.sh [guest|host|all]      (default: all)
 #
 # Env: MINGW (default /opt/llvm-mingw), JOBS (default nproc), ARCH_FLAGS (default -march=x86-64-v2),
-#      OPT (default -O2), SDL2_VERSION (default 2.32.10; the MinGW dev package is downloaded once into
+#      OPT (default -O2), SDL3_VERSION (default 3.4.22; the MinGW dev package is downloaded once into
 #      build/deps).
-# Result: build/win64/FlatOut2/: FlatOut2.exe (SDL2 linked in) and DXVK's d3d9.dll and dxgi.dll. Copy the
+# Result: build/win64/FlatOut2/: FlatOut2.exe, SDL3.dll and DXVK's d3d9.dll and dxgi.dll. Copy the
 # game's files into a folder named gamedata next to the exe (or start it from a directory that has one).
 set -euo pipefail
 
@@ -37,8 +37,8 @@ CXX=x86_64-w64-mingw32-clang++
 JOBS=${JOBS:-$(nproc)}
 ARCH_FLAGS=${ARCH_FLAGS:--march=x86-64-v2}
 OPT=${OPT:--O2}
-SDL2_VERSION=${SDL2_VERSION:-2.32.10}
-sdl=$root/build/deps/SDL2-$SDL2_VERSION/x86_64-w64-mingw32
+SDL3_VERSION=${SDL3_VERSION:-3.4.22}
+sdl=$root/build/deps/SDL3-$SDL3_VERSION/x86_64-w64-mingw32
 export CC gobj
 
 command -v $CC > /dev/null || { echo "no $CC: install llvm-mingw (MINGW=$MINGW)" >&2; exit 1; }
@@ -82,10 +82,10 @@ build_guest() {
 }
 
 fetch_sdl() {
-    [[ -f $sdl/lib/libSDL2.dll.a ]] && return
+    [[ -f $sdl/lib/libSDL3.dll.a ]] && return
     mkdir -p "$root/build/deps"
-    local tgz=$root/build/deps/SDL2-devel-$SDL2_VERSION-mingw.tar.gz
-    curl -sSLf -o "$tgz" "https://github.com/libsdl-org/SDL/releases/download/release-$SDL2_VERSION/SDL2-devel-$SDL2_VERSION-mingw.tar.gz"
+    local tgz=$root/build/deps/SDL3-devel-$SDL3_VERSION-mingw.tar.gz
+    curl -sSLf -o "$tgz" "https://github.com/libsdl-org/SDL/releases/download/release-$SDL3_VERSION/SDL3-devel-$SDL3_VERSION-mingw.tar.gz"
     tar xzf "$tgz" -C "$root/build/deps"
 }
 
@@ -96,7 +96,7 @@ build_host() {
     local opt=(-O2 -g -DNDEBUG -fno-strict-aliasing -ffp-contract=off -ffunction-sections $ARCH_FLAGS)
     # The POSIX shims first. MinGW's own windows.h and d3d9.h, not the dxvk "native" copies (they hide Win32).
     local compat=(-include "$w64/win64_compat.h" "-I$w64/compat")
-    local sdlinc=("-I$sdl/include" "-I$sdl/include/SDL2")   # the headers of the SDL the exe links, not upstream's 2.0.20 copy
+    local sdlinc=("-I$sdl/include")   # SDL3's headers (<SDL3/SDL.h>)
     local appinc=("-I$inc" "-I$rinc" "-I$sdk/dxvk" "-I$rt/host" "-I$rt/d3d9_gles" "-I$rt/guest"
         "-I$rt/native" "-I$sdk/recomp32" "-I$sdk/win32hle" "${sdlinc[@]}")
     local appdef=(-DRECOMP_TLS=__thread -DRECOMP_TLS_STRUCT -DNFS_PARALLEL_GUEST -DNFS_FIXED_GUEST_BASE=0x1000000000ULL
@@ -129,17 +129,18 @@ build_host() {
     # - image base below 4 GiB, no ASLR: the indirect-call cache (arm64_guest.h) keeps host function
     #   addresses in 32 bits, as the Linux build's -no-pie does. MinGW's default base is 0x140000000.
     # - 64 MiB main-thread stack, as the runtime gives its guest threads (Windows' default is 1 MiB).
-    # - -static: SDL2 (its libSDL2.a), libc++, libunwind and winpthreads go into the exe, which needs no DLL
-    #   beyond Windows' own. The system libraries after -lSDL2 are SDL's (sdl2.pc, Libs.private).
+    # - -static: libc++, libunwind and winpthreads go into the exe. SDL3 ships no static library for MinGW:
+    #   SDL3.dll (the official build) goes beside the exe, with DXVK's d3d9.dll and dxgi.dll.
     mkdir -p "$pkg"
     "$CXX" -o "$pkg/FlatOut2.exe" $ARCH_FLAGS "$hobj"/*.o "$gobj"/*.o \
-        -L"$sdl/lib" -lSDL2main -lSDL2 -lpthread -lws2_32 -liphlpapi \
+        "$sdl/lib/libSDL3.dll.a" -lpthread -lws2_32 -liphlpapi \
         -lkernel32 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lversion -luuid -ladvapi32 \
         -lsetupapi -lshell32 \
         -static -mconsole \
         -Wl,--image-base=0x10000000 -Wl,--disable-dynamicbase -Wl,--disable-high-entropy-va \
         -Wl,--stack,0x4000000
     rm -f "$pkg/SDL2.dll"
+    cp -f "$sdl/bin/SDL3.dll" "$pkg/"
     cp -f "$root/build/dxvk/win64/src/d3d9/d3d9.dll" "$root/build/dxvk/win64/src/dxgi/dxgi.dll" "$pkg/"
     echo "built $pkg/FlatOut2.exe ($(stat -c %s "$pkg/FlatOut2.exe") bytes)"
 }

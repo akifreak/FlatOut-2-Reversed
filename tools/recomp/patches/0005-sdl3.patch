@@ -1,0 +1,721 @@
+diff -ruN a/runtime/guest/guest_audio.inc b/runtime/guest/guest_audio.inc
+--- a/runtime/guest/guest_audio.inc	2026-12-06 18:40:15.449595685 +0100
++++ b/runtime/guest/guest_audio.inc	2026-12-06 18:40:15.449962706 +0100
+@@ -80,9 +80,21 @@
+         soundCallbackPeakUs.exchange(0,std::memory_order_relaxed),int(AAudioStream_getPerformanceMode(soundStream)));
+ }
+ #elif defined(NFS_SDL_AUDIO)
+-static SDL_AudioDeviceID s_sdlAudioDevice = 0;
+-static void sdlAudioCallback(void*, Uint8* stream, int len) {
+-    unsigned frames = unsigned(len / (sizeof(float) * 2));
++static SDL_AudioStream* s_sdlAudioStream = nullptr;
++static unsigned s_sdlBlockFrames = 1024;
++// SDL3 pulls: the stream asks for `additional` bytes and the callback pushes float stereo in blocks of
++// s_sdlBlockFrames (the play cursor the game sees moves by that much at a time).
++static void sdlRenderBlock(float* out, unsigned frames);
++static void SDLCALL sdlAudioCallback(void*, SDL_AudioStream* stream, int additional, int) {
++    float block[8192 * 2];
++    const unsigned blockFrames = std::min(s_sdlBlockFrames, 8192u);
++    while (additional > 0) {
++        sdlRenderBlock(block, blockFrames);
++        SDL_PutAudioStreamData(stream, block, int(blockFrames * sizeof(float) * 2));
++        additional -= int(blockFrames * sizeof(float) * 2);
++    }
++}
++static void sdlRenderBlock(float* stream, unsigned frames) {
+     soundMixer.render(reinterpret_cast<float*>(stream), frames);
+     // Every ~2 s: the output's peak and the voices playing (is the game's sound silence, or not there?)
+     static unsigned rendered = 0; static float peak = 0;
+@@ -104,38 +116,39 @@
+ }
+ void serviceGuestSound() {}
+ bool startSoundStream() {
+-    if (s_sdlAudioDevice) return true;
++    if (s_sdlAudioStream) return true;
+     if (SDL_WasInit(SDL_INIT_AUDIO) == 0) {
+-        if (SDL_InitSubSystem(SDL_INIT_AUDIO) < 0) {
++        if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+             NFS_RUNTIME_LOG(ANDROID_LOG_WARN, "NFSU2", "SDL audio init failed: %s", SDL_GetError());
+             return false;
+         }
+     }
+     NFS_RUNTIME_LOG(ANDROID_LOG_INFO, "NFSU2", "SDL audio driver: %s", SDL_GetCurrentAudioDriver() ? SDL_GetCurrentAudioDriver() : "none");
+-    SDL_AudioSpec desired{}, obtained{};
+-    desired.freq = 44100;
+-    desired.format = AUDIO_F32SYS;
+-    desired.channels = 2;
+-    // FO2_AUDIO_SAMPLES: frames per callback (the play cursor the game sees moves by this much at a time)
+-    desired.samples = Uint16([] { const char* e = std::getenv("FO2_AUDIO_SAMPLES"); const int n = e ? std::atoi(e) : 1024; return n >= 64 && n <= 8192 ? n : 1024; }());
+-    desired.callback = sdlAudioCallback;
+-    s_sdlAudioDevice = SDL_OpenAudioDevice(nullptr, 0, &desired, &obtained, SDL_AUDIO_ALLOW_FREQUENCY_CHANGE);
+-    if (!s_sdlAudioDevice) {
++    SDL_AudioSpec spec{};
++    spec.freq = 44100;
++    spec.format = SDL_AUDIO_F32;
++    spec.channels = 2;
++    // FO2_AUDIO_SAMPLES: frames per block (the play cursor the game sees moves by this much at a time); also the
++    // device's buffer size
++    s_sdlBlockFrames = [] { const char* e = std::getenv("FO2_AUDIO_SAMPLES"); const int n = e ? std::atoi(e) : 1024; return n >= 64 && n <= 8192 ? unsigned(n) : 1024u; }();
++    SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, std::to_string(s_sdlBlockFrames).c_str());
++    s_sdlAudioStream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, sdlAudioCallback, nullptr);
++    if (!s_sdlAudioStream) {
+         // No sound device (seen on an R50S: "ALSA: Couldn't open audio device"): SDL's dummy driver keeps the callback, and so
+         // the play cursors, running in real time. The game then runs silent instead of losing DirectSound and crashing.
+         NFS_RUNTIME_LOG(ANDROID_LOG_WARN, "NFSU2", "SDL audio device open failed: %s; trying the silent (dummy) output", SDL_GetError());
+         SDL_QuitSubSystem(SDL_INIT_AUDIO);
+-        SDL_setenv("SDL_AUDIODRIVER", "dummy", 1);
+-        if (SDL_InitSubSystem(SDL_INIT_AUDIO) == 0) s_sdlAudioDevice = SDL_OpenAudioDevice(nullptr, 0, &desired, &obtained, SDL_AUDIO_ALLOW_FREQUENCY_CHANGE);
+-        if (!s_sdlAudioDevice) {
++        SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
++        if (SDL_InitSubSystem(SDL_INIT_AUDIO)) s_sdlAudioStream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, sdlAudioCallback, nullptr);
++        if (!s_sdlAudioStream) {
+             NFS_RUNTIME_LOG(ANDROID_LOG_WARN, "NFSU2", "silent output failed too: %s", SDL_GetError());
+             return false;
+         }
+         NFS_RUNTIME_LOG(ANDROID_LOG_WARN, "NFSU2", "NO SOUND: the game runs with a silent output");
+     }
+-    soundMixer.rate = unsigned(obtained.freq);
+-    SDL_PauseAudioDevice(s_sdlAudioDevice, 0);
+-    NFS_RUNTIME_LOG(ANDROID_LOG_INFO, "NFSU2", "SDL2 stereo float audio started: %u Hz", soundMixer.rate);
++    soundMixer.rate = unsigned(spec.freq);   // SDL3 converts to the device's rate itself
++    SDL_ResumeAudioStreamDevice(s_sdlAudioStream);
++    NFS_RUNTIME_LOG(ANDROID_LOG_INFO, "NFSU2", "SDL3 stereo float audio started: %u Hz", soundMixer.rate);
+     return true;
+ }
+ #else
+@@ -146,7 +159,7 @@
+ #ifdef __ANDROID__
+     if(soundStream){AAudioStream_requestStop(soundStream);AAudioStream_close(soundStream);soundStream=nullptr;}
+ #elif defined(NFS_SDL_AUDIO)
+-    if(s_sdlAudioDevice){SDL_CloseAudioDevice(s_sdlAudioDevice);s_sdlAudioDevice=0;}
++    if(s_sdlAudioStream){SDL_DestroyAudioStream(s_sdlAudioStream);s_sdlAudioStream=nullptr;}
+ #endif
+     for(auto& item:soundObjects){auto& object=item.second;if(object.voice)soundMixer.remove(object.voice);
+         if(object.guestSamples)heaps->free(GuestHeaps::process,object.guestSamples);
+diff -ruN a/runtime/guest/guest_runtime.cpp b/runtime/guest/guest_runtime.cpp
+--- a/runtime/guest/guest_runtime.cpp	2026-12-06 18:40:15.451541819 +0100
++++ b/runtime/guest/guest_runtime.cpp	2026-12-06 18:40:15.451954080 +0100
+@@ -43,7 +43,7 @@
+ #ifdef __ANDROID__
+ #include <aaudio/AAudio.h>
+ #elif defined(NFS_SDL_AUDIO)
+-#include <SDL2/SDL.h>
++#include <SDL3/SDL.h>
+ #endif
+ #include <arpa/inet.h>
+ #include <ifaddrs.h>
+diff -ruN a/runtime/host/as2_controls.h b/runtime/host/as2_controls.h
+--- a/runtime/host/as2_controls.h	2026-12-06 18:40:15.447709712 +0100
++++ b/runtime/host/as2_controls.h	2026-12-06 18:40:15.448105282 +0100
+@@ -9,7 +9,7 @@
+ //   Start               Escape (game menu)
+ // Select stays with main.cpp (Select + Start quits).
+ #pragma once
+-#include <SDL2/SDL.h>
++#include <SDL3/SDL.h>
+ #include <cmath>
+ #include <cstdlib>
+ #include "guest_runtime.h"
+@@ -25,19 +25,19 @@
+     // A controller button; returns false for the ones left to main.cpp (Select).
+     bool button(uint8_t b, bool down) {
+         switch (b) {
+-        case SDL_CONTROLLER_BUTTON_DPAD_UP: dpad[0] = down; updateMove(); return true;
+-        case SDL_CONTROLLER_BUTTON_DPAD_DOWN: dpad[1] = down; updateMove(); return true;
+-        case SDL_CONTROLLER_BUTTON_DPAD_LEFT: dpad[2] = down; updateMove(); return true;
+-        case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: dpad[3] = down; updateMove(); return true;
+-        case SDL_CONTROLLER_BUTTON_A: setGuestKey(Space, down); return true;
+-        case SDL_CONTROLLER_BUTTON_B: setGuestKey(Enter, down); return true;
+-        case SDL_CONTROLLER_BUTTON_X: setGuestKey(R, down); return true;
+-        case SDL_CONTROLLER_BUTTON_Y: setGuestKey(I, down); return true;
+-        case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: if (down) turnGuestWheel(-1); return true;   // wheel down: previous weapon
+-        case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: if (down) turnGuestWheel(1); return true;   // wheel up: next weapon
+-        case SDL_CONTROLLER_BUTTON_LEFTSTICK: setGuestKey(F, down); return true;
+-        case SDL_CONTROLLER_BUTTON_RIGHTSTICK: setGuestKey(Tab, down); return true;
+-        case SDL_CONTROLLER_BUTTON_START: setGuestKey(Escape, down); return true;
++        case SDL_GAMEPAD_BUTTON_DPAD_UP: dpad[0] = down; updateMove(); return true;
++        case SDL_GAMEPAD_BUTTON_DPAD_DOWN: dpad[1] = down; updateMove(); return true;
++        case SDL_GAMEPAD_BUTTON_DPAD_LEFT: dpad[2] = down; updateMove(); return true;
++        case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: dpad[3] = down; updateMove(); return true;
++        case SDL_GAMEPAD_BUTTON_SOUTH: setGuestKey(Space, down); return true;
++        case SDL_GAMEPAD_BUTTON_EAST: setGuestKey(Enter, down); return true;
++        case SDL_GAMEPAD_BUTTON_WEST: setGuestKey(R, down); return true;
++        case SDL_GAMEPAD_BUTTON_NORTH: setGuestKey(I, down); return true;
++        case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: if (down) turnGuestWheel(-1); return true;   // wheel down: previous weapon
++        case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: if (down) turnGuestWheel(1); return true;   // wheel up: next weapon
++        case SDL_GAMEPAD_BUTTON_LEFT_STICK: setGuestKey(F, down); return true;
++        case SDL_GAMEPAD_BUTTON_RIGHT_STICK: setGuestKey(Tab, down); return true;
++        case SDL_GAMEPAD_BUTTON_START: setGuestKey(Escape, down); return true;
+         default: return false;
+         }
+     }
+@@ -45,12 +45,12 @@
+     // A controller axis: the left stick moves, the triggers click, the right stick is read every tick.
+     void axis(uint8_t a, int16_t value) {
+         switch (a) {
+-        case SDL_CONTROLLER_AXIS_LEFTX: stickX = value; updateMove(); break;
+-        case SDL_CONTROLLER_AXIS_LEFTY: stickY = value; updateMove(); break;
+-        case SDL_CONTROLLER_AXIS_RIGHTX: aimX = value; break;
+-        case SDL_CONTROLLER_AXIS_RIGHTY: aimY = value; break;
+-        case SDL_CONTROLLER_AXIS_TRIGGERRIGHT: trigger(value, leftClick, [](bool d) { setGuestPointer(px(), py(), d ? 0 : 2); }); break;
+-        case SDL_CONTROLLER_AXIS_TRIGGERLEFT: trigger(value, rightClick, [](bool d) { setGuestRightButton(d); }); break;
++        case SDL_GAMEPAD_AXIS_LEFTX: stickX = value; updateMove(); break;
++        case SDL_GAMEPAD_AXIS_LEFTY: stickY = value; updateMove(); break;
++        case SDL_GAMEPAD_AXIS_RIGHTX: aimX = value; break;
++        case SDL_GAMEPAD_AXIS_RIGHTY: aimY = value; break;
++        case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER: trigger(value, leftClick, [](bool d) { setGuestPointer(px(), py(), d ? 0 : 2); }); break;
++        case SDL_GAMEPAD_AXIS_LEFT_TRIGGER: trigger(value, rightClick, [](bool d) { setGuestRightButton(d); }); break;
+         default: break;
+         }
+     }
+diff -ruN a/runtime/host/main.cpp b/runtime/host/main.cpp
+--- a/runtime/host/main.cpp	2026-12-06 18:40:15.443136893 +0100
++++ b/runtime/host/main.cpp	2026-12-06 18:40:15.443776954 +0100
+@@ -1,8 +1,5 @@
+ #include "fo2_version.h"   // FO2_PORT_VERSION
+-#include <SDL2/SDL.h>
+-#if !defined(NFS_DXVK)
+-#include <SDL2/SDL_opengles2.h>
+-#endif
++#include <SDL3/SDL.h>
+ 
+ #include <cstdio>
+ extern "C" void __gcov_dump(void) __attribute__((weak));  // libgcov, -fprofile-generate builds only
+@@ -94,36 +91,36 @@
+ 
+ // Log the mapping SDL will use and, for the R36S pad, add the full mapping when the one supplied by the
+ // system/PortMaster lacks the stick buttons (then R3 never reaches the game as RIGHTSTICK).
+-static void preparePadMapping(int index) {
+-    const char* name = SDL_JoystickNameForIndex(index);
++static void preparePadMapping(SDL_JoystickID index) {
++    const char* name = SDL_GetJoystickNameForID(index);
+     char guid[64] = {};
+-    SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(index), guid, sizeof(guid));
+-    char* mapping = SDL_GameControllerMappingForDeviceIndex(index);
+-    std::printf("[NFSU2 PAD] device %d '%s' guid=%s mapping=%s\n", index, name ? name : "?", guid,
++    SDL_GUIDToString(SDL_GetJoystickGUIDForID(index), guid, sizeof(guid));
++    char* mapping = SDL_GetGamepadMappingForID(index);
++    std::printf("[NFSU2 PAD] device %u '%s' guid=%s mapping=%s\n", unsigned(index), name ? name : "?", guid,
+                 mapping ? mapping : "(none)");
+     const bool r36s = name && std::strstr(name, "GO-Super Gamepad");
+     const bool hasSticks = mapping && std::strstr(mapping, "rightstick:") && std::strstr(mapping, "leftstick:");
+     if (r36s && (!hasSticks || std::getenv("NFSU2_FORCE_PAD_MAPPING"))) {
+         std::string m = std::string(guid) + "," + name + "," + kR36SPadMapping;
+-        const int r = SDL_GameControllerAddMapping(m.c_str());
++        const int r = SDL_AddGamepadMapping(m.c_str());
+         std::printf("[NFSU2 PAD] installed R36S mapping (%d): %s\n", r, m.c_str());
+     }
+     // Always: gamecontrollerdb.txt files the shared Anbernic GUID as the ODROID Go 2, whose layout differs.
+     if (name && std::strstr(name, "RG34XX-SP") && !std::getenv("AS2_KEEP_PAD_MAPPING")) {
+         std::string m = std::string(guid) + "," + name + "," + kRG34XXSPPadMapping;
+-        const int r = SDL_GameControllerAddMapping(m.c_str());
++        const int r = SDL_AddGamepadMapping(m.c_str());
+         std::printf("[NFSU2 PAD] installed RG34XX-SP mapping (%d): %s\n", r, m.c_str());
+     }
+     if (mapping) SDL_free(mapping);
+ }
+ 
+-static SDL_GameController* openPad(int index) {
++static SDL_Gamepad* openPad(SDL_JoystickID index) {
+     preparePadMapping(index);
+-    if (!SDL_IsGameController(index)) return nullptr;
+-    SDL_GameController* c = SDL_GameControllerOpen(index);
++    if (!SDL_IsGamepad(index)) return nullptr;
++    SDL_Gamepad* c = SDL_OpenGamepad(index);
+     if (c) {
+-        std::printf("Connected GameController: %s\n", SDL_GameControllerName(c));
+-        if (char* m = SDL_GameControllerMapping(c)) { std::printf("[NFSU2 PAD] active mapping: %s\n", m); SDL_free(m); }
++        std::printf("Connected GameController: %s\n", SDL_GetGamepadName(c));
++        if (char* m = SDL_GetGamepadMapping(c)) { std::printf("[NFSU2 PAD] active mapping: %s\n", m); SDL_free(m); }
+         setGuestPadConnected(true);
+     }
+     return c;
+@@ -168,7 +165,7 @@
+ static bool g_quitByCombo = false;   // read by the main loop (g_running is defined further down)
+ static void selectSend(bool down) {
+     std::printf("[NFSU2 PAD] select -> game %s\n", down ? "down" : "up");
+-    g_gamepad.button(SDL_CONTROLLER_BUTTON_BACK, down, fo2InRace(), padSetKey);
++    g_gamepad.button(SDL_GAMEPAD_BUTTON_BACK, down, fo2InRace(), padSetKey);
+     publishGamepad();
+ }
+ static void selectTick() {
+@@ -200,7 +197,7 @@
+ // Returns true when the button belongs to the Select gate or a Select combo.
+ static bool selectHandleButton(uint8_t button, bool down) {
+     const auto now = std::chrono::steady_clock::now();
+-    if (button == SDL_CONTROLLER_BUTTON_BACK) {
++    if (button == SDL_GAMEPAD_BUTTON_BACK) {
+         if (down) { g_select.held = true; g_select.sent = false; g_select.combo = false; g_select.since = now; return true; }
+         g_select.held = false;
+         if (g_select.sent) selectSend(false);
+@@ -213,19 +210,19 @@
+         return true;
+     }
+     if (!g_select.held || !down) return false;
+-    if (button == SDL_CONTROLLER_BUTTON_RIGHTSTICK) {  // Select + R3: frame counter (not the keyboard)
++    if (button == SDL_GAMEPAD_BUTTON_RIGHT_STICK) {  // Select + R3: frame counter (not the keyboard)
+         g_select.combo = true;
+         if (g_select.sent) { selectSend(false); g_select.sent = false; }
+         toggleD3D9FpsCounter();
+         return true;
+     }
+-    if (button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER) {   // Select + L1: A/B and X/Y swapped, remembered
++    if (button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) {   // Select + L1: A/B and X/Y swapped, remembered
+         g_select.combo = true;
+         if (g_select.sent) { selectSend(false); g_select.sent = false; }
+         toggleSwapAbxy();
+         return true;
+     }
+-    if (button == SDL_CONTROLLER_BUTTON_START) {       // Select + Start: quit
++    if (button == SDL_GAMEPAD_BUTTON_START) {       // Select + Start: quit
+         g_select.combo = true;
+         std::printf("[NFSU2] Hotkey Select+Start triggered. Quitting.\n");
+         g_quitByCombo = true;
+@@ -238,18 +235,18 @@
+ static bool vkbdHandleButton(uint8_t button, bool down) {
+     vkbd::State& st = vkbd::state();
+     // Only R3 toggles the keyboard (L3 is easy to press by accident while steering with the left stick).
+-    if (button == SDL_CONTROLLER_BUTTON_RIGHTSTICK) {
++    if (button == SDL_GAMEPAD_BUTTON_RIGHT_STICK) {
+         if (down) vkbdSetVisible(!st.visible.load());
+         return true;
+     }
+     if (!st.visible.load()) return false;
+     if (!down) return true;
+     switch (button) {
+-        case SDL_CONTROLLER_BUTTON_DPAD_UP: vkbd::move(0, -1); break;
+-        case SDL_CONTROLLER_BUTTON_DPAD_DOWN: vkbd::move(0, 1); break;
+-        case SDL_CONTROLLER_BUTTON_DPAD_LEFT: vkbd::move(-1, 0); break;
+-        case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: vkbd::move(1, 0); break;
+-        case SDL_CONTROLLER_BUTTON_A: {  // South (physical B on R36S): type the selected key
++        case SDL_GAMEPAD_BUTTON_DPAD_UP: vkbd::move(0, -1); break;
++        case SDL_GAMEPAD_BUTTON_DPAD_DOWN: vkbd::move(0, 1); break;
++        case SDL_GAMEPAD_BUTTON_DPAD_LEFT: vkbd::move(-1, 0); break;
++        case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: vkbd::move(1, 0); break;
++        case SDL_GAMEPAD_BUTTON_SOUTH: {  // South (physical B on R36S): type the selected key
+             const vkbd::Key& k = vkbd::current();
+             switch (k.special) {
+                 case vkbd::kShift: st.shift = !st.shift.load(); break;
+@@ -264,10 +261,10 @@
+             }
+             break;
+         }
+-        case SDL_CONTROLLER_BUTTON_X: vkbdTap(0x0E, false); break;            // West: backspace
+-        case SDL_CONTROLLER_BUTTON_Y: st.shift = !st.shift.load(); break;      // North: shift
+-        case SDL_CONTROLLER_BUTTON_START: vkbdTap(0x1C, false); vkbdSetVisible(false); break;
+-        case SDL_CONTROLLER_BUTTON_B: vkbdSetVisible(false); break;            // East: close
++        case SDL_GAMEPAD_BUTTON_WEST: vkbdTap(0x0E, false); break;            // West: backspace
++        case SDL_GAMEPAD_BUTTON_NORTH: st.shift = !st.shift.load(); break;      // North: shift
++        case SDL_GAMEPAD_BUTTON_START: vkbdTap(0x1C, false); vkbdSetVisible(false); break;
++        case SDL_GAMEPAD_BUTTON_EAST: vkbdSetVisible(false); break;            // East: close
+         default: break;
+     }
+     return true;
+@@ -277,11 +274,11 @@
+ static bool vkbdHandleAxis(uint8_t axis, float value) {
+     if (!vkbd::state().visible.load()) return false;
+     static int lastX = 0, lastY = 0;
+-    if (axis == SDL_CONTROLLER_AXIS_LEFTX) {
++    if (axis == SDL_GAMEPAD_AXIS_LEFTX) {
+         const int d = value < -0.5f ? -1 : (value > 0.5f ? 1 : 0);
+         if (d && d != lastX) vkbd::move(d, 0);
+         lastX = d;
+-    } else if (axis == SDL_CONTROLLER_AXIS_LEFTY) {
++    } else if (axis == SDL_GAMEPAD_AXIS_LEFTY) {
+         const int d = value < -0.5f ? -1 : (value > 0.5f ? 1 : 0);
+         if (d && d != lastY) vkbd::move(0, d);
+         lastY = d;
+@@ -333,12 +330,12 @@
+         case SDLK_LCTRL: case SDLK_RCTRL: return 0x1d;
+         case SDLK_TAB: return 0x0f;
+         default: {
+-            if (key >= SDLK_a && key <= SDLK_z) {
++            if (key >= SDLK_A && key <= SDLK_Z) {
+                 static const unsigned letters[] = {
+                     0x1e,0x30,0x2e,0x20,0x12,0x21,0x22,0x23,0x17,0x24,0x25,0x26,
+                     0x32,0x31,0x18,0x19,0x10,0x13,0x1f,0x14,0x16,0x2f,0x11,0x2d,0x15,0x2c
+                 };
+-                return letters[key - SDLK_a];
++                return letters[key - SDLK_A];
+             }
+             if (key >= SDLK_0 && key <= SDLK_9) {
+                 return (key == SDLK_0) ? 0x0b : unsigned(key - SDLK_0) + 1;
+@@ -393,12 +390,13 @@
+ //   (scaled up; saves GPU time on big panels). NFSU2_RENDER=WxH sets the render size directly.
+ static void chooseResolution(R36SHostConfig& config) {
+     uint32_t sw = R36S_SCREEN_WIDTH, sh = R36S_SCREEN_HEIGHT;
+-    SDL_DisplayMode mode{};
++    const SDL_DisplayID display = SDL_GetPrimaryDisplay();
++    const SDL_DisplayMode* mode = nullptr;
+     if (parseSize(std::getenv("NFSU2_SCREEN"), sw, sh)) {
+-    } else if (SDL_GetCurrentDisplayMode(0, &mode) == 0 && mode.w >= 320 && mode.h >= 240) {
+-        sw = static_cast<uint32_t>(mode.w); sh = static_cast<uint32_t>(mode.h);
+-    } else if (SDL_GetDesktopDisplayMode(0, &mode) == 0 && mode.w >= 320 && mode.h >= 240) {
+-        sw = static_cast<uint32_t>(mode.w); sh = static_cast<uint32_t>(mode.h);
++    } else if ((mode = SDL_GetCurrentDisplayMode(display)) && mode->w >= 320 && mode->h >= 240) {
++        sw = static_cast<uint32_t>(mode->w); sh = static_cast<uint32_t>(mode->h);
++    } else if ((mode = SDL_GetDesktopDisplayMode(display)) && mode->w >= 320 && mode->h >= 240) {
++        sw = static_cast<uint32_t>(mode->w); sh = static_cast<uint32_t>(mode->h);
+     }
+     config.screenWidth = sw; config.screenHeight = sh;
+     const char* rotEnv = std::getenv("NFSU2_ROTATE");
+@@ -454,10 +452,10 @@
+     std::printf(" Language:       %s                                \n", config.language.c_str());
+     std::printf("====================================================\n");
+ 
+-    // Initialize SDL2
+-    Uint32 sdlFlags = SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER | SDL_INIT_JOYSTICK;
+-    if (SDL_Init(sdlFlags) < 0) {
+-        std::fprintf(stderr, "Failed to initialize SDL2: %s\n", SDL_GetError());
++    // Initialize SDL3
++    Uint32 sdlFlags = SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD | SDL_INIT_JOYSTICK;
++    if (!SDL_Init(sdlFlags)) {
++        std::fprintf(stderr, "Failed to initialize SDL3: %s\n", SDL_GetError());
+         return 1;
+     }
+     nfsInstallCrashHandler();   // after SDL_Init: the report goes to the log
+@@ -479,68 +477,36 @@
+                              "/userdata/system/.local/share/PortMaster/gamecontrollerdb.txt"};
+     for (const char* db : dbPaths) {
+         if (std::filesystem::exists(db)) {
+-            SDL_GameControllerAddMappingsFromFile(db);
++            SDL_AddGamepadMappingsFromFile(db);
+             std::printf("Loaded SDL GameController mappings: %s\n", db);
+             break;
+         }
+     }
+ 
+     // Open first available controller
+-    SDL_GameController* controller = nullptr;
+-    for (int i = 0; i < SDL_NumJoysticks() && !controller; ++i) controller = openPad(i);
++    SDL_Gamepad* controller = nullptr;
++    {
++        int count = 0;
++        SDL_JoystickID* ids = SDL_GetJoysticks(&count);
++        for (int i = 0; ids && i < count && !controller; ++i) controller = openPad(ids[i]);
++        SDL_free(ids);
++    }
+ 
+     setvbuf(stdout, nullptr, _IONBF, 0);
+     setvbuf(stderr, nullptr, _IONBF, 0);
+ 
+ #if defined(NFS_DXVK)
+-    // DXVK presents through Vulkan on the SDL window (its SDL WSI takes the SDL_Window* as the HWND).
++    // DXVK presents through Vulkan on the SDL window (its SDL3 WSI takes the SDL_Window* as the HWND).
+ #if defined(_WIN32)
+-    Uint32 windowFlags = SDL_WINDOW_SHOWN;   // DXVK's Win32 window system creates the surface from the HWND
++    Uint32 windowFlags = 0;   // DXVK's Win32 window system creates the surface from the HWND
+ #else
+-    Uint32 windowFlags = SDL_WINDOW_VULKAN | SDL_WINDOW_SHOWN;
++    Uint32 windowFlags = SDL_WINDOW_VULKAN;
+ #endif
+-    g_window = SDL_CreateWindow(
++    g_window = SDL_CreateWindow(   // SDL3 centres a new window
+         "FlatOut 2",
+-        SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+         static_cast<int>(config.screenWidth), static_cast<int>(config.screenHeight),
+         windowFlags
+     );
+-#else
+-    // Create SDL2 window with OpenGL ES 2.0 support
+-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+-    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+-    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
+-    SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
+-    // NFSU2 uses an A8R8G8B8 back buffer and relies on destination alpha: the race minimap is clipped to
+-    // its circle by drawing a mask into framebuffer alpha and blending the map with DESTALPHA.
+-    SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
+-    SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
+-    SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
+-    SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
+-
+-    // In KMSDRM, SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN automatically renders full-panel.
+-    // Never use SDL_WINDOW_FULLSCREEN_DESKTOP as it triggers DRM CRTC mode re-probing which blanks the screen.
+-    Uint32 windowFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN;
+-
+-    g_window = SDL_CreateWindow(
+-        "Alien Shooter 2: Reloaded",
+-        SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+-        static_cast<int>(config.screenWidth), static_cast<int>(config.screenHeight),
+-        windowFlags
+-    );
+-
+-    if (!g_window) {
+-        std::fprintf(stderr, "SDL window with an alpha channel failed (%s); retrying without\n", SDL_GetError());
+-        SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 0);
+-        g_window = SDL_CreateWindow(
+-            "Alien Shooter 2: Reloaded",
+-            SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+-            static_cast<int>(config.screenWidth), static_cast<int>(config.screenHeight),
+-            windowFlags
+-        );
+-    }
+ #endif
+     if (!g_window) {
+         std::fprintf(stderr, "Failed to create SDL window: %s\n", SDL_GetError());
+@@ -782,24 +748,24 @@
+         if (testQuit) {
+             static int step = 0;
+             const uint32_t f = getD3D9PresentCount();
+-            auto push = [](uint8_t b) { SDL_Event e{}; e.type = SDL_CONTROLLERBUTTONDOWN; e.cbutton.button = b; e.cbutton.state = SDL_PRESSED; SDL_PushEvent(&e); };
+-            if (step == 0 && f >= testQuit) { push(SDL_CONTROLLER_BUTTON_BACK); step = 1; }
+-            else if (step == 1 && f >= testQuit + 2) { push(SDL_CONTROLLER_BUTTON_START); step = 2; }
++            auto push = [](uint8_t b) { SDL_Event e{}; e.type = SDL_EVENT_GAMEPAD_BUTTON_DOWN; e.gbutton.button = b; e.gbutton.down = true; SDL_PushEvent(&e); };
++            if (step == 0 && f >= testQuit) { push(SDL_GAMEPAD_BUTTON_BACK); step = 1; }
++            else if (step == 1 && f >= testQuit + 2) { push(SDL_GAMEPAD_BUTTON_START); step = 2; }
+         }
+         if (testCombo) {
+             static uint32_t lastFrame = 0;
+             const uint32_t f = getD3D9PresentCount();
+             if (f != lastFrame) {
+                 auto push = [](uint8_t b, bool down) {
+-                    SDL_Event e{}; e.type = down ? SDL_CONTROLLERBUTTONDOWN : SDL_CONTROLLERBUTTONUP;
+-                    e.cbutton.button = b; e.cbutton.state = down ? SDL_PRESSED : SDL_RELEASED; SDL_PushEvent(&e);
++                    SDL_Event e{}; e.type = down ? SDL_EVENT_GAMEPAD_BUTTON_DOWN : SDL_EVENT_GAMEPAD_BUTTON_UP;
++                    e.gbutton.button = b; e.gbutton.down = down; SDL_PushEvent(&e);
+                 };
+                 for (uint32_t k = lastFrame + 1; k <= f && lastFrame; ++k) {
+                     switch (k) {
+-                        case 2300: case 2350: case 2400: push(SDL_CONTROLLER_BUTTON_BACK, true); break;
+-                        case 2302: push(SDL_CONTROLLER_BUTTON_RIGHTSTICK, true); break;
+-                        case 2304: push(SDL_CONTROLLER_BUTTON_RIGHTSTICK, false); break;
+-                        case 2306: case 2351: case 2425: push(SDL_CONTROLLER_BUTTON_BACK, false); break;
++                        case 2300: case 2350: case 2400: push(SDL_GAMEPAD_BUTTON_BACK, true); break;
++                        case 2302: push(SDL_GAMEPAD_BUTTON_RIGHT_STICK, true); break;
++                        case 2304: push(SDL_GAMEPAD_BUTTON_RIGHT_STICK, false); break;
++                        case 2306: case 2351: case 2425: push(SDL_GAMEPAD_BUTTON_BACK, false); break;
+                     }
+                 }
+                 lastFrame = f;
+@@ -809,17 +775,17 @@
+         SDL_Event event;
+         while (SDL_PollEvent(&event)) {
+             switch (event.type) {
+-                case SDL_QUIT:
++                case SDL_EVENT_QUIT:
+                     g_running = false;
+                     break;
+ 
+-                case SDL_CONTROLLERDEVICEADDED:
+-                    if (!controller) controller = openPad(event.cdevice.which);
++                case SDL_EVENT_GAMEPAD_ADDED:
++                    if (!controller) controller = openPad(event.gdevice.which);
+                     break;
+ 
+-                case SDL_CONTROLLERDEVICEREMOVED:
+-                    if (controller && event.cdevice.which == SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(controller))) {
+-                        SDL_GameControllerClose(controller);
++                case SDL_EVENT_GAMEPAD_REMOVED:
++                    if (controller && event.gdevice.which == SDL_GetGamepadID(controller)) {
++                        SDL_CloseGamepad(controller);
+                         controller = nullptr;
+                         g_gamepad.releaseAll(padSetKey);
+                         publishGamepad();
+@@ -827,54 +793,54 @@
+                     }
+                     break;
+ 
+-                case SDL_JOYBUTTONDOWN:
++                case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
+                     // Raw button index, to check the mapping on a new device (see preparePadMapping).
+                     std::printf("[NFSU2 PAD] raw button %d\n", event.jbutton.button);
+                     break;
+ 
+-                case SDL_CONTROLLERAXISMOTION:
+-                    if (vkbdHandleAxis(event.caxis.axis, normalizeAxis(event.caxis.value))) break;
+-                    g_gamepad.axis(event.caxis.axis, event.caxis.value, fo2InRace(), padSetKey);
++                case SDL_EVENT_GAMEPAD_AXIS_MOTION:
++                    if (vkbdHandleAxis(event.gaxis.axis, normalizeAxis(event.gaxis.value))) break;
++                    g_gamepad.axis(event.gaxis.axis, event.gaxis.value, fo2InRace(), padSetKey);
+                     publishGamepad();
+                     break;
+ 
+-                case SDL_CONTROLLERBUTTONDOWN:
+-                case SDL_CONTROLLERBUTTONUP: {
+-                    const bool down = (event.type == SDL_CONTROLLERBUTTONDOWN);
++                case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
++                case SDL_EVENT_GAMEPAD_BUTTON_UP: {
++                    const bool down = (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN);
+                     // FO2_SWAP_ABXY=1: this console's mapping reports A/B and X/Y the other way round (launcher, per console)
+                     if (swapAbxy()) {
+-                        uint8_t& b = event.cbutton.button;
+-                        if (b == SDL_CONTROLLER_BUTTON_A) b = SDL_CONTROLLER_BUTTON_B;
+-                        else if (b == SDL_CONTROLLER_BUTTON_B) b = SDL_CONTROLLER_BUTTON_A;
+-                        else if (b == SDL_CONTROLLER_BUTTON_X) b = SDL_CONTROLLER_BUTTON_Y;
+-                        else if (b == SDL_CONTROLLER_BUTTON_Y) b = SDL_CONTROLLER_BUTTON_X;
++                        uint8_t& b = event.gbutton.button;
++                        if (b == SDL_GAMEPAD_BUTTON_SOUTH) b = SDL_GAMEPAD_BUTTON_EAST;
++                        else if (b == SDL_GAMEPAD_BUTTON_EAST) b = SDL_GAMEPAD_BUTTON_SOUTH;
++                        else if (b == SDL_GAMEPAD_BUTTON_WEST) b = SDL_GAMEPAD_BUTTON_NORTH;
++                        else if (b == SDL_GAMEPAD_BUTTON_NORTH) b = SDL_GAMEPAD_BUTTON_WEST;
+                     }
+                     if (down) {
+-                        const char* n = SDL_GameControllerGetStringForButton(static_cast<SDL_GameControllerButton>(event.cbutton.button));
++                        const char* n = SDL_GetGamepadStringForButton(static_cast<SDL_GamepadButton>(event.gbutton.button));
+                         std::printf("[NFSU2 PAD] %s\n", n ? n : "?");
+                     }
+                     // R3 released after Select + R3: nothing for the keyboard to do.
+-                    if (!down && event.cbutton.button == SDL_CONTROLLER_BUTTON_RIGHTSTICK && g_select.combo) break;
+-                    if (selectHandleButton(event.cbutton.button, down)) break;
++                    if (!down && event.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_STICK && g_select.combo) break;
++                    if (selectHandleButton(event.gbutton.button, down)) break;
+                     const bool wasVisible = vkbd::state().visible.load();
+-                    if (vkbdHandleButton(event.cbutton.button, down)) {
++                    if (vkbdHandleButton(event.gbutton.button, down)) {
+                         // Opening the keyboard: release whatever the game saw held.
+                         if (!wasVisible && vkbd::state().visible.load()) { g_gamepad.releaseAll(padSetKey); publishGamepad(); }
+                         break;
+                     }
+-                    g_gamepad.button(event.cbutton.button, down, fo2InRace(), padSetKey);
++                    g_gamepad.button(event.gbutton.button, down, fo2InRace(), padSetKey);
+                     publishGamepad();
+                     break;
+                 }
+ 
+-                case SDL_KEYDOWN:
+-                case SDL_KEYUP: {
+-                    bool down = (event.type == SDL_KEYDOWN);
+-                    unsigned scan = scanFromKeycode(event.key.keysym.sym);
++                case SDL_EVENT_KEY_DOWN:
++                case SDL_EVENT_KEY_UP: {
++                    bool down = (event.type == SDL_EVENT_KEY_DOWN);
++                    unsigned scan = scanFromKeycode(event.key.key);
+                     if (scan) {
+                         setGuestKey(scan, down);
+                     }
+-                    if (event.key.keysym.sym == SDLK_F10 && down) {
++                    if (event.key.key == SDLK_F10 && down) {
+                         g_running = false;
+                     }
+                     break;
+@@ -893,7 +859,7 @@
+                 const int slot = t < 0 ? -1 : int(t / 4.0);
+                 const bool held = t >= 0 && std::fmod(t, 4.0) < (fo2InRace() ? 3.9 : 0.3);
+                 static bool wasHeld = false;
+-                static uint8_t button = SDL_CONTROLLER_BUTTON_START;
++                static uint8_t button = SDL_GAMEPAD_BUTTON_START;
+                 static unsigned scan = 0;   // "key:1c": a keyboard scan code (hex) instead of a pad button
+                 if (held && !wasHeld && slot != lastSlot) {
+                     std::string list = autoList; std::vector<std::string> names; size_t p = 0;
+@@ -902,7 +868,7 @@
+                     lastSlot = slot;
+                     std::printf("[NFSU2 PAD] autopress %s\n", name.c_str());
+                     if (name.rfind("key:", 0) == 0) { scan = unsigned(std::strtoul(name.c_str() + 4, nullptr, 16)); setGuestKey(scan, true); }
+-                    else { scan = 0; button = static_cast<uint8_t>(SDL_GameControllerGetButtonFromString(name.c_str()));
++                    else { scan = 0; button = static_cast<uint8_t>(SDL_GetGamepadButtonFromString(name.c_str()));
+                         g_gamepad.button(button, true, fo2InRace(), padSetKey); publishGamepad(); }
+                 } else if (!held && wasHeld) {
+                     if (scan) setGuestKey(scan, false);
+@@ -923,13 +889,13 @@
+                 const double since = std::chrono::duration<double>(now - last).count();
+                 if (held && since >= 0.3) {
+                     held = false;
+-                    g_gamepad.button(SDL_CONTROLLER_BUTTON_Y, false, fo2InRace(), padSetKey); publishGamepad();
++                    g_gamepad.button(SDL_GAMEPAD_BUTTON_NORTH, false, fo2InRace(), padSetKey); publishGamepad();
+                 } else if (!held && !fo2InRace()) {
+                     last = now;
+                 } else if (!held && since >= every) {
+                     held = true; last = now;
+                     std::printf("[NFSU2 PAD] autoreset\n");
+-                    g_gamepad.button(SDL_CONTROLLER_BUTTON_Y, true, true, padSetKey); publishGamepad();
++                    g_gamepad.button(SDL_GAMEPAD_BUTTON_NORTH, true, true, padSetKey); publishGamepad();
+                 }
+             }
+         }
+@@ -937,14 +903,14 @@
+         // L2 + R2 pressed together: shows or hides the frame counter (hidden at launch); shown, it counts from that moment.
+         if (controller) {
+             static bool bothTriggers = false;
+-            const bool both = SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000 &&
+-                              SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000;
++            const bool both = SDL_GetGamepadAxis(controller, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 16000 &&
++                              SDL_GetGamepadAxis(controller, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 16000;
+             if (both && !bothTriggers) toggleD3D9FpsCounter();
+             bothTriggers = both;
+             // L1 + R2: a screenshot.
+             static bool shotCombo = false;
+-            const bool shot = SDL_GameControllerGetButton(controller, SDL_CONTROLLER_BUTTON_LEFTSHOULDER) &&
+-                              SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000;
++            const bool shot = SDL_GetGamepadButton(controller, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) &&
++                              SDL_GetGamepadAxis(controller, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 16000;
+             if (shot && !shotCombo) requestD3D9Screenshot();
+             shotCombo = shot;
+         }
+@@ -979,7 +945,7 @@
+     shutdownD3D9Bridge();
+ 
+     if (controller) {
+-        SDL_GameControllerClose(controller);
++        SDL_CloseGamepad(controller);
+     }
+     if (g_window) {
+         SDL_DestroyWindow(g_window);
+diff -ruN a/runtime/host/sdl_gamepad.h b/runtime/host/sdl_gamepad.h
+--- a/runtime/host/sdl_gamepad.h	2026-12-06 18:40:15.445784678 +0100
++++ b/runtime/host/sdl_gamepad.h	2026-12-06 18:40:15.446168969 +0100
+@@ -13,7 +13,7 @@
+ //   left stick steer. D-pad as on the consoles: Up engage event / enter shop (Enter), Down career status (1),
+ //   Left world map (M), Right SMS (Tab).
+ // Menus: d-pad / left stick move, Cross or Start accept, Circle or Triangle back, Square = Space.
+-#include <SDL.h>
++#include <SDL3/SDL.h>
+ #include <algorithm>
+ #include <array>
+ #include <chrono>
+@@ -27,20 +27,20 @@
+ 
+     static int buttonFor(uint8_t b) {
+         switch (b) {
+-        case SDL_CONTROLLER_BUTTON_A: return A;            // south (R36S: physical B)
+-        case SDL_CONTROLLER_BUTTON_B: return B;            // east  (R36S: physical A)
+-        case SDL_CONTROLLER_BUTTON_X: return X;            // west  (R36S: physical Y)
+-        case SDL_CONTROLLER_BUTTON_Y: return Y;            // north (R36S: physical X)
+-        case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: return L1;
+-        case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: return R1;
+-        case SDL_CONTROLLER_BUTTON_START: return Start;
+-        case SDL_CONTROLLER_BUTTON_BACK: return Select;
+-        case SDL_CONTROLLER_BUTTON_LEFTSTICK: return ThumbL;
+-        case SDL_CONTROLLER_BUTTON_RIGHTSTICK: return ThumbR;
+-        case SDL_CONTROLLER_BUTTON_DPAD_UP: return Up;
+-        case SDL_CONTROLLER_BUTTON_DPAD_DOWN: return Down;
+-        case SDL_CONTROLLER_BUTTON_DPAD_LEFT: return Left;
+-        case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: return Right;
++        case SDL_GAMEPAD_BUTTON_SOUTH: return A;            // south (R36S: physical B)
++        case SDL_GAMEPAD_BUTTON_EAST: return B;            // east  (R36S: physical A)
++        case SDL_GAMEPAD_BUTTON_WEST: return X;            // west  (R36S: physical Y)
++        case SDL_GAMEPAD_BUTTON_NORTH: return Y;            // north (R36S: physical X)
++        case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return L1;
++        case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return R1;
++        case SDL_GAMEPAD_BUTTON_START: return Start;
++        case SDL_GAMEPAD_BUTTON_BACK: return Select;
++        case SDL_GAMEPAD_BUTTON_LEFT_STICK: return ThumbL;
++        case SDL_GAMEPAD_BUTTON_RIGHT_STICK: return ThumbR;
++        case SDL_GAMEPAD_BUTTON_DPAD_UP: return Up;
++        case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return Down;
++        case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return Left;
++        case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return Right;
+         default: return -1;
+         }
+     }
+@@ -54,13 +54,13 @@
+     template<class SetKey> void axis(uint8_t sdlAxis, int16_t raw, bool driving, SetKey&& setKey) {
+         const float v = raw < 0 ? raw / 32768.0f : raw / 32767.0f;
+         switch (sdlAxis) {
+-        case SDL_CONTROLLER_AXIS_LEFTX: stickX_ = dead(v); break;
+-        case SDL_CONTROLLER_AXIS_LEFTY: stickY_ = dead(v); break;
+-        case SDL_CONTROLLER_AXIS_RIGHTX: rightX_ = dead(v); break;
+-        case SDL_CONTROLLER_AXIS_RIGHTY: rightY_ = dead(v); break;
++        case SDL_GAMEPAD_AXIS_LEFTX: stickX_ = dead(v); break;
++        case SDL_GAMEPAD_AXIS_LEFTY: stickY_ = dead(v); break;
++        case SDL_GAMEPAD_AXIS_RIGHTX: rightX_ = dead(v); break;
++        case SDL_GAMEPAD_AXIS_RIGHTY: rightY_ = dead(v); break;
+         // R36S L2/R2 are digital buttons that SDL reports as a trigger axis (0 or 32767).
+-        case SDL_CONTROLLER_AXIS_TRIGGERLEFT: leftTrigger_ = v > 0.05f ? v : 0.0f; break;
+-        case SDL_CONTROLLER_AXIS_TRIGGERRIGHT: rightTrigger_ = v > 0.05f ? v : 0.0f; break;
++        case SDL_GAMEPAD_AXIS_LEFT_TRIGGER: leftTrigger_ = v > 0.05f ? v : 0.0f; break;
++        case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER: rightTrigger_ = v > 0.05f ? v : 0.0f; break;
+         default: return;
+         }
+         apply(driving, setKey);

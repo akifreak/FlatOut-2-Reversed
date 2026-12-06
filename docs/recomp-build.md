@@ -16,7 +16,7 @@ NFSU2 port ([`manuelpllull/nfsu2-recompiled-r36s`](https://github.com/manuelpllu
 - a Win32 for the guest, **implemented, not forwarded**: kernel, files, threads, MSVCRT, DirectSound,
   DirectInput, WinSock
 - D3D9 → OpenGL ES through MojoShader
-- SDL2 for window, audio and pads
+- SDL3 for window, audio and pads (SDL2 in the upstream runtime; ported by patch 0005)
 
 The fork `deivid22srk/flatout2-portmaster` only adds an unfinished Android app. It is not used.
 
@@ -311,3 +311,34 @@ SessionClass (40), Garage (39), MenuMap, StatisticsList, SessionListClass, FileO
   x86-64 and Windows will bring their own.
 - The `NFS_R36S` code paths assume a handheld (KMSDRM, fixed render sizes, launcher-set environment). Desktop
   windowing may need adjusting.
+
+## SDL3
+
+Phase 2 of `plan.md`, done for Linux and Windows. Patch `0005-sdl3.patch` ports the runtime from the SDL2
+API to SDL3 (the call sites: `host/main.cpp`, `host/sdl_gamepad.h`, `host/as2_controls.h`,
+`guest/guest_audio.inc`, `guest/guest_runtime.cpp`), `dxvk_host.cpp` the window handle.
+
+- Window: `SDL_CreateWindow(title, w, h, flags)`; SDL3 centres it. No `SDL_WINDOW_SHOWN`. The dead GLES
+  window branch of `main.cpp` is gone.
+- Pads: `SDL_GameController*` -> `SDL_Gamepad*`. Devices are `SDL_JoystickID`s (`SDL_GetJoysticks`), not
+  indices. Buttons are `SDL_GAMEPAD_BUTTON_SOUTH/EAST/WEST/NORTH` (same numbers as A/B/X/Y). Events are
+  `SDL_EVENT_GAMEPAD_*` with `gbutton`/`gaxis`/`gdevice`; a button event has `down` in place of `state`.
+- Keyboard: `event.key.key` and `SDLK_A..Z` (the letters' names are upper case now).
+- Audio: `SDL_OpenAudioDeviceStream` with a pull callback replaces `SDL_OpenAudioDevice`. The callback
+  pushes float stereo in blocks of `FO2_AUDIO_SAMPLES` frames (default 1024; also the device buffer through
+  `SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES`), so the play cursor the game sees still moves in the same steps.
+  SDL3 converts to the device's rate: the mixer always runs at 44100 Hz. The silent fallback is the `dummy`
+  driver through `SDL_HINT_AUDIO_DRIVER`.
+- Window handle on Windows: `SDL_GetPointerProperty(SDL_GetWindowProperties(w), SDL_PROP_WINDOW_WIN32_HWND_POINTER)`
+  in place of `SDL_GetWindowWMInfo`.
+- DXVK on Linux uses its SDL3 window system (`-Dnative_sdl3=enabled`, `DXVK_WSI_DRIVER=SDL3`). It takes the
+  `SDL_Window*` as the `HWND`, as the SDL2 one did.
+- Linux links the system SDL3 (`pkg-config sdl3`, 3.4.22 here), headers included; upstream's 2.0.20 copy is
+  no longer on the include path.
+- Windows: the official MinGW dev package (3.4.22, downloaded into `build/deps` by `build-win64.sh`) has no
+  static library, so `SDL3.dll` goes beside `FlatOut2.exe`, with DXVK's `d3d9.dll` and `dxgi.dll`. The exe
+  shrank from 113 to 100 MB without SDL linked in.
+
+Checked: Linux (Wayland, PipeWire audio) and Wine 11.23 (WASAPI) both come up, run the menu path with the
+key script and reach the track selection with the correct picture. Not checked by hand: the 8BitDo pad
+(the gamepad code is a mechanical port), audio quality and latency by ear, fullscreen.

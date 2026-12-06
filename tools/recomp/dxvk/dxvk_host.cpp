@@ -6,11 +6,8 @@
 // - the pacing / wait counters are the render thread's bookkeeping (WAIT lines); kept as plain counters.
 // - the GLES-only shortcuts decline, so the bridge takes its general path (LockRect uploads, one draw per
 //   instance).
-#include <SDL2/SDL.h>
+#include <SDL3/SDL.h>
 #include <d3d9.h>
-#if defined(_WIN32)
-#include <SDL2/SDL_syswm.h>
-#endif
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -32,10 +29,10 @@ thread_local bool g_glesDeferBufferGL = false;
 thread_local bool g_glesDeferTextureGL = false;
 
 namespace {
-// DXVK native needs to be told which window system it sits on; this build only has the SDL2 one.
+// DXVK native needs to be told which window system it sits on; this build only has the SDL3 one.
 #if !defined(_WIN32)
 struct DxvkEnvironment {
-    DxvkEnvironment() { setenv("DXVK_WSI_DRIVER", "SDL2", 0); }
+    DxvkEnvironment() { setenv("DXVK_WSI_DRIVER", "SDL3", 0); }
 } g_dxvkEnvironment;
 #endif
 std::atomic<void*> g_window{nullptr};
@@ -50,12 +47,11 @@ extern "C" HWND dxvkAndroidGetWindowHandle() {
     void* window = g_window.load();
 #if defined(_WIN32)
     // DXVK's Win32 window system wants the real HWND of the SDL window
-    SDL_SysWMinfo info;
-    SDL_VERSION(&info.version);
-    if (!window || !SDL_GetWindowWMInfo(static_cast<SDL_Window*>(window), &info)) return nullptr;
-    return info.info.win.window;
+    if (!window) return nullptr;
+    return static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(static_cast<SDL_Window*>(window)),
+                                                    SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
 #else
-    return static_cast<HWND>(window);   // DXVK's SDL2 window system takes the SDL_Window*
+    return static_cast<HWND>(window);   // DXVK's SDL3 window system takes the SDL_Window*
 #endif
 }
 

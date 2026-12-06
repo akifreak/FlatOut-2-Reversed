@@ -22,7 +22,7 @@ if [[ ${FO2_WINE:-} == 1 ]]; then
     bin=$root/build/win64/FlatOut2/FlatOut2.exe
     [[ -f $bin ]] || { echo "no $bin: run tools/recomp/build-win64.sh" >&2; exit 1; }
     export WINEPREFIX=${WINEPREFIX:-$root/build/wineprefix} WINEDEBUG=${WINEDEBUG:--all}
-    # SDL2.dll is found next to the exe; Wine passes the FO2_* / NFSU2_* environment through
+    # SDL3.dll is found next to the exe; Wine passes the FO2_* / NFSU2_* environment through
     # DXVK's d3d9.dll and dxgi.dll sit beside the exe; Wine would take its own dxgi.dll first
     export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:-dxgi,d3d9=n,b}"
     launch=(wine)

@@ -26,7 +26,7 @@ single-precision step is never applied).
 
 | Subsystem | Now | Latest | Notes |
 |---|---|---|---|
-| Window, input, audio out | SDL2 API, headers 2.0.20 (upstream's `sdk/include`). Linux: system `sdl2-compat` 2.32 on SDL3 3.4. Windows: SDL2 2.32.10 linked in | SDL 3.4.22 | 44 SDL functions in 5 files: `host/main.cpp`, `guest/guest_audio.inc`, three in `d3d9_gles/` |
+| Window, input, audio out | SDL3 3.4.22 (ported, patch 0005). Linux: the system SDL3. Windows: `SDL3.dll` beside the exe | SDL 3.4.22 | 44 SDL functions in 5 files: `host/main.cpp`, `guest/guest_audio.inc`, three in `d3d9_gles/` |
 | Rendering | `d3d9_gles`: upstream's own D3D9 -> GLES 2/3 translation (8,500 lines), shaders through MojoShader | — | Windows needs a WGL ES profile or ANGLE; under Wine only ANGLE works |
 | Shader translation | MojoShader (upstream's copy) to GLSL ES | — | 8 bloom programs fail to link (upstream's known case) |
 | FMV | FFmpeg through `dlopen`, structs read at fixed offsets | FFmpeg 8 (`libavcodec.so.62`/`.63`) | Breaks silently when a struct layout changes; Windows needs FFmpeg DLLs that are not shipped yet |
@@ -128,4 +128,6 @@ has hooks before any address, and the Linux build debugs with gdb and host-side 
   vs. render size and aspect, the on-screen counter and screenshots, frame pacing (immediate present now),
   and the DXT path (the render thread still converts to RGBA, where DXVK could take DXT as it is).
 - Function names from the Ghidra database: in the lifted C (`recomp-build.md`).
-- Phase 2 (SDL3), Phase 3, Phase 4 (16 players): not started.
+- Phase 2 (SDL3): **done for both platforms** (`recomp-build.md`, patch 0005). Open: a hand test with the
+  pad and the audio. The Windows build ships `SDL3.dll` beside the exe (no static MinGW library).
+- Phase 3, Phase 4 (16 players): not started.
