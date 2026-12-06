@@ -381,9 +381,18 @@ Patch `0007-desktop-window.patch` (the handheld's "window = whole panel" does no
   `FO2_*` / `NFSU2_*` environment variables (`FO2_FULLSCREEN=1`, `FO2_VIDEO=0`, `FO2_AUDIO_SAMPLES=512`,
   `FO2_RENDER=1920x1080`, ...); a variable that is already set in the environment wins.
 
+- **F3** shows the presents per second in the window title (the same toggle as Select + R3 / L2 + R2 on
+  the pad), **F12** (L1 + R2 on the pad) saves a PNG of the back buffer to `screenshots/` (the render thread
+  reads it back at the next present). Patch `0008-fps-title-screenshot.patch`; the key script also takes
+  `f3` and `f12`.
+
 Checked on Linux (Wayland) and under Wine: the menu path and a frame at the track selection. The handheld
 (aarch64) keeps its fullscreen default.
 
 pcrecomp stays at `35548b8`: nothing in the lift needs a newer one, and the 16 patches would have to be rebased
 for no gain (`plan.md`, Phase 3).
 
+Two Phase-1 leftovers that turned out not to be problems:
+- DXT textures go to DXVK as they are (the CPU decode in the bridge only runs when the launcher setting
+  `forceCpuTextures` is on; the log shows no "CPU DXT fallback").
+- `Unhandled render state 26` is `D3DRS_DITHERENABLE`, which DXVK ignores on purpose. Harmless.

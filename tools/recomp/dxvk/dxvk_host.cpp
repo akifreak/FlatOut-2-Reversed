@@ -13,6 +13,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
+#include <string>
 #include <map>
 #include <mutex>
 #include <thread>
@@ -106,8 +108,12 @@ extern "C" void nfsCsWait(uint32_t address, uint64_t ns) {
 extern "C" void nfsSetPaceOnGameThread(bool) {}
 extern "C" void nfsEmulatePace() {}   // the handheld speed model has no use here
 
-bool toggleD3D9FpsCounter() { std::puts("[FO2] the frame counter overlay is not part of the DXVK build"); return false; }
-void requestD3D9Screenshot() { std::puts("[FO2] screenshots are not part of the DXVK build yet"); }
+// The frame counter shows in the window title (main.cpp reads dxvkHostFpsCounterOn); a screenshot is a PNG of the
+// back buffer in screenshots/, written by the render thread at the next present (dxvkMaybeDumpFrame).
+namespace { std::atomic<bool> g_fpsCounter{false}, g_shotPending{false}; }
+bool toggleD3D9FpsCounter() { g_fpsCounter = !g_fpsCounter.load(); return g_fpsCounter; }
+extern "C" bool dxvkHostFpsCounterOn() { return g_fpsCounter.load(); }
+void requestD3D9Screenshot() { g_shotPending = true; }
 extern "C" void d3d9AddNotice(const char* text, uint32_t, int) { if (text) std::printf("[FO2] %s\n", text); }
 
 bool glesUploadDecodedLevel(IDirect3DTexture9*, uint32_t, const uint8_t*, const uint8_t*) { return false; }
@@ -116,14 +122,8 @@ bool glesDrawIndexedInstanced(IDirect3DDevice9*, const uint32_t*, const uint16_t
 // FO2_DUMP_FRAMES=<first>[,<every>[,<count>]]: from present <first> on, write the back buffer as
 // frames/frame_<n>.ppm every <every> presents (default 600), <count> times (default 8). Diagnostics for
 // comparing renderers: the compositor cannot be screenshotted reliably, this reads what the game drew.
-void dxvkMaybeDumpFrame(IDirect3DDevice9* device, uint32_t frame) {
-    static const struct Spec { long first = -1, every = 600, count = 8; } spec = [] {
-        Spec s;
-        if (const char* e = std::getenv("FO2_DUMP_FRAMES")) std::sscanf(e, "%ld,%ld,%ld", &s.first, &s.every, &s.count);
-        return s;
-    }();
-    static long written = 0;
-    if (spec.first < 0 || written >= spec.count || long(frame) < spec.first || (long(frame) - spec.first) % spec.every) return;
+// The back buffer, read back into system memory: <fn> gets the locked X8R8G8B8 rows.
+template <class Fn> static void readBackBuffer(IDirect3DDevice9* device, Fn fn) {
     IDirect3DSurface9* back = nullptr;
     IDirect3DSurface9* sys = nullptr;
     D3DSURFACE_DESC desc{};
@@ -133,26 +133,63 @@ void dxvkMaybeDumpFrame(IDirect3DDevice9* device, uint32_t frame) {
         SUCCEEDED(device->GetRenderTargetData(back, sys))) {
         D3DLOCKED_RECT lr{};
         if (SUCCEEDED(sys->LockRect(&lr, nullptr, D3DLOCK_READONLY))) {
-            char name[64];
-            std::snprintf(name, sizeof name, "frames/frame_%06u.ppm", frame);
-            #if defined(_WIN32)
-            CreateDirectoryA("frames", nullptr);
-#else
-            std::system("mkdir -p frames");
-#endif
-            if (FILE* f = std::fopen(name, "wb")) {
-                std::fprintf(f, "P6\n%u %u\n255\n", desc.Width, desc.Height);
-                for (UINT y = 0; y < desc.Height; ++y) {
-                    const uint8_t* row = static_cast<const uint8_t*>(lr.pBits) + size_t(y) * lr.Pitch;
-                    for (UINT x = 0; x < desc.Width; ++x) { const uint8_t px[3] = {row[x * 4 + 2], row[x * 4 + 1], row[x * 4]}; std::fwrite(px, 1, 3, f); }
-                }
-                std::fclose(f);
-                std::printf("[FO2] wrote %s (%ux%u, format %u)\n", name, desc.Width, desc.Height, unsigned(desc.Format));
-                ++written;
-            }
+            fn(desc, lr);
             sys->UnlockRect();
         }
     }
     if (sys) sys->Release();
     back->Release();
+}
+
+static void makeDir(const char* name) {
+#if defined(_WIN32)
+    CreateDirectoryA(name, nullptr);
+#else
+    std::string cmd = std::string("mkdir -p ") + name;
+    if (std::system(cmd.c_str())) {}
+#endif
+}
+
+void dxvkMaybeDumpFrame(IDirect3DDevice9* device, uint32_t frame) {
+    if (g_shotPending.exchange(false)) {
+        readBackBuffer(device, [&](const D3DSURFACE_DESC& desc, const D3DLOCKED_RECT& lr) {
+            makeDir("screenshots");
+            char name[96];
+            const std::time_t t = std::time(nullptr);
+            std::tm tmv{};
+#if defined(_WIN32)
+            localtime_s(&tmv, &t);
+#else
+            localtime_r(&t, &tmv);
+#endif
+            std::snprintf(name, sizeof name, "screenshots/FlatOut2_%04d%02d%02d_%02d%02d%02d_%u.png", tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday,
+                          tmv.tm_hour, tmv.tm_min, tmv.tm_sec, frame);
+            SDL_Surface* surface = SDL_CreateSurfaceFrom(int(desc.Width), int(desc.Height), SDL_PIXELFORMAT_XRGB8888, lr.pBits, lr.Pitch);
+            const bool ok = surface && SDL_SavePNG(surface, name);
+            std::printf("[FO2] screenshot %s: %s\n", name, ok ? "written" : SDL_GetError());
+            if (surface) SDL_DestroySurface(surface);
+        });
+    }
+    static const struct Spec { long first = -1, every = 600, count = 8; } spec = [] {
+        Spec s;
+        if (const char* e = std::getenv("FO2_DUMP_FRAMES")) std::sscanf(e, "%ld,%ld,%ld", &s.first, &s.every, &s.count);
+        return s;
+    }();
+    static long written = 0;
+    if (spec.first < 0 || written >= spec.count || long(frame) < spec.first || (long(frame) - spec.first) % spec.every) return;
+    readBackBuffer(device, [&](const D3DSURFACE_DESC& desc, const D3DLOCKED_RECT& lr) {
+        char name[64];
+        std::snprintf(name, sizeof name, "frames/frame_%06u.ppm", frame);
+        makeDir("frames");
+        if (FILE* f = std::fopen(name, "wb")) {
+            std::fprintf(f, "P6\n%u %u\n255\n", desc.Width, desc.Height);
+            for (UINT y = 0; y < desc.Height; ++y) {
+                const uint8_t* row = static_cast<const uint8_t*>(lr.pBits) + size_t(y) * lr.Pitch;
+                for (UINT x = 0; x < desc.Width; ++x) { const uint8_t px[3] = {row[x * 4 + 2], row[x * 4 + 1], row[x * 4]}; std::fwrite(px, 1, 3, f); }
+            }
+            std::fclose(f);
+            std::printf("[FO2] wrote %s (%ux%u, format %u)\n", name, desc.Width, desc.Height, unsigned(desc.Format));
+            ++written;
+        }
+    });
 }

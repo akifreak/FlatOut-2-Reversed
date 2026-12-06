@@ -134,4 +134,8 @@ has hooks before any address, and the Linux build debugs with gdb and host-side 
   libraries, headers instead of struct offsets; the videos now also play under Wine/Windows. The rest of
   phase 3: pcrecomp stays pinned (no fix needed), and the desktop window and `flatout2.cfg` are done
   (patch 0007).
+- Phase 1 leftovers: the window and aspect are done (patch 0007), the counter (F3, in the window title) and
+  screenshots (F12, PNG) too (0008). The DXT path and render state 26 were no problem. Still open:
+  a letterboxed fullscreen for screens that are not 16:9, and frame pacing (immediate present + the runtime's
+  limiter; fine so far, to be judged by hand).
 - Phase 4 (16 players): not started, and only after everything before it is done.
