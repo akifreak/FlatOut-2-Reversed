@@ -199,6 +199,37 @@ the exe (`NO_ANGLE=1` leaves them out).
 The end product: `build/win64/FlatOut2/` with `FlatOut2.exe` and ANGLE's four DLLs, next to the player's
 own game data (a `gamedata` folder). `FO2_WINE=1 tools/recomp/run.sh` runs it under Wine in `build/run/`.
 
+## DXVK (Vulkan) on Linux
+
+Decision: Vulkan everywhere, GLES goes (`plan.md`). The game talks to a D3D9 COM interface, and the runtime
+hands it whatever `Direct3DCreate9` returns, so DXVK's D3D9 replaces `d3d9_gles` without a renderer of our
+own. Built from `external/dxvk` (v3.2) by `tools/recomp/build-dxvk.sh` (native, SDL2 window system, only
+`libdxvk_d3d9` and `libdxvk_dxgi`; 12 s). `RENDERER=dxvk tools/recomp/build.sh` links `build/fo2-dxvk.x86_64`;
+`FO2_RENDERER=dxvk tools/recomp/run.sh` runs it. The GLES binary stays for comparison until the GLES code is
+removed.
+
+What it took (patch `0004-dxvk-renderer.patch`, `tools/recomp/dxvk/dxvk_host.cpp`):
+- The build keeps upstream's R36S configuration (render thread, call shortcuts, frame limiter) and drops
+  `NFS_GLES`; `NFS_DXVK` selects the changes. The render thread runs the calls on DXVK's native device.
+- Only 19 symbols of `d3d9_gles.cpp` are used elsewhere in the runtime. `dxvk_host.cpp` provides them:
+  the three `dxvkAndroid*` window hooks (upstream's Android fork of DXVK had them; DXVK's SDL window system
+  takes the `SDL_Window*` as the `HWND`), the game-thread and wait counters, and stubs for the on-screen
+  counter, screenshot and notices. `glesUploadDecodedLevel` and `glesDrawIndexedInstanced` decline, so the
+  bridge uses its general path (LockRect uploads, one draw per instance).
+- The SDL window is created with `SDL_WINDOW_VULKAN` and no GL attributes (patch in `main.cpp`).
+- DXVK native aborts with `DXVK_WSI_DRIVER environment variable unset` if it is not told its window system:
+  `dxvk_host.cpp` sets `SDL2` before `main`. (Found with `gdb -ex 'catch throw DxvkError'`; the message sits in
+  the exception object's first string.)
+- `getD3D9PresentCount` comes from the bridge's own counter in this build.
+- Diagnostic: `FO2_DUMP_FRAMES=<first>[,<every>[,<count>]]` writes the back buffer as `frames/frame_N.ppm`
+  before the Present. The Wayland compositor could not be screenshotted (spectacle returns black), so this is
+  how to look at what the game draws.
+
+Result: the swap chain is `B8G8R8A8` 1280x720, immediate present, 4 images, on RADV (RX 9070 XT). The intro
+movies, the title screen and the idle demo videos render correctly. The only DXVK warning is
+`Unhandled render state 26`. Not yet checked: menus and a race (need input), performance against GLES,
+window size vs. render size, the shader cache location (`~/.cache/dxvk`).
+
 ## Function names
 
 The FlatOut-2-decomp Ghidra database (`external/FlatOut-2-decomp/FlatOut2.exe.gzf`, made on the GOG exe)
@@ -223,6 +254,7 @@ SessionClass (40), Garage (39), MenuMap, StatisticsList, SessionListClass, FileO
 - [x] `build.sh`: all guest objects compile; `build/fo2.x86_64` links (120 MB)
 - [x] first boot on Linux x86-64: intro videos, 3D scene, no crash
 - [x] Ghidra names in the lifted C
+- [x] DXVK on Linux: intro, title screen
 - [ ] played by hand: menus, a race, the pad, sound
 - [x] Windows host shims and patch 0003; all host units compile with llvm-mingw
 - [x] `build-win64.sh`: guest objects, link, packaging with the ANGLE fallback

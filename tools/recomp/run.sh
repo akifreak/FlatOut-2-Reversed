@@ -13,8 +13,8 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
-game=${1:-"$root/assets/FlatOut2"}
-[[ ${1:-} && $1 != -- ]] && shift || true
+game="$root/assets/FlatOut2"
+if [[ ${1:-} && $1 != -- ]]; then game=$1; shift; fi
 [[ ${1:-} == -- ]] && shift || true
 bin=$root/build/fo2.x86_64
 [[ ${FO2_RENDERER:-gles} == dxvk ]] && bin=$root/build/fo2-dxvk.x86_64
