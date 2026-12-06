@@ -1,0 +1,98 @@
+From fb88e4f94e29384e5832f5bf8b19e0fe7bf6b623 Mon Sep 17 00:00:00 2001
+From: Ned Heller <sp00nz@gmail.com>
+Date: Sat, 28 Nov 2026 07:36:12 -0800
+Subject: [PATCH 15/16] lift32: fcmovcc (x87 conditional moves) (#215)
+
+fcmovb/nb/e/ne/be/nbe/u/nu copy st(i) to st(0) on the matching jcc's condition; they lifted as UNIMPLEMENTED. Serious Sam HD lifts byte-identically to its branch and both targets build; Afterlife's lift is unchanged and builds. test_fcmov.py.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ tools/lift/lift32.py     | 12 +++++++++++
+ tools/lift/test_fcmov.py | 45 ++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 57 insertions(+)
+ create mode 100644 tools/lift/test_fcmov.py
+
+diff --git a/tools/lift/lift32.py b/tools/lift/lift32.py
+index 1cd9bf5..b142cd0 100644
+--- a/tools/lift/lift32.py
++++ b/tools/lift/lift32.py
+@@ -136,6 +136,9 @@ SETCC_MAP = {f'set{k[1:]}': v for k, v in COND_MAP.items()}
+ 
+ # CMOVcc follows same pattern
+ CMOVCC_MAP = {f'cmov{k[1:]}': v for k, v in COND_MAP.items()}
++# The x87 conditional moves and the jcc whose condition each one takes.
++FCMOV_JCC = {'fcmovb': 'jb', 'fcmovnb': 'jae', 'fcmove': 'je', 'fcmovne': 'jne',
++             'fcmovbe': 'jbe', 'fcmovnbe': 'ja', 'fcmovu': 'jp', 'fcmovnu': 'jnp'}
+ 
+ 
+ _SEG_REGS = (X86_REG_CS, X86_REG_DS, X86_REG_ES, X86_REG_FS, X86_REG_GS, X86_REG_SS)
+@@ -1669,6 +1672,15 @@ class Lifter:
+             else:
+                 lines.append(f"fp_xch(1); {comment}")
+ 
++        # fcmovcc st(0), st(i): copy st(i) to st(0) on an EFLAGS condition,
++        # nothing pushed or popped. It reads the flags as the matching jcc
++        # does, almost always straight after fucomip. Serious Sam HD's
++        # float min/max/clamp is nothing but `fucomip; fcmovnb`: 6,088
++        # unlifted sites in SamHD.exe and 6,215 in SamHD_TSE.exe.
++        elif m in FCMOV_JCC:
++            i = ops[-1].reg - X86_REG_ST0 if ops else 1
++            lines.append(f"if ({self._make_condition(FCMOV_JCC[m])}) _st[0] = _st[{i}]; {comment}")
++
+         # FPU stack-pointer ops. In our fixed-window stack (st[0] is always top),
+         # `fincstp; ffree st(7)` is the standard "pop without storing" idiom, so we
+         # model fincstp as a discarding pop and ffree as a no-op. fdecstp pushes a
+diff --git a/tools/lift/test_fcmov.py b/tools/lift/test_fcmov.py
+new file mode 100644
+index 0000000..aed1282
+--- /dev/null
++++ b/tools/lift/test_fcmov.py
+@@ -0,0 +1,45 @@
++"""fcmovcc copies st(i) to st(0) on the EFLAGS condition fucomip just set.
++
++Run: py -3 tools/lift/test_fcmov.py
++"""
++import os
++import sys
++
++sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
++
++import capstone
++
++from generate import LinearInstruction
++from lift32 import Lifter
++
++CASES = (                       # encoding, mnemonic, the condition it must read
++    (bytes((0xDB, 0xC1)), 'fcmovnb', 'CC_AE'),
++    (bytes((0xDA, 0xC2)), 'fcmovb', 'CC_B'),
++    (bytes((0xDA, 0xC9)), 'fcmove', 'CC_E'),
++    (bytes((0xDA, 0xD1)), 'fcmovbe', 'CC_BE'),
++    (bytes((0xDA, 0xD9)), 'fcmovu', '_flag_a >> 2'),
++)
++
++
++def main():
++    md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_32)
++    md.detail = True
++    bad = 0
++    for enc, mn, cond in CASES:
++        lf = Lifter()
++        lines = []
++        for b in (bytes((0xDF, 0xE9)), enc):          # fucomip st(1), then the fcmov
++            insn = LinearInstruction(next(iter(md.disasm(b, 0x1000))))
++            lines += lf.lift_instruction(insn)
++        out = "\n".join(lines)
++        i = enc[1] & 7
++        if insn.mnemonic != mn or "UNIMPLEMENTED" in out or cond not in out \
++                or ("_st[0] = _st[%d]" % i) not in out:
++            print("FAIL %s (%s):\n%s" % (enc.hex(), insn.mnemonic, out))
++            bad += 1
++    print("fcmov: %s" % ("FAIL" if bad else "ok"))
++    return 1 if bad else 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+-- 
+2.56.1
+

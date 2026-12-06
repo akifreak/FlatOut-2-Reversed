@@ -1,0 +1,59 @@
+--- a/runtime/d3d9_gles/d3d9_gles.cpp
++++ b/runtime/d3d9_gles/d3d9_gles.cpp
+@@ -171,7 +171,11 @@
+     if (!g_profOn.load(std::memory_order_relaxed)) return;
+     const int i = g_profCount.fetch_add(1, std::memory_order_relaxed);
+     if (i >= kProfMax) return;
++#if defined(__x86_64__)
++    g_profPc[i] = static_cast<ucontext_t*>(uc)->uc_mcontext.gregs[REG_RIP];
++#else
+     g_profPc[i] = static_cast<ucontext_t*>(uc)->uc_mcontext.pc;
++#endif
+     g_profTid[i] = static_cast<uint32_t>(syscall(SYS_gettid));
+ }
+ // Wall-clock samples of the game thread (CLOCK_MONOTONIC, 1 kHz, own signal): unlike the CPU-time samples
+--- a/runtime/d3d9_gles/d3d9_gles_device.h
++++ b/runtime/d3d9_gles/d3d9_gles_device.h
+@@ -6,6 +6,7 @@
+ #include "d3d9_gles_shaders.h"
+ 
+ #include <array>
++#include <climits>
+ #include <unordered_set>
+ 
+ namespace d3d9_gles {
+--- a/runtime/guest/d3d9_render_thread.inc
++++ b/runtime/guest/d3d9_render_thread.inc
+@@ -15,6 +15,7 @@
+ // apart from enqueue-time lookups made while it executes only deferred commands, the bridge's maps.
+ // NFSU2_RENDER_THREAD=0 disables it.
+ #if defined(NFS_R36S)
++#include <cmath>
+ #include <condition_variable>
+ #include <deque>
+ #include <mutex>
+--- a/runtime/guest/guest_runtime.cpp
++++ b/runtime/guest/guest_runtime.cpp
+@@ -1842,7 +1842,11 @@
+     static std::atomic<int> entered{0};
+     if(entered.fetch_add(1))_exit(128+sig);
+     const ucontext_t* uc=static_cast<const ucontext_t*>(context);
++#if defined(__x86_64__)   // no link register: lr reads 0, the frame-pointer chain starts at rbp
++    const uint64_t pc=uc->uc_mcontext.gregs[REG_RIP],lr=0;uint64_t fp=uc->uc_mcontext.gregs[REG_RBP];
++#else
+     const uint64_t pc=uc->uc_mcontext.pc,lr=uc->uc_mcontext.regs[30];uint64_t fp=uc->uc_mcontext.regs[29];
++#endif
+     const uint64_t address=reinterpret_cast<uint64_t>(info->si_addr);
+     char name[32]="?";pthread_getname_np(pthread_self(),name,sizeof name);
+     std::fprintf(stderr,"[FO2 CRASH] signal %d, address %llx",sig,static_cast<unsigned long long>(address));
+--- a/runtime/host/main.cpp
++++ b/runtime/host/main.cpp
+@@ -531,7 +531,7 @@
+     // as it asks for (two in rotation made every other frame start from another picture: black flicker).
+     setD3D9Compatibility(true, 1);
+ 
+-#if defined(__linux__)
++#if defined(__linux__) && defined(__aarch64__)   // the handheld only: a desktop keeps all its cores
+     // Rockchip RK3326 4x Cortex-A35 optimization:
+     // Pin worker threads to Cores 1..3, keeping Core 0 free for OS interrupts and audio daemon
+     cpu_set_t cpuset;

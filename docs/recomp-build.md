@@ -1,0 +1,223 @@
+# Native build — static recompilation for Windows x64
+
+Goal: **FlatOut 2 as a native 64-bit Windows executable** (Windows 10/11, no emulator), built from the game's
+own x86 code by static recompilation. Native x86-64 Linux comes first as a stepping stone: same lift, same
+runtime, easier to debug.
+
+Started 2026-12-05. Status at the end of this file.
+
+## The base: the ARM64 handheld port
+
+[`badcats72/flatout2-portmaster`](https://github.com/badcats72/flatout2-portmaster) (MIT, submodule
+`external/flatout2-portmaster`) recompiles FlatOut 2 to ARM64 Linux for handhelds and runs at 25–39 FPS
+there. It lifts `FlatOut2.exe` and `d3dx9_30.dll` to C with [pcrecomp](https://github.com/sp00nznet/pcrecomp)
+(submodule `external/pcrecomp`) and links the C against a runtime of its own. That runtime comes from the
+NFSU2 port ([`manuelpllull/nfsu2-recompiled-r36s`](https://github.com/manuelpllull/nfsu2-recompiled-r36s), MIT):
+- a Win32 for the guest, **implemented, not forwarded**: kernel, files, threads, MSVCRT, DirectSound,
+  DirectInput, WinSock
+- D3D9 → OpenGL ES through MojoShader
+- SDL2 for window, audio and pads
+
+The fork `deivid22srk/flatout2-portmaster` only adds an unfinished Android app. It is not used.
+
+**The exe.** Upstream needs the GOG/Zoom v2.1.0.9 `FlatOut2.exe`, MD5 `1f8cae2b47276ca134750ba438aa35ca`:
+here that is `assets/FlatOut2/FlatOut2.exe`, a Zoom-layout install (`data.bfs`,
+`langpack.bfs`, `fo2_zoom.dll`). The GOG exe in `assets/FlatOut 2 GoG/` (MD5 `40078c…`) has a byte-identical
+`.text` (see `skeleton.md`), but the lift is tied to the Zoom one.
+
+Why this route and not pcrecomp's own Windows host: `native32` forwards guest calls to the real Win32. That
+only works in a 32-bit process, because the guest's pointers and structures are 32-bit. In a 64-bit process
+the guest has to live in a 4 GiB window and see an implemented Win32, which is what the upstream runtime does.
+
+## What upstream does not ship
+
+Upstream's repository cannot be built as published. Four gaps, each found by a failure here:
+
+1. **The extended `recomp_types.h` / `recomp_simd.h` are missing.** Upstream's `.gitignore` pattern
+   `recomp_*.h`, meant for lifted output, also drops these headers. The runtime needs
+   `RecompCpu` / `RECOMP_TLS_STRUCT`, the x87 window and `V128`, and pcrecomp's header has none of them.
+   Fix: taken from the NFSU2 port into `tools/recomp/include/` (provenance in its README). Upstream's
+   `sdk/include/recomp32/*.orig-nfsu2` files are byte-identical to NFSU2's, so it is the same lineage.
+   How upstream built anyway: `arm64_guest.h` is force-included first and finds a local, ignored copy;
+   its include guard then keeps pcrecomp's copy out.
+2. **The lifter is a patched pcrecomp that was never published.** pcrecomp HEAD fails with
+   `Lifter.__init__() got an unexpected keyword argument 'hook_sites'`. Fix: pin `external/pcrecomp`
+   to `35548b8`, the NFSU2 port's pin, and apply `tools/recomp/patches/pcrecomp/`:
+   - 0001–0014: the NFSU2 patches (`RECOMP_HOOK`, x87 window, `RECOMP_STRICT_ICALL`, the SSE emitter,
+     `RECOMP_MEM_QUAL`, …). They no longer apply to pcrecomp HEAD.
+   - 0015: `fcmovcc`, backported from pcrecomp #215 (2026-11-28, after FlatOut 2 v1.0).
+   - 0016 (ours): `fcomi` / `fucomi` were unimplemented and `fcomip` compared with st(1) whatever its
+     operand. `NOTES.md` §5 names exactly this fix for the collision code at `0x562DA0`.
+3. **`catalog.ps1` never runs `reloc_seeds.py`**, though `NOTES.md` §5 counts on its seeds. `lift.sh` runs it.
+4. **`catalog_module.ps1` never runs `reachable_filter.py`.** The unfiltered d3dx9_30.dll lift is
+   17,406 functions with 313,547 unimplemented sites: `.rdata` merged into `.text`, decoded as code.
+   `NOTES.md` says that gives ~5 GB of C that Clang refuses. `lift.sh` filters to what the exe can reach.
+
+The lift matches upstream's numbers (2026-12-06):
+
+| | here | upstream (`NOTES.md`) |
+|---|---|---|
+| FlatOut2.exe | 16,469 functions, 0 failures, 194 unimplemented sites (all data) | 16,430 / 193 |
+| d3dx9_30.dll after the filter | 4,872 of 17,876 functions, 0 failures, 2,463 unimplemented | 4,872 / 2,463 (exact) |
+| local x87 window | 4,830 of 5,041 x87 functions, 7,422 call sites annotated | 4,841 / 7,496 |
+
+Lifted C: 59 files, 320 MB, no function in single precision.
+
+## Precision: double throughout
+
+Upstream's `lw.ps1` ends with `x87float.py`, which turns the physics range `0x562000`–`0x575000`
+(`config/x87_float.txt`) to single precision, for speed on Cortex-A35/A53. **We do not run it.** The lift
+keeps the x87 stack in `double` (53-bit mantissa) everywhere. Sources an earlier run turned to float are
+detected and lifted again.
+
+Worth knowing: double is *more* precise than the original game ran, not equal to it.
+- FlatOut 2 creates its device (`IDirect3D9::CreateDevice` at `0x5A6B95`, interface pointer at `0x8DA784`)
+  with BehaviorFlags `0x20`, `0x40` or `0x50` (software, hardware, hardware+pure vertex processing), computed
+  at `0x5A6B4C`–`0x5A6B70`. **`D3DCREATE_FPU_PRESERVE` (`0x2`) is never set.**
+- Without that flag, Direct3D 9 sets the calling thread's x87 control word to 24-bit precision.
+- So on Windows the original computes x87 intermediates at single precision on that thread. That is
+  probably the game thread, which also steps the physics.
+- Not yet checked: whether the game loads its own control word afterwards (`fldcw` / `_controlfp` with
+  precision bits), and which thread runs the physics.
+- The lift ignores the x87 precision control in any case: all x87 arithmetic is `double`.
+
+Bit-exact physics would mean emulating the 24-bit precision control, which neither double nor float does
+exactly.
+
+## Pipeline
+
+```
+tools/recomp/lift.sh     # exe + DLL -> C          (Python, pcrecomp; ~15 min)
+tools/recomp/build.sh    # C -> build/fo2.x86_64   (clang, native Linux x86-64; guest ~10 min at 12 jobs)
+tools/recomp/run.sh      # play it from build/run/ (log: build/run/log.txt)
+                         # build-win64.sh          (planned: llvm-mingw -> Windows x64 .exe)
+```
+
+`run.sh` builds `build/run/gamedata/` from **hard links** to the game files, plus a real local `Savegame/`.
+The install under `assets/` is never written. Symlinks do not work: the runtime refuses a symlink that leaves
+its data root and stops with `Guest symlink leaves data root`. `run.sh` also writes the render size
+(`FO2_RENDER`, default 1280x720) into `device.cfg`, as upstream's launcher does, so the game's
+auto-configuration does not rerun at every boot.
+
+Setup: `.venv` with `capstone` and `pefile`. Everything under `build/` is derived from the game binary and
+gitignored.
+
+| Path | What |
+|---|---|
+| `build/pcrecomp/` | worktree of `external/pcrecomp` at the pin with the lifter patches (rebuilt when a patch changes) |
+| `build/lift/`, `build/lift_d3dx/` | seeds and catalogs; the DLL relocated to `0x00A00000` (`d3dx9_30.orig.dll` is the original) |
+| `build/gen/` | the lifted C (`recomp_*.c`, `d3dx_recomp_*.c`), `nfs_lw.h` |
+| `build/include/` | `fo2_exe_profile.h`, `fo2_text_tables.h` regenerated for this lift (shadow upstream's copies) |
+| `build/src/` | patched copy of upstream's `runtime/` and `third_party/` (`tools/recomp/patches/*.patch`); the submodule stays clean |
+
+Each step leaves a `.done` stamp. Delete it to redo that step.
+
+### Host portability
+
+**Linux x86-64.** The runtime is nearly portable. `tools/recomp/patches/0001-x86_64-host.patch` adds two
+missing includes (`<cmath>`, `<climits>`) and x86-64 register reads in the crash handler and the profiler,
+which read aarch64 `mcontext` fields, and limits upstream's core pinning (cores 1-3, for the RK3326) to
+aarch64. The link uses the system SDL2 and Mesa's GLES/EGL. The rendering path
+stays upstream's (`NFS_R36S` + `NFS_GLES`).
+
+`0002-ffmpeg-8-and-newer.patch`: upstream looks for FFmpeg `libavcodec.so.58`–`.61` only, and this system has
+`.63`. The struct heads `fo2_video.c` reads by fixed layout were checked with `offsetof` against the
+avcodec 63 / avutil 61 headers: identical (`AVCodecContext.codec_tag` 28; `AVPacket` buf/pts/dts/data/size
+0/8/16/24/32; `AVFrame` data 0, linesize 64, width 104, height 108, format 116). So `.63`/`.61` and
+`.62`/`.60` are added.
+
+**First boot, 2026-12-06 (Linux x86-64, Mesa, 4K screen, 8BitDo pad).**
+- Guest: all 59 lifted files compile with no error against the NFSU2 header.
+- Boot: the exe is recognised (`fo2-zoom matches the lifted code`, 0 differing pages), 239 imports bound,
+  16,469 lifted functions. Every runtime self-test passes: heaps, scheduler with x87/XMM/TLS state,
+  DirectInput, DirectSound, critical sections, generated callbacks.
+- d3dx9_30.dll mapped at `0xA00000`, its DllMain runs, the archives open, `BDX9 Render Window` 1280x720,
+  `CreateDevice`.
+- Videos play through FFmpeg 63 (boot movies 1024x576, menu 320x240).
+- It then renders a 3D scene (likely the attract demo): ~1,200 draws a frame at the 100 FPS cap, game
+  thread 0.77 ms a frame. 8 shader programs fail to link: upstream's known bloom case (`FO2_FIX_VARYINGS`),
+  off by default.
+- No crash in 45 s unattended. Not yet played by hand.
+
+**Windows x64.** Toolchain: llvm-mingw 23.1 (clang + lld, UCRT, winpthreads) in `/opt/llvm-mingw`,
+cross-compiled from Linux by `tools/recomp/build-win64.sh`. MinGW already provides pthread (winpthreads
+honours the 64 MiB guest-thread stacks), `opendir`, `clock_gettime`. Upstream's code changes little: the POSIX
+parts run on shims in `tools/recomp/win64/`:
+
+| Area | Linux | Windows |
+|---|---|---|
+| guest memory, 4 GiB fixed at `0x1000000000` (`guest_memory.h`) | `mmap` / `mprotect` | `compat/sys/mman.h` on `VirtualAlloc` / `VirtualProtect` |
+| network (`guest_network.inc`, `fo2_imports.inc`) | BSD sockets, `ioctl`, `getifaddrs` | `compat/fo2_net.h` + `win64_compat.c`: sockets get int descriptors from `0x40000000` up, mapped to Winsock `SOCKET`s; `errno` from `WSAGetLastError`; `poll` on `WSAPoll`; `getifaddrs` and `SIOCGIFHWADDR` on `GetAdaptersAddresses` |
+| files (`guest_files.inc`) | `pread` / `pwrite` | `ReadFile` / `WriteFile` with an `OVERLAPPED` offset (data.bfs is 2.47 GB: `_FILE_OFFSET_BITS=64`); binary `fmode`; `wchar_t` overloads for `std::filesystem::path::c_str()` |
+| crash handler | `sigaction`, `ucontext` | vectored exception handler (patch 0003) |
+| profiler, hang dump, `/proc` readers | `SIGPROF`, `backtrace`, `getrusage` | left out (patch 0003); the `/proc` reads fail quietly |
+| FMV through FFmpeg | `dlopen` `libavcodec.so.N` | `compat/dlfcn.h`: `LoadLibrary`, `libavcodec.so.62` -> `avcodec-62.dll` |
+| GL | linked against `libGLESv2` | `win64/gen_gl_loader.py` writes a thunk per GLES 2 function (gl2.h + gl2ext.h, 696): the first call resolves it through `SDL_GL_GetProcAddress`. Works with the driver's ES profile or ANGLE. `KHRONOS_STATIC` drops the headers' `dllimport` |
+| image base | non-PIE (`0x400000`) | `--image-base=0x10000000`, no ASLR (see below) |
+
+Findings on the way:
+- **The exe must load below 4 GiB.** The indirect-call cache in `arm64_guest.h` stores host function
+  addresses truncated to 32 bits (`(uint32_t)(uintptr_t)fn`). On Linux `-no-pie` keeps the exe at `0x400000`.
+  MinGW's default x64 base is `0x140000000`, which would make every cached indirect call jump to a truncated
+  address. Linked with `--image-base=0x10000000 --disable-dynamicbase --disable-high-entropy-va`.
+- **Windows' main-thread stack is 1 MiB.** Raised to 64 MiB (`--stack`), as the runtime gives its guest
+  threads.
+- **LLP64:** `long` is 32-bit on Windows. Checked: neither the generated code, nor the recomp headers, nor the
+  host runtime keeps a pointer or address in a `long`. The only `(unsigned long)` casts are `printf` arguments.
+- **`wchar_t` is 16-bit on Windows.** The guest's wide strings are read as 16-bit units (`as2::read16`), never
+  through the host `wchar_t`. No change needed.
+- **TLS:** `__thread` works with llvm-mingw's native TLS. The guest's per-thread CPU struct costs three
+  instructions at function entry (`gs:0x58` -> slot array -> index) instead of Linux's one `fs:`-relative load.
+- The dxvk "native" headers in upstream's SDK (a `windows.h` for Linux) hide the real Win32 API. The Windows
+  build uses MinGW's own `windows.h` and `d3d9.h` instead.
+- Linux values for `ESHUTDOWN` / `EHOSTDOWN` collide with the UCRT's POSIX errno range: picked 200/201.
+- Winsock's `struct pollfd` has a 64-bit `SOCKET` and breaks upstream's braced initialisers from an `int`:
+  outside the shim, `pollfd` names a BSD layout.
+- `D3DCAPS2_CANRENDERWINDOWED` is missing from MinGW's `d3d9caps.h` (retired from the SDK): defined.
+- `main.cpp` pins the process to cores 1-3 under `#if defined(__linux__)` (tuning for the RK3326 handheld).
+  That hit the Linux x86-64 build too; patch 0001 now limits it to aarch64. Windows was never affected.
+
+Patch `0003-win64-host.patch` holds the source edits (all under `_WIN32`); it is regenerated from `build/src` by
+`win64/regen-patch.sh`. `win64/check.sh` syntax-checks the host units. All host units compile with no error.
+
+**First build, 2026-12-06.** All 59 guest objects compile for `x86_64-w64-mingw32` with no error (83 s on
+16 threads). The link needed `-lpthread` (llvm-mingw's libc++ uses Win32 threads, so winpthreads is not
+pulled in by itself). `FlatOut2.exe` is 119 MB, image base `0x10000000`, no `DYNAMIC_BASE`, 64 MiB stack;
+it imports only Windows' own DLLs and the UCRT (part of Windows 10 and later). SDL2 2.32.10 (official MinGW
+package, `build/deps`) is linked in statically.
+
+**First start under Wine 11.23 (Mesa, RX 9070 XT):** the runtime comes up to window creation, then
+`Failed to create SDL window: Could not initialize OpenGL / GLES library`. A small SDL test program shows
+why: Wine's WGL gives a desktop OpenGL 4.6 compatibility context but has no
+`WGL_EXT_create_context_es2_profile`, so SDL falls back to EGL and finds no `libEGL.dll`. Real Windows
+drivers (NVIDIA, AMD, Intel) do have the extension. Fallback for the rest: ANGLE (GLES on Direct3D 11) next
+to the exe. SDL picks it up by itself when the WGL ES profile is missing; `SDL_OPENGL_ES_DRIVER=1` forces it.
+`build-win64.sh` takes ANGLE from MSYS2's clang64 repository (pinned packages: angleproject r25748,
+libc++-runtime 23.1.6, zlib 1.4) and copies `libEGL.dll`, `libGLESv2.dll`, `libc++.dll`, `zlib1.dll` beside
+the exe (`NO_ANGLE=1` leaves them out).
+
+The end product: `build/win64/FlatOut2/` with `FlatOut2.exe` and ANGLE's four DLLs, next to the player's
+own game data (a `gamedata` folder). `FO2_WINE=1 tools/recomp/run.sh` runs it under Wine in `build/run/`.
+
+## Status
+
+- [x] upstream and pcrecomp as submodules; `skeleton.md` corrected from upstream's findings
+- [x] `lift.sh`; exe lift matches upstream
+- [x] host runtime compiles for Linux x86-64
+- [x] d3dx lift through the reachable filter, x87 window, exe profile — all match upstream
+- [x] `build.sh`: all guest objects compile; `build/fo2.x86_64` links (120 MB)
+- [x] first boot on Linux x86-64: intro videos, 3D scene, no crash
+- [ ] played by hand: menus, a race, the pad, sound
+- [x] Windows host shims and patch 0003; all host units compile with llvm-mingw
+- [x] `build-win64.sh`: guest objects, link, packaging with the ANGLE fallback
+- [ ] first start under Wine past window creation (with ANGLE)
+- [ ] first boot on Windows
+
+## Risks
+
+- Header drift: upstream may have changed its `recomp_types.h` beyond NFSU2's. A guest compile error on a
+  macro, or wrong behaviour at run time, points there first.
+- Upstream fixed a long chain of boot failures on ARM (`NOTES.md` §6). The runtime carries those fixes;
+  x86-64 and Windows will bring their own.
+- The `NFS_R36S` code paths assume a handheld (KMSDRM, fixed render sizes, launcher-set environment). Desktop
+  windowing may need adjusting.

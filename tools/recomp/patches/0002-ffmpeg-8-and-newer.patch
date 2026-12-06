@@ -1,0 +1,13 @@
+--- a/runtime/native/fo2_video.c
++++ b/runtime/native/fo2_video.c
+@@ -38,6 +38,10 @@
+ 
+ int fo2_video_available(void) {
+     static const char* const pairs[][2] = {
++        /* FFmpeg 8 and newer: the struct heads read here (AVCodecContext.codec_tag, AVPacket up to size,
++         * AVFrame up to format) checked against avcodec 63 / avutil 61 headers: same offsets */
++        {"libavcodec.so.63", "libavutil.so.61"},
++        {"libavcodec.so.62", "libavutil.so.60"},
+         {"libavcodec.so.61", "libavutil.so.59"},
+         {"libavcodec.so.60", "libavutil.so.58"},
+         {"libavcodec.so.59", "libavutil.so.57"},

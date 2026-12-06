@@ -1,0 +1,38 @@
+From ddf37a5307dd2766950233f13d19ab9d4634f16b Mon Sep 17 00:00:00 2001
+From: Lukas <lukasac@gmx.de>
+Date: Sat, 5 Dec 2026 21:56:47 +0100
+Subject: [PATCH 16/16] lift32: fcomi/fucomi, and fcomip/fucomip against their
+ own st(i)
+
+---
+ tools/lift/lift32.py | 12 +++++++++---
+ 1 file changed, 9 insertions(+), 3 deletions(-)
+
+diff --git a/tools/lift/lift32.py b/tools/lift/lift32.py
+index b142cd0..4240bf1 100644
+--- a/tools/lift/lift32.py
++++ b/tools/lift/lift32.py
+@@ -1697,11 +1697,17 @@ class Lifter:
+         # compare never ran (so _fpu_cmp kept its last value) and its two pops
+         # never happened, leaking two x87 slots per call. The Movies has 3,244
+         # of them; its audio code read every position/length ratio as 1.0.
+-        elif m in ('fcomip', 'fucomip', 'fcompp', 'fucompp'):
+-            lines.append(f"_fpu_cmp = FPU_CMP(_st[0], _st[1]); {comment}")
++        # fcomi/fucomi compare st(0) with their own st(i) and set EFLAGS
++        # without popping; fcomip/fucomip pop once. They used to compare with
++        # st(1) whatever the operand, and plain fcomi was unimplemented.
++        # FlatOut 2's collision code (0x562DA0: a triangle's min/max) is
++        # `fcomi st(i); fcmovcc`.
++        elif m in ('fcomi', 'fucomi', 'fcomip', 'fucomip', 'fcompp', 'fucompp'):
++            i = ops[-1].reg - X86_REG_ST0 if ops and m not in ('fcompp', 'fucompp') else 1
++            lines.append(f"_fpu_cmp = FPU_CMP(_st[0], _st[{i}]); {comment}")
+             if m in ('fcompp', 'fucompp'):
+                 lines.append(f"fp_pop(); fp_pop();")
+-            else:
++            elif m in ('fcomip', 'fucomip'):
+                 lines.append(f"fp_pop();")
+             lines.append("_flag_a = (uint32_t)_fpu_cmp; _flag_b = 0;")
+             self._flag_state = ('fcom', '_fpu_cmp')
+-- 
+2.56.1
+

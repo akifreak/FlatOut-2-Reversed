@@ -3,3 +3,9 @@ assets/
 
 # Rust build artifacts
 tools/bfstool/target/
+
+# Python env for the recomp pipeline
+.venv/
+
+# Recomp build output: derived from the game binary, never commit
+build/
