@@ -27,6 +27,7 @@ rinc=$root/tools/recomp/include
 gen=$root/build/gen
 inc=$root/build/include
 gobj=$root/build/guest-obj
+ffdir=$root/build/ffmpeg/linux
 dxvkdir=$root/build/dxvk/linux-install
 hobj=$root/build/host-obj
 out=$root/build/fo2.x86_64
@@ -81,6 +82,7 @@ build_guest() {
 
 build_host() {
     [[ -f $dxvkdir/lib/libdxvk_d3d9.so ]] || "$root/tools/recomp/build-dxvk.sh" linux
+    [[ -f $ffdir/lib/libavcodec.so ]] || "$root/tools/recomp/build-ffmpeg.sh" linux
     rm -rf "$hobj"; mkdir -p "$hobj"   # the whole host side every time: seconds, and no stale objects
     local opt=(-O2 -g -DNDEBUG -fno-strict-aliasing -ffp-contract=off -ffunction-sections $ARCH_FLAGS)
     # DXVK's own headers (the library's version) stand in for upstream's copy of the native ones
@@ -107,9 +109,9 @@ build_host() {
     for s in host/main.cpp guest/guest_runtime.cpp guest/d3d9_bridge.cpp; do
         unit "$CXX" "$rt/$s" -std=c++17 "${opt[@]}" "${appdef[@]}" "${appinc[@]}"
     done
-    for s in native/as2_native.c native/fo2_video.c; do
-        unit "$CC" "$rt/$s" "${opt[@]}" "${appdef[@]}" "${appinc[@]}"
-    done
+    unit "$CC" "$rt/native/as2_native.c" "${opt[@]}" "${appdef[@]}" "${appinc[@]}"
+    # the videos: FFmpeg's headers for the structs, the VP3-only libraries of build-ffmpeg.sh found at run time
+    unit "$CC" "$rt/native/fo2_video.c" "${opt[@]}" "${appdef[@]}" "${appinc[@]}" "-I$ffdir/include" "-DFO2_FFMPEG_LIBDIR=\"$ffdir/lib\"" 
     local failed=0 i
     for i in "${!pids[@]}"; do
         if wait "${pids[$i]}"; then echo "  CC ${names[$i]}"

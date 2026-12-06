@@ -10,7 +10,7 @@
 # Env: MINGW (default /opt/llvm-mingw), JOBS (default nproc), ARCH_FLAGS (default -march=x86-64-v2),
 #      OPT (default -O2), SDL3_VERSION (default 3.4.22; the MinGW dev package is downloaded once into
 #      build/deps).
-# Result: build/win64/FlatOut2/: FlatOut2.exe, SDL3.dll and DXVK's d3d9.dll and dxgi.dll. Copy the
+# Result: build/win64/FlatOut2/: FlatOut2.exe, SDL3.dll, the VP3-only FFmpeg (avcodec-62.dll, avutil-60.dll) and DXVK's d3d9.dll and dxgi.dll. Copy the
 # game's files into a folder named gamedata next to the exe (or start it from a directory that has one).
 set -euo pipefail
 
@@ -25,6 +25,7 @@ w64=$root/tools/recomp/win64
 gen=$root/build/gen
 inc=$root/build/include
 wb=$root/build/win64
+ffdir=$root/build/ffmpeg/win64
 gobj=$wb/guest-obj
 hobj=$wb/host-obj
 pkg=$wb/FlatOut2
@@ -92,6 +93,7 @@ fetch_sdl() {
 build_host() {
     fetch_sdl
     "$root/tools/recomp/build-dxvk.sh" win64
+    [[ -f $ffdir/bin/avcodec-62.dll ]] || "$root/tools/recomp/build-ffmpeg.sh" win64
     rm -rf "$hobj"; mkdir -p "$hobj"   # whole host side every time: seconds, and no stale objects
     local opt=(-O2 -g -DNDEBUG -fno-strict-aliasing -ffp-contract=off -ffunction-sections $ARCH_FLAGS)
     # The POSIX shims first. MinGW's own windows.h and d3d9.h, not the dxvk "native" copies (they hide Win32).
@@ -114,9 +116,8 @@ build_host() {
     for s in host/main.cpp guest/guest_runtime.cpp guest/d3d9_bridge.cpp; do
         unit "$CXX" "$rt/$s" -std=c++17 "${opt[@]}" "${compat[@]}" "${appdef[@]}" "${appinc[@]}"
     done
-    for s in native/as2_native.c native/fo2_video.c; do
-        unit "$CC" "$rt/$s" "${opt[@]}" "${compat[@]}" "${appdef[@]}" "${appinc[@]}"
-    done
+    unit "$CC" "$rt/native/as2_native.c" "${opt[@]}" "${compat[@]}" "${appdef[@]}" "${appinc[@]}"
+    unit "$CC" "$rt/native/fo2_video.c" "${opt[@]}" "${compat[@]}" "${appdef[@]}" "${appinc[@]}" "-I$ffdir/include"
     unit "$CC" "$w64/win64_compat.c" "${opt[@]}" -Wall "-I$w64/compat"
     local failed=0 i
     for i in "${!pids[@]}"; do
@@ -140,7 +141,7 @@ build_host() {
         -Wl,--image-base=0x10000000 -Wl,--disable-dynamicbase -Wl,--disable-high-entropy-va \
         -Wl,--stack,0x4000000
     rm -f "$pkg/SDL2.dll"
-    cp -f "$sdl/bin/SDL3.dll" "$pkg/"
+    cp -f "$sdl/bin/SDL3.dll" "$ffdir/bin/avcodec-62.dll" "$ffdir/bin/avutil-60.dll" "$pkg/"
     cp -f "$root/build/dxvk/win64/src/d3d9/d3d9.dll" "$root/build/dxvk/win64/src/dxgi/dxgi.dll" "$pkg/"
     echo "built $pkg/FlatOut2.exe ($(stat -c %s "$pkg/FlatOut2.exe") bytes)"
 }

@@ -342,3 +342,25 @@ API to SDL3 (the call sites: `host/main.cpp`, `host/sdl_gamepad.h`, `host/as2_co
 Checked: Linux (Wayland, PipeWire audio) and Wine 11.23 (WASAPI) both come up, run the menu path with the
 key script and reach the track selection with the correct picture. Not checked by hand: the 8BitDo pad
 (the gamepad code is a mechanical port), audio quality and latency by ear, fullscreen.
+
+## FFmpeg for the videos
+
+The menus' backgrounds and the attract demos are On2 VP3.1 in AVI; the runtime's `fo2_video.c` hands the
+compressed frames to FFmpeg's `vp3` decoder (the game's own lifted decoder gave block artifacts). It used to
+`dlopen` whatever FFmpeg the system had and read the structs at fixed offsets; Windows had none, so the
+videos stayed off under Wine.
+
+- `tools/recomp/build-ffmpeg.sh [linux|win64]` builds FFmpeg 8.1.4 (tarball from ffmpeg.org, SHA-256
+  pinned in the script) with **only the VP3 decoder**, as shared libraries (LGPL: separate files, the player
+  can swap them): `libavcodec.so.62` + `libavutil.so.60`, and `avcodec-62.dll` + `avutil-60.dll` for
+  Windows. About 2 MB; no demuxer, no swscale, no asm (no nasm needed; VP3 in C is fast enough).
+  `build.sh` and `build-win64.sh` build it when it is missing; the Windows ones go beside the exe.
+- Patch `0006-ffmpeg-headers.patch`: `fo2_video.c` includes FFmpeg's headers for `AVPacket` / `AVFrame` / the
+  pixel format names instead of its own copies of the struct heads. The codec tag goes in through the
+  AVOption `codec_tag`, so no `AVCodecContext` offset is left. The libraries are looked up in
+  `FO2_FFMPEG_LIBDIR` (Linux: compiled in as `build/ffmpeg/linux/lib`), then by soname (system FFmpeg 58-63
+  still works as a fallback). On Windows the `dlopen` shim maps `libavcodec.so.62` to `avcodec-62.dll`, which
+  Windows finds in the exe's folder.
+- Checked: the intro/menu videos render on Linux, and the Windows exe under Wine 11.23 shows the menu video
+  frames (`FO2_VIDEO=0` still turns them off).
+

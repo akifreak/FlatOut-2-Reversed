@@ -1,0 +1,102 @@
+diff -ruN a/runtime/native/fo2_video.c b/runtime/native/fo2_video.c
+--- a/runtime/native/fo2_video.c	2026-12-06 19:05:43.702307486 +0100
++++ b/runtime/native/fo2_video.c	2026-12-06 19:05:43.702720067 +0100
+@@ -3,9 +3,11 @@
+  * compressed frame goes to the VP3 decoder of the FFmpeg the system already has, and the picture is written where
+  * the player expects it, a 24-bit bottom-up DIB.
+  *
+- * libavcodec is opened at run time (no build dependency, and no FFmpeg in the port): the sonames are tried newest
+- * first. Only fields that have not moved in those versions are touched: AVCodecContext.codec_tag, AVPacket.data
+- * and size, AVFrame.data, linesize, width, height and format. Without FFmpeg the videos stay off (recomp_hook,
++ * libavcodec is opened at run time (dlopen; on Windows LoadLibrary through the shim): first the minimal VP3-only
++ * build of tools/recomp/build-ffmpeg.sh (FO2_FFMPEG_LIBDIR, else the exe's own folder), then the sonames of the
++ * system's FFmpeg, newest first. The structs come from FFmpeg's headers; only the heads that are public ABI are
++ * touched (AVPacket.data and size, AVFrame.data, linesize, width, height and format), and the codec tag goes in
++ * through the AVOption "codec_tag", not a struct offset. Without FFmpeg the videos stay off (recomp_hook,
+  * 0x451386). */
+ #include <dlfcn.h>
+ #include <stdint.h>
+@@ -15,6 +17,9 @@
+ #if defined(__aarch64__)
+ #include <arm_neon.h>
+ #endif
++#include <libavcodec/avcodec.h>
++#include <libavutil/frame.h>
++#include <libavutil/pixfmt.h>
+ #include "recomp_types.h"
+ 
+ typedef struct {
+@@ -36,12 +41,27 @@
+ static ffmpeg_api ff;
+ static int ff_state;   /* 0 not tried, 1 loaded, -1 not available */
+ 
++/* "<FO2_FFMPEG_LIBDIR or the compiled-in dir>/<soname>" first, then the bare soname (system, or the exe's folder
++ * on Windows). */
++static void* open_lib(const char* soname) {
++    const char* dir = getenv("FO2_FFMPEG_LIBDIR");
++#ifdef FO2_FFMPEG_LIBDIR
++    if (!dir || !dir[0]) dir = FO2_FFMPEG_LIBDIR;
++#endif
++    if (dir && dir[0]) {
++        char path[1024];
++        snprintf(path, sizeof path, "%s/%s", dir, soname);
++        void* h = dlopen(path, RTLD_NOW | RTLD_GLOBAL);
++        if (h) return h;
++    }
++    return dlopen(soname, RTLD_NOW | RTLD_GLOBAL);
++}
++
+ int fo2_video_available(void) {
+     static const char* const pairs[][2] = {
+-        /* FFmpeg 8 and newer: the struct heads read here (AVCodecContext.codec_tag, AVPacket up to size,
+-         * AVFrame up to format) checked against avcodec 63 / avutil 61 headers: same offsets */
++        /* the heads read here (AVPacket up to size, AVFrame up to format) have the same layout in all of these */
++        {"libavcodec.so.62", "libavutil.so.60"},   /* the build of build-ffmpeg.sh (FFmpeg 8.1) comes first */
+         {"libavcodec.so.63", "libavutil.so.61"},
+-        {"libavcodec.so.62", "libavutil.so.60"},
+         {"libavcodec.so.61", "libavutil.so.59"},
+         {"libavcodec.so.60", "libavutil.so.58"},
+         {"libavcodec.so.59", "libavutil.so.57"},
+@@ -51,8 +71,8 @@
+     ff_state = -1;
+     { const char* off = getenv("FO2_VIDEO"); if (off && off[0] == '0') { fprintf(stderr, "[FO2 VIDEO] FO2_VIDEO=0: videos stay off\n"); return 0; } }
+     for (size_t i = 0; i < sizeof pairs / sizeof pairs[0]; ++i) {
+-        void* util = dlopen(pairs[i][1], RTLD_NOW | RTLD_GLOBAL);
+-        void* lav = util ? dlopen(pairs[i][0], RTLD_NOW | RTLD_GLOBAL) : NULL;
++        void* util = open_lib(pairs[i][1]);
++        void* lav = util ? open_lib(pairs[i][0]) : NULL;
+         if (!lav) continue;
+ #define LOAD(lib, field, name) *(void**)&ff.field = dlsym(lib, name); if (!ff.field) continue
+         LOAD(lav, find_decoder_by_name, "avcodec_find_decoder_by_name");
+@@ -106,7 +126,7 @@
+     s->frame = ff.frame_alloc();
+     s->packet = ff.packet_alloc();
+     if (!s->ctx || !s->frame || !s->packet) goto fail;
+-    *(uint32_t*)((char*)s->ctx + 28) = tag;   /* AVCodecContext.codec_tag */
++    { char t[16]; snprintf(t, sizeof t, "%d", (int)tag); ff.opt_set(s->ctx, "codec_tag", t, 0); }   /* AVCodecContext.codec_tag */
+     /* Slow consoles (launcher): FO2_VIDEO_THREADS=N decodes on N threads, FO2_VIDEO_FAST=1 skips the deblocking filter. */
+     { const char* e = getenv("FO2_VIDEO_THREADS"); if (e && e[0]) ff.opt_set(s->ctx, "threads", e, 0); }
+     { const char* e = getenv("FO2_VIDEO_FAST"); if (e && e[0] == '1') ff.opt_set(s->ctx, "skip_loop_filter", "all", 0); }
+@@ -185,18 +205,18 @@
+         const int width = abs((int32_t)R32(player + 0xA8)), height = abs((int32_t)R32(player + 0xAC));
+         video_slot* s = slot_for(player, width, height, R32(player + 0xB4));
+         if (s) {
+-            struct packet_head { void* buf; int64_t pts, dts; uint8_t* data; int size; }* p = (struct packet_head*)s->packet;
++            AVPacket* p = (AVPacket*)s->packet;
+             p->data = (uint8_t*)ADDR(data);
+             p->size = (int)size;
+             int sent = ff.send_packet(s->ctx, s->packet);
+             p->data = NULL; p->size = 0;
+             if (sent >= 0 && ff.receive_frame(s->ctx, s->frame) >= 0) {
+-                struct frame_head { uint8_t* data[8]; int linesize[8]; uint8_t** extended; int width, height, samples, format; }* f = (struct frame_head*)s->frame;
+-                if (f->format == 0 /* yuv420p */ || f->format == 12 /* yuvj420p */) {
++                AVFrame* f = (AVFrame*)s->frame;
++                if (f->format == AV_PIX_FMT_YUV420P || f->format == AV_PIX_FMT_YUVJ420P) {
+                     const uint32_t out = R32(player + 0x2DC);
+                     const int w = (int)R32(player + 0x2B8), rows = abs((int32_t)R32(player + 0x2BC));
+                     const int shown = f->width < w ? f->width : w;
+-                    yuv_to_bgr((const uint8_t* const*)f->data, f->linesize, shown, f->height, (uint8_t*)ADDR(out), w * 3, rows, f->format == 12);
++                    yuv_to_bgr((const uint8_t* const*)f->data, f->linesize, shown, f->height, (uint8_t*)ADDR(out), w * 3, rows, f->format == AV_PIX_FMT_YUVJ420P);
+                 }
+                 ff.frame_unref(s->frame);
+             }
