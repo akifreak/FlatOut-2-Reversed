@@ -199,6 +199,21 @@ the exe (`NO_ANGLE=1` leaves them out).
 The end product: `build/win64/FlatOut2/` with `FlatOut2.exe` and ANGLE's four DLLs, next to the player's
 own game data (a `gamedata` folder). `FO2_WINE=1 tools/recomp/run.sh` runs it under Wine in `build/run/`.
 
+## Function names
+
+The FlatOut-2-decomp Ghidra database (`external/FlatOut-2-decomp/FlatOut2.exe.gzf`, made on the GOG exe)
+names 2,213 of its 7,818 functions. Checked against the Steam exe we lift: **all 7,818 entry points have the
+same first bytes**, so the addresses carry over unchanged. `tools/recomp/ghidra/DumpNames.java` exports the
+table (headless Ghidra, `build/ghidra/functions.tsv`); `tools/recomp/names.py` writes each name as a
+`/* fo2name: CreateAllPlayers */` line in front of `void sub_0045DA40(void)` in the lifted C (2,204 functions
+carry one; the other 9 names sit on addresses the lift has no function for). The symbols stay `sub_xxxxxxxx`:
+the runtime and the lifter's tables use them. It is the last step of `lift.sh`, repeatable, and rewrites a
+file only when the text changes. The names are not committed (the decomp repo has no license file); they are
+regenerated from the submodule.
+
+Biggest groups: PlayerProfile (89), lua/Lua/luaL (151), GUI (54), PropertyDb (45), GameSpy (44),
+SessionClass (40), Garage (39), MenuMap, StatisticsList, SessionListClass, FileObject.
+
 ## Status
 
 - [x] upstream and pcrecomp as submodules; `skeleton.md` corrected from upstream's findings
@@ -207,6 +222,7 @@ own game data (a `gamedata` folder). `FO2_WINE=1 tools/recomp/run.sh` runs it un
 - [x] d3dx lift through the reachable filter, x87 window, exe profile — all match upstream
 - [x] `build.sh`: all guest objects compile; `build/fo2.x86_64` links (120 MB)
 - [x] first boot on Linux x86-64: intro videos, 3D scene, no crash
+- [x] Ghidra names in the lifted C
 - [ ] played by hand: menus, a race, the pad, sound
 - [x] Windows host shims and patch 0003; all host units compile with llvm-mingw
 - [x] `build-win64.sh`: guest objects, link, packaging with the ANGLE fallback

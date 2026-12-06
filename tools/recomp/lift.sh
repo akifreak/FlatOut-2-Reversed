@@ -111,6 +111,24 @@ if [[ ! -f $gen/lw.done ]]; then
     touch "$gen/lw.done"
 fi
 
+echo "== function names from the FlatOut-2-decomp Ghidra database"
+# 2,204 of the 7,818 functions are named there (same addresses as this exe). The names go in as comments in
+# front of sub_xxxxxxxx; cheap and repeatable, so it runs every time. Needs Ghidra (GHIDRA_INSTALL_DIR,
+# default /opt/ghidra) once, to export build/ghidra/functions.tsv.
+tsv=$root/build/ghidra/functions.tsv
+ghidra=${GHIDRA_INSTALL_DIR:-/opt/ghidra}
+db=$root/external/FlatOut-2-decomp/FlatOut2.exe.gzf
+if [[ ! -f $tsv && -x $ghidra/support/analyzeHeadless && -f $db ]]; then
+    mkdir -p "$root/build/ghidra"
+    GHIDRA_INSTALL_DIR=$ghidra "$ghidra/support/analyzeHeadless" "$root/build/ghidra" P -import "$db" -noanalysis -overwrite \
+        -scriptPath "$root/tools/recomp/ghidra" -postScript DumpNames.java "$tsv" > "$root/build/ghidra/headless.log" 2>&1 || true
+fi
+if [[ -f $tsv ]]; then
+    $py "$root/tools/recomp/names.py" "$tsv" "$exe" "$gen"
+else
+    echo "no $tsv (Ghidra not found, set GHIDRA_INSTALL_DIR): the lift keeps its sub_ names"
+fi
+
 echo "== exe profile and .text switch tables for this lift"
 $py "$scripts/make_exe_profile.py" "$exe" "$inc/fo2_exe_profile.h"
 $py "$scripts/make_text_tables.py" "$exe" "$gen" "$inc/fo2_text_tables.h"
