@@ -4,7 +4,9 @@
 #
 #   tools/recomp/build.sh [guest|host|all]      (default: all)
 #
-# Env: JOBS (default nproc), CC/CXX (default clang/clang++), ARCH_FLAGS (default -march=x86-64-v2),
+# Env: RENDERER=gles|dxvk (default gles): the D3D9 backend behind the game's device. gles is upstream's
+#      D3D9 -> GLES translation (build/fo2.x86_64); dxvk is DXVK's Vulkan D3D9 (build/fo2-dxvk.x86_64,
+#      needs tools/recomp/build-dxvk.sh first). JOBS (default nproc), CC/CXX (default clang/clang++), ARCH_FLAGS (default -march=x86-64-v2),
 #      OPT (default -O2), EXTRA_FLAGS (appended to the guest flags).
 # Needs the dev packages of SDL2, EGL and GLESv2 (Mesa); found through pkg-config.
 # Result: build/fo2.x86_64. Objects newer than their source are kept, so a rerun resumes.
@@ -24,8 +26,14 @@ rinc=$root/tools/recomp/include
 gen=$root/build/gen
 inc=$root/build/include
 gobj=$root/build/guest-obj
-hobj=$root/build/host-obj
-out=$root/build/fo2.x86_64
+renderer=${RENDERER:-gles}
+dxvkdir=$root/build/dxvk/linux-install
+case $renderer in
+    gles) hobj=$root/build/host-obj; out=$root/build/fo2.x86_64 ;;
+    dxvk) hobj=$root/build/host-obj-dxvk; out=$root/build/fo2-dxvk.x86_64
+          [[ -f $dxvkdir/lib/libdxvk_d3d9.so ]] || { echo "no DXVK: run tools/recomp/build-dxvk.sh" >&2; exit 1; } ;;
+    *) echo "RENDERER must be gles or dxvk" >&2; exit 2 ;;
+esac
 what=${1:-all}
 
 JOBS=${JOBS:-$(nproc)}
@@ -101,15 +109,24 @@ build_host() {
         ( "$cc" -c "$src" -o "$hobj/$name.o" "$@" 2> "$hobj/$name.log" ) &
         pids+=($!); names+=("$name")
     }
-    unit "$CXX" "$rt/d3d9_gles/d3d9_gles.cpp" -std=c++17 "${opt[@]}" "${mojodef[@]}" -DNFS_R36S -DNFS_GLES "${glesinc[@]}"
+    if [[ $renderer == gles ]]; then
+        unit "$CXX" "$rt/d3d9_gles/d3d9_gles.cpp" -std=c++17 "${opt[@]}" "${mojodef[@]}" -DNFS_R36S -DNFS_GLES "${glesinc[@]}"
+        for s in mojoshader.c mojoshader_common.c profiles/mojoshader_profile_common.c profiles/mojoshader_profile_glsl.c; do
+            unit "$CC" "$mojo/$s" "${opt[@]}" "${mojodef[@]}" -DNFS_R36S -DNFS_GLES "-I$mojo"
+        done
+    else
+        # DXVK's own headers (the library's version) replace upstream's copy of the native ones; no NFS_GLES,
+        # NFS_DXVK selects the window creation and the glue in dxvk_host.cpp
+        appdef=("${appdef[@]/-DNFS_GLES/-DNFS_DXVK}")
+        local dx=$dxvkdir/include/dxvk
+        appinc=("${appinc[@]:0:${#appinc[@]}-6}" -isystem "$dx" -isystem "$dx/windows" -isystem "$dx/directx")
+        unit "$CXX" "$root/tools/recomp/dxvk/dxvk_host.cpp" -std=c++17 "${opt[@]}" "${appdef[@]}" "-I$rt/d3d9_gles" "${sdlinc[@]}" -isystem "$dx" -isystem "$dx/windows" -isystem "$dx/directx"
+    fi
     for s in host/main.cpp guest/guest_runtime.cpp guest/d3d9_bridge.cpp; do
         unit "$CXX" "$rt/$s" -std=c++17 "${opt[@]}" "${appdef[@]}" "${appinc[@]}"
     done
     for s in native/as2_native.c native/fo2_video.c; do
         unit "$CC" "$rt/$s" "${opt[@]}" "${appdef[@]}" "${appinc[@]}"
-    done
-    for s in mojoshader.c mojoshader_common.c profiles/mojoshader_profile_common.c profiles/mojoshader_profile_glsl.c; do
-        unit "$CC" "$mojo/$s" "${opt[@]}" "${mojodef[@]}" -DNFS_R36S -DNFS_GLES "-I$mojo"
     done
     local failed=0 i
     for i in "${!pids[@]}"; do
@@ -120,8 +137,13 @@ build_host() {
     (( failed == 0 )) || { echo "host: $failed failed"; exit 1; }
 
     # the system's SDL2 and Mesa's GLES/EGL replace upstream's device library and soname stubs
+    if [[ $renderer == gles ]]; then
+        gfx=($(pkg-config --libs sdl2 glesv2 egl))
+    else
+        gfx=($(pkg-config --libs sdl2) "-L$dxvkdir/lib" -ldxvk_d3d9 "-Wl,-rpath,$dxvkdir/lib")
+    fi
     "$CXX" -o "$out" $ARCH_FLAGS "$hobj"/*.o "$gobj"/*.o \
-        $(pkg-config --libs sdl2 glesv2 egl) -lpthread -ldl -lm -rdynamic -no-pie
+        "${gfx[@]}" -lpthread -ldl -lm -rdynamic -no-pie
     echo "built $out ($(stat -c %s "$out") bytes)"
 }
 

@@ -1,0 +1,109 @@
+--- a/runtime/guest/d3d9_bridge.cpp
++++ b/runtime/guest/d3d9_bridge.cpp
+@@ -33,6 +33,9 @@
+ extern "C" uint32_t glesGetD3D9PresentCount();
+ #endif
+ 
++#if defined(NFS_DXVK)
++void dxvkMaybeDumpFrame(IDirect3DDevice9* device,uint32_t frame);   // tools/recomp/dxvk/dxvk_host.cpp (FO2_DUMP_FRAMES)
++#endif
+ static bool s_useGles = false;
+ void setD3D9Renderer(const char* renderer) {
+     s_useGles = (renderer && std::strcmp(renderer, "gles") == 0);
+@@ -301,8 +304,12 @@
+ // lost and needing a reset, which the game handles as on Windows.
+ bool deviceResetPending=false;
+ static std::atomic<uint32_t> s_presentCount{0};
+-#if defined(NFS_R36S)
++#if defined(NFS_R36S) && !defined(NFS_DXVK)
+ extern "C" uint32_t getD3D9PresentCount();   // d3d9_gles.cpp
++#elif defined(NFS_R36S)
++extern "C" uint32_t getD3D9PresentCount() {   // NFS_DXVK: counted at Present, below
++    return s_presentCount.load(std::memory_order_relaxed);
++}
+ #else
+ extern "C" uint32_t getD3D9PresentCount() {
+     if(s_useGles) return glesGetD3D9PresentCount();
+@@ -344,6 +351,9 @@
+ #if !defined(NFS_GLES)
+         s_presentCount.fetch_add(1, std::memory_order_relaxed);
+ #endif
++#if defined(NFS_DXVK)
++        if(kind==2)dxvkMaybeDumpFrame(static_cast<IDirect3DDevice9*>(object),s_presentCount.load(std::memory_order_relaxed));
++#endif
+         return kind==2?static_cast<IDirect3DDevice9*>(object)->Present(source,destination,window,dirty):
+             static_cast<IDirect3DSwapChain9*>(object)->Present(source,destination,window,dirty,args[5]);
+     }
+--- a/runtime/guest/d3d9_render_thread.inc
++++ b/runtime/guest/d3d9_render_thread.inc
+@@ -24,6 +24,9 @@
+ #include <pthread.h>
+ extern "C" void d3d9NoteGameThread();
+ 
++#if defined(NFS_DXVK)
++void dxvkMaybeDumpFrame(IDirect3DDevice9* device,uint32_t frame);   // tools/recomp/dxvk/dxvk_host.cpp (FO2_DUMP_FRAMES)
++#endif
+ namespace rt {
+ enum Op:uint16_t {OpDevice,OpAddRef,OpRelease,OpStateBlock,OpSync,OpFunction,OpRefDelta,OpBufferUpdate,OpTexUpload,OpInstancedDraw,OpSurfaceUpload};
+ struct SyncSlot {uint32_t token=0;const uint32_t* args=nullptr;uint32_t count=0;uint32_t result=0;std::exception_ptr error;std::function<void()> fn;std::atomic<bool> done{false};};
+@@ -241,7 +244,11 @@
+ void execDevice(const Cmd& c){
+     auto d=static_cast<IDirect3DDevice9*>(c.obj);const uint32_t* a=c.a;
+     switch(c.method){
+-    case 17:d->Present(static_cast<const RECT*>(c.p0),static_cast<const RECT*>(c.p1),reinterpret_cast<HWND>(c.obj2),nullptr);
++    case 17:
++#if defined(NFS_DXVK)
++        dxvkMaybeDumpFrame(d,uint32_t(presentsDone.load(std::memory_order_relaxed))+1);
++#endif
++        d->Present(static_cast<const RECT*>(c.p0),static_cast<const RECT*>(c.p1),reinterpret_cast<HWND>(c.obj2),nullptr);
+         presentsDone.fetch_add(1,std::memory_order_release);{std::lock_guard<std::mutex> l(doneMutex);}doneCv.notify_all();break;
+     case 30:{POINT p{LONG(int32_t(a[6])),LONG(int32_t(a[7]))};   // UpdateSurface (tryDeferImpl): obj2 source, p1 destination
+         d->UpdateSurface(static_cast<IDirect3DSurface9*>(c.obj2),static_cast<const RECT*>(c.p0),static_cast<IDirect3DSurface9*>(const_cast<void*>(c.p1)),a[8]?&p:nullptr);break;}
+--- a/runtime/host/main.cpp
++++ b/runtime/host/main.cpp
+@@ -1,6 +1,8 @@
+ #include "fo2_version.h"   // FO2_PORT_VERSION
+ #include <SDL2/SDL.h>
++#if !defined(NFS_DXVK)
+ #include <SDL2/SDL_opengles2.h>
++#endif
+ 
+ #include <cstdio>
+ extern "C" void __gcov_dump(void) __attribute__((weak));  // libgcov, -fprofile-generate builds only
+@@ -18,7 +20,11 @@
+ #include "guest_runtime.h"
+ #include "guest_memory.h"
+ #include "d3d9_bridge.h"
++#if !defined(NFS_DXVK)
+ #include "d3d9_gles.h"
++#else
++extern "C" uint32_t getD3D9PresentCount();   // d3d9_bridge.cpp (d3d9_gles.h declares it otherwise)
++#endif
+ #include "guest_boot_worker.h"
+ #include "nfs_widescreen.h"
+ #include "runtime_log.h"
+@@ -486,6 +492,16 @@
+     setvbuf(stdout, nullptr, _IONBF, 0);
+     setvbuf(stderr, nullptr, _IONBF, 0);
+ 
++#if defined(NFS_DXVK)
++    // DXVK presents through Vulkan on the SDL window (its SDL WSI takes the SDL_Window* as the HWND).
++    Uint32 windowFlags = SDL_WINDOW_VULKAN | SDL_WINDOW_SHOWN;
++    g_window = SDL_CreateWindow(
++        "FlatOut 2",
++        SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
++        static_cast<int>(config.screenWidth), static_cast<int>(config.screenHeight),
++        windowFlags
++    );
++#else
+     // Create SDL2 window with OpenGL ES 2.0 support
+     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+@@ -521,6 +537,7 @@
+             windowFlags
+         );
+     }
++#endif
+     if (!g_window) {
+         std::fprintf(stderr, "Failed to create SDL window: %s\n", SDL_GetError());
+         SDL_Quit();
