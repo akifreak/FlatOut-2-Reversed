@@ -1,0 +1,256 @@
+diff -ruN a/runtime/guest/guest_input.inc b/runtime/guest/guest_input.inc
+--- a/runtime/guest/guest_input.inc	2026-12-06 22:14:56.003230094 +0100
++++ b/runtime/guest/guest_input.inc	2026-12-06 22:21:36.187458721 +0100
+@@ -365,10 +365,10 @@
+             // FlatOut 2 is played on its keyboard controls (read through its WH_KEYBOARD hook, see
+             // guest_window.inc): a DirectInput pad only gets the keyboard's key codes as bindings
+             // (Savegame/am<guid>.dat) and answers no button. The pad is not offered; the host turns its
+-            // buttons into keys (sdl_gamepad.h). FO2_DIRECTINPUT_PAD=1 offers it again.
+-            // Offered since v2.0.0 (analog steering, the launcher binds the steering to its X axis): FO2_DIRECTINPUT_PAD=0 hides it.
+-            static const bool offerPad=[]{const char* e=std::getenv("FO2_DIRECTINPUT_PAD");return e&&e[0]=='1';}();   // opt-in on the desktop: without the launcher's binding the stick sends the arrows (sdl_gamepad.h)
+-            bool pad;{std::lock_guard<std::mutex> lock(inputMutex);pad=inputPadConnected&&offerPad;}
++            // buttons into keys (sdl_gamepad.h).
++            // In pad mode (fo2PadMode: a pad at start-up, main.cpp) it is offered, with bindings that put steering,
++            // throttle and brake on its axes (main.cpp installPadBindings): analog driving.
++            bool pad;{std::lock_guard<std::mutex> lock(inputMutex);pad=inputPadConnected&&fo2PadMode;}
+             NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","DirectInput EnumDevices type=%u flags=%x gamepad=%d",type,flags,int(pad));
+             uint32_t instance=allocate(580);
+             try{for(uint32_t device:{2u,3u,4u}){
+diff -ruN a/runtime/guest/guest_runtime.cpp b/runtime/guest/guest_runtime.cpp
+--- a/runtime/guest/guest_runtime.cpp	2026-12-06 22:15:44.895362630 +0100
++++ b/runtime/guest/guest_runtime.cpp	2026-12-06 22:21:36.187501511 +0100
+@@ -9,6 +9,7 @@
+ #if defined(__ANDROID__) || defined(NFS_D3D9_BACKEND)
+ #include "d3d9_bridge.h"
+ #include "nfs_widescreen.h"
++extern "C" bool fo2PadMode;   // host/main.cpp: the pad is offered to the game (guest_input.inc)
+ #include "nfs_exe_addr.h"
+ #include "fo2_exe_profile.h"   // the lifted exe: page hashes and import slots (scripts/make_exe_profile.py)
+ #include "fo2_text_tables.h"   // and the switch tables its code reads in .text (scripts/make_text_tables.py)   // v10 addresses -> the lifted exe's (config/exe_functions.txt)
+diff -ruN a/runtime/host/main.cpp b/runtime/host/main.cpp
+--- a/runtime/host/main.cpp	2026-12-06 22:14:56.002761622 +0100
++++ b/runtime/host/main.cpp	2026-12-06 22:21:36.187051940 +0100
+@@ -438,6 +438,92 @@
+     }
+ }
+ 
++// Pad mode: analog driving with a pad. The game reads a DirectInput pad only through its bindings
++// (Savegame/am<guid>.dat: a header 0x00010002 and three settings, then 20 entries {action, value, type, extra}: type 0 a
++// key's virtual-key code, type 1 an axis with value = axis index 0..7 (X Y Z Rx Ry Rz U V) and extra = rest (low int16)
++// and fully pushed (high int16)), and only when options.cfg has it as the controller. Upstream's handheld launcher
++// installs that file and the setting (port/pad, steering on X); a desktop has no launcher, so this does it at start-up:
++// steering left / right on X (0 to -10000 / +10000), throttle on Rz and brake on Z (0 to +10000: the triggers, see
++// sdl_gamepad.h), every other action on its keyboard key as before. The bindings are installed once (a remap in the
++// game's Controls menu is kept); the previous file is kept as .before-desktop. Without a pad at start-up, or with
++// FO2_DIRECTINPUT_PAD=0, the game is set back to the keyboard.
++extern "C" bool fo2PadMode = false;
++static void installPadBindings(const std::string& gameDir, bool padMode) {
++    namespace fs = std::filesystem;
++    static const char* guid = "444956444950000000000000028e045e";   // the pad the runtime announces (045E:028E)
++    const fs::path save = fs::path(gameDir) / "Savegame";
++    std::error_code ec;
++    if (padMode) {
++        fs::create_directories(save, ec);
++        const fs::path bindings = save / (std::string("am") + guid + ".dat");
++        const fs::path marker = save / ".pad_bindings_desktop_v1";
++        if (!fs::exists(marker, ec)) {
++            if (fs::exists(bindings, ec)) fs::copy_file(bindings, save / (bindings.filename().string() + ".before-desktop"), fs::copy_options::overwrite_existing, ec);
++            static const uint32_t keys[20] = {0x20, 0x11, 0x2e, 0x43, 0x22, 0x52, 0x23, 0x4c, 0x0d, 0x1b,
++                                              0x26, 0x28, 0x25, 0x27, 0, 0, 0, 0, 0x5a, 0x41};
++            std::vector<uint32_t> words = {0x00010002u, 80, 50, 90};
++            for (uint32_t action = 0; action < 20; ++action) {
++                uint32_t value = keys[action], type = 0, extra = 0;
++                if (action == 10) { value = 5; type = 1; extra = 10000u << 16; }                         // throttle: Rz
++                if (action == 11) { value = 2; type = 1; extra = 10000u << 16; }                         // brake: Z
++                if (action == 12) { value = 0; type = 1; extra = uint32_t(uint16_t(int16_t(-10000))) << 16; }   // steer left: X
++                if (action == 13) { value = 0; type = 1; extra = 10000u << 16; }                         // steer right: X
++                words.insert(words.end(), {action, value, type, extra});
++            }
++            if (FILE* f = std::fopen(bindings.string().c_str(), "wb")) {
++                const bool ok = std::fwrite(words.data(), 4, words.size(), f) == words.size();
++                if (std::fclose(f) == 0 && ok) { if (FILE* m = std::fopen(marker.string().c_str(), "wb")) std::fclose(m); }
++                std::printf("[NFSU2] pad bindings installed: %s\n", bindings.string().c_str());
++            }
++        }
++    }
++    // options.cfg: Settings.Control.Controller (0 keyboard, 1 the pad) and ControllerGuid. A first start has no file yet:
++    // the game writes one with its defaults, and the two lines alone are enough for it to read.
++    const fs::path options = save / "options.cfg";
++    std::string text;
++    if (FILE* f = std::fopen(options.string().c_str(), "rb")) {
++        char buf[4096]; size_t n;
++        while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) text.append(buf, n);
++        std::fclose(f);
++    } else if (!padMode) {
++        return;
++    }
++    std::string out;
++    bool haveController = false, haveGuid = false;
++    size_t pos = 0;
++    while (pos < text.size()) {
++        size_t end = text.find('\n', pos);
++        std::string line = text.substr(pos, end == std::string::npos ? std::string::npos : end - pos + 1);
++        pos = end == std::string::npos ? text.size() : end + 1;
++        auto valueAt = [&](const char* key) -> size_t {   // the value's start for "key = value", npos otherwise
++            const size_t k = std::strlen(key);
++            if (line.compare(0, k, key) != 0) return std::string::npos;
++            size_t i = line.find_first_not_of(" \t", k);
++            if (i == std::string::npos || line[i] != '=') return std::string::npos;
++            return line.find_first_not_of(" \t", i + 1);
++        };
++        if (size_t v = valueAt("Settings.Control.Controller"); v != std::string::npos) {
++            const size_t e = line.find_first_not_of("0123456789", v);
++            line = line.substr(0, v) + (padMode ? "1" : "0") + line.substr(e == std::string::npos ? line.size() : e);
++            haveController = true;
++        } else if (size_t v = valueAt("Settings.Control.ControllerGuid"); v != std::string::npos && padMode) {
++            const size_t e = line.find('"', v + 1);
++            line = line.substr(0, v) + "\"" + guid + "\"" + (e == std::string::npos ? std::string("\n") : line.substr(e + 1));
++            haveGuid = true;
++        }
++        out += line;
++    }
++    if (padMode && !haveGuid) out += std::string("Settings.Control.ControllerGuid = \"") + guid + "\"\n";
++    if (padMode && !haveController) out += "Settings.Control.Controller = 1\n";
++    if (out == text) return;
++    fs::create_directories(save, ec);
++    if (FILE* f = std::fopen(options.string().c_str(), "wb")) {
++        std::fwrite(out.data(), 1, out.size(), f);
++        std::fclose(f);
++        std::printf("[NFSU2] options.cfg: controller = %s\n", padMode ? "pad (analog steering, throttle, brake)" : "keyboard");
++    }
++}
++
+ // The window for a back buffer of bw x bh: its size at an integer scale (or smaller) that fits 85 % of the
+ // screen, and its aspect locked to the picture, so the stretch never distorts it.
+ static void fitWindow(unsigned bw, unsigned bh, unsigned screenW, unsigned screenH, int& w, int& h) {
+@@ -594,6 +680,13 @@
+     setGuestLanguage(config.language.c_str());
+     setGuestWidescreen(config.widescreen);
+ 
++    // Pad mode: a pad at start-up, unless FO2_DIRECTINPUT_PAD=0 (keyboard only).
++    {
++        const char* e = std::getenv("FO2_DIRECTINPUT_PAD");
++        fo2PadMode = controller && !(e && e[0] == '0');
++        installPadBindings(config.gameDir, fo2PadMode);
++    }
++
+     // Start guest boot thread
+     std::string exePath = gameExeIn(config.gameDir);
+     if (exePath.empty()) exePath = config.gameDir + "/FlatOut2.exe";
+@@ -922,6 +1015,7 @@
+                     unsigned scan = scanFromKeycode(event.key.key);
+                     if (scan) {
+                         setGuestKey(scan, down);
++                        if (!event.key.repeat && g_gamepad.keyboard(scan, down)) publishGamepad();   // pad mode: the arrows drive its axes
+                     }
+                     if (event.key.key == SDLK_F10 && down) {
+                         g_running = false;
+diff -ruN a/runtime/host/sdl_gamepad.h b/runtime/host/sdl_gamepad.h
+--- a/runtime/host/sdl_gamepad.h	2026-12-06 22:14:56.002735252 +0100
++++ b/runtime/host/sdl_gamepad.h	2026-12-06 22:21:36.187015930 +0100
+@@ -21,6 +21,9 @@
+ #include <cstdint>
+ #include <cstdlib>
+ 
++// Pad mode: the game reads the pad itself (main.cpp sets it at start-up, guest_input.inc offers the pad then).
++extern "C" bool fo2PadMode;
++
+ class SdlGamepad {
+ public:
+     enum Button : unsigned {A,B,X,Y,L1,R1,L2,R2,Start,Select,ThumbL,ThumbR,Up,Down,Left,Right,ButtonCount};
+@@ -74,9 +77,18 @@
+     template<class SetKey> void releaseAll(SetKey&& setKey) {
+         buttons_.fill(false);
+         stickX_ = stickY_ = rightX_ = rightY_ = leftTrigger_ = rightTrigger_ = dpadX_ = 0;
++        keys_.fill(false);
+         apply(driving_, setKey);
+     }
+     bool held(Button b) const { return buttons_[b]; }
++    // The keyboard's arrows (DirectInput scan codes): in pad mode the game reads steering, throttle and brake only from the
++    // pad's axes, so the arrows drive them too (the keys still reach the game for the menus). True when one changed.
++    bool keyboard(unsigned scan, bool down) {
++        int i = scan == 0xcb ? 0 : scan == 0xcd ? 1 : scan == 0xc8 ? 2 : scan == 0xd0 ? 3 : -1;
++        if (i < 0 || keys_[i] == down) return false;
++        keys_[i] = down;
++        return true;
++    }
+ 
+     // The d-pad's X value moves toward full lock in FO2_DPAD_RAMP_MS (150 by default; 0: at once) and back to the centre
+     // twice as fast. Called every main-loop pass; true when the value changed (the pad state must be republished).
+@@ -85,7 +97,7 @@
+         const auto now = std::chrono::steady_clock::now();
+         const float ms = dpadLast_.time_since_epoch().count() ? std::chrono::duration<float, std::milli>(now - dpadLast_).count() : 0.0f;
+         dpadLast_ = now;
+-        const float target = (buttons_[Right] ? 1.0f : 0.0f) - (buttons_[Left] ? 1.0f : 0.0f);
++        const float target = (buttons_[Right] || keys_[1] ? 1.0f : 0.0f) - (buttons_[Left] || keys_[0] ? 1.0f : 0.0f);
+         if (dpadX_ == target) return false;
+         if (rampMs <= 0.0f) { dpadX_ = target; return true; }
+         const bool outward = target != 0.0f && dpadX_ * target >= 0.0f;   // pushing further, not releasing or reversing
+@@ -94,9 +106,9 @@
+         return true;
+     }
+ 
+-    // The DirectInput joystick, laid out as the Xbox 360 controller the runtime announces (045E:028E): X/Y
+-    // left stick, Z both triggers (left +, right -), X/Y rotation right stick, hat = d-pad, buttons 0-9 =
+-    // A B X Y LB RB Back Start LS RS. Only seen by the game with FO2_DIRECTINPUT_PAD=1 (see apply).
++    // The DirectInput joystick, announced as an Xbox 360 controller (045E:028E): X/Y left stick, Z left trigger
++    // (brake), Rz right trigger (throttle), X/Y rotation right stick, hat = d-pad, buttons 0-9 =
++    // A B X Y LB RB Back Start LS RS. Only seen by the game in pad mode (fo2PadMode, see apply).
+     void padState(float axes[6], uint32_t& buttons, int& hatX, int& hatY) const {
+         // The d-pad also moves the left stick when the stick rests: FlatOut 2's steering is bound to its X axis in pad
+         // mode (Savegame/am<guid>.dat), and consoles without a stick (GKD Pixel II) steer with the d-pad. Its X value
+@@ -105,8 +117,12 @@
+         const float dpadY = driving_ ? (buttons_[Down] ? 1.0f : 0.0f) - (buttons_[Up] ? 1.0f : 0.0f) : 0.0f;
+         axes[0] = std::fabs(stickX_) > 0.05f ? stickX_ : (driving_ ? dpadX_ : 0.0f);
+         axes[1] = std::fabs(stickY_) > 0.05f ? stickY_ : dpadY;
+-        axes[2] = std::max(leftTrigger_, buttons_[L2] ? 1.0f : 0.0f) - std::max(rightTrigger_, buttons_[R2] ? 1.0f : 0.0f);
+-        axes[3] = rightX_; axes[4] = rightY_; axes[5] = 0;
++        // Brake on Z, throttle on Rz, each from 0 (released) to 1: separate axes, so both can be held. In a race the
++        // bottom / left buttons and the keyboard's up / down arrows give full throttle / brake on them too.
++        const bool fullBrake = driving_ && (buttons_[X] || keys_[3]), fullThrottle = driving_ && (buttons_[A] || keys_[2]);
++        axes[2] = std::max({leftTrigger_, buttons_[L2] ? 1.0f : 0.0f, fullBrake ? 1.0f : 0.0f});
++        axes[3] = rightX_; axes[4] = rightY_;
++        axes[5] = std::max({rightTrigger_, buttons_[R2] ? 1.0f : 0.0f, fullThrottle ? 1.0f : 0.0f});
+         static const Button order[10] = {A, B, X, Y, L1, R1, Select, Start, ThumbL, ThumbR};
+         buttons = 0;
+         for (unsigned i = 0; i < 10; ++i) if (buttons_[order[i]]) buttons |= 1u << i;
+@@ -120,6 +136,7 @@
+     float dpadX_ = 0;
+     std::chrono::steady_clock::time_point dpadLast_{};
+     std::array<bool, 256> sent_{};
++    std::array<bool, 4> keys_{};   // keyboard left, right, up, down
+     bool driving_ = false;
+ 
+     // Stick dead zone, rescaled so the output starts at 0 past it (no jump). Cheap handheld sticks rest off-centre and
+@@ -141,10 +158,11 @@
+     //          d-pad / stick left-right = steer, R1 = Left Ctrl (nitro), top = R (reset car),
+     //          Select = C (camera), Start = Escape (pause), R2 / L2 = A / Z (manual gearbox up / down)
+     // NFSU2's mapping further down is no longer used.
+-    // FO2_PAD_KEYS=0: no keys at all (the game then only has the pad itself, see FO2_DIRECTINPUT_PAD).
+-    // Opt-in (FO2_DIRECTINPUT_PAD=1): the launcher's binding of the steering to the pad's X axis does not exist on a desktop, so the
+-    // stick sends the arrows unless the game has been told to use the pad.
+-    static bool padOffered() { static const bool on = [] { const char* e = std::getenv("FO2_DIRECTINPUT_PAD"); return e && e[0] == '1'; }(); return on; }
++    // FO2_PAD_KEYS=0: no keys at all (the game then only has the pad itself).
++    // Pad mode (fo2PadMode, main.cpp: a pad at start-up, FO2_DIRECTINPUT_PAD=0 turns it off): the game reads the pad
++    // through the bindings main.cpp installs (steering on X, throttle on Rz, brake on Z), so in a race the stick, the
++    // d-pad and the triggers no longer send keys for those; the buttons keep theirs.
++    static bool padOffered() { return fo2PadMode; }
+     static bool fo2Keys() { static const bool on = [] { const char* e = std::getenv("FO2_PAD_KEYS"); return !(e && e[0] == '0'); }(); return on; }
+     template<class SetKey> void apply(bool driving, SetKey& setKey) {
+         std::array<bool, 256> want{};
+@@ -170,8 +188,13 @@
+                 want[0x1d] = buttons_[R1];
+                 want[0x13] = buttons_[Y];
+                 want[0x2e] = buttons_[Select];
+-                want[0x1e] = buttons_[R2] || past(rightTrigger_, 0x1e);
+-                want[0x2c] = buttons_[L2] || past(leftTrigger_, 0x2c);
++                if (padSteer) {   // the triggers are throttle and brake: the gears go to the right stick (up / down)
++                    want[0x1e] = past(-rightY_, 0x1e);
++                    want[0x2c] = past(rightY_, 0x2c);
++                } else {
++                    want[0x1e] = buttons_[R2] || past(rightTrigger_, 0x1e);
++                    want[0x2c] = buttons_[L2] || past(leftTrigger_, 0x2c);
++                }
+             } else {
+                 want[0xc8] = buttons_[Up] || past(-stickY_, 0xc8);
+                 want[0xd0] = buttons_[Down] || past(stickY_, 0xd0);

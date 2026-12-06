@@ -425,6 +425,8 @@ Now the pad is **not** offered by default (`guest_input.inc`, `sdl_gamepad.h`): 
 that way. `FO2_DIRECTINPUT_PAD=1` brings the old behaviour back (proportional steering): choose the pad as the
 controller in the game's options and bind steering to its X axis.
 
+Superseded by patch 0013: with a pad, steering, throttle and brake are analog by default.
+
 ## Particle artifacts (patch 0010)
 
 Second hand test: wedge-shaped flashes and long streaks around the sparks when ramming something. The
@@ -451,7 +453,7 @@ Its first version also hit the bloom's screen quad: see patch 0012.
 ## No switches that turn features or fixes off (patch 0011)
 
 Policy: this is a desktop port, so every feature and every repair is always on. An environment variable may
-choose a setting (`FO2_FULLSCREEN`, `FO2_RENDER`, `FO2_AUDIO_SAMPLES`, `FO2_VIDEO=0`, `FO2_DIRECTINPUT_PAD=1`,
+choose a setting (`FO2_FULLSCREEN`, `FO2_RENDER`, `FO2_AUDIO_SAMPLES`, `FO2_VIDEO=0`, `FO2_DIRECTINPUT_PAD=0`,
 the pad deadzone and so on, also from `flatout2.cfg`), but none brings a bug or a slow path back. Patch 0011 takes
 out, with the code behind them: `NFSU2_RENDER_THREAD`, `NFSU2_D3D_SHORTCUTS`, `NFSU2_INSTANCING`,
 `NFSU2_ASYNC_BUFFERS`, `NFSU2_ASYNC_STATIC_BUFFERS`, `NFSU2_ASYNC_TEX`, `NFSU2_ASYNC_TEXTURES`,
@@ -488,3 +490,33 @@ Side notes from the hunt: a run under `gamescope --backend headless -W 1280 -H 7
 keeps test windows and sound off the desktop; the menu timing differs there, so the key script needs one less
 step (`0;300:enter:5,500:enter:5,700:enter:5,1100:enter:5,1300:right:5,1500:enter:5`, then Enter every 200
 frames reaches a race at ~2750). Headless runs are not repeatable frame for frame either.
+
+## Analog driving with a pad (patch 0013)
+
+The user: digital steering on the stick is a no-go. The game reads a DirectInput pad only through its bindings file,
+and only with the pad chosen as its controller. Upstream's handheld launcher installs both (`port/pad/am<guid>.dat`,
+`options.cfg`); the desktop has no launcher, so the runtime does it at start-up now (`main.cpp`,
+`installPadBindings`), before the game boots:
+
+- Pad mode when a pad is connected at start-up (`FO2_DIRECTINPUT_PAD=0`: keyboard only, as before). Without a pad
+  the game is set back to the keyboard (`Controller = 0`).
+- `Savegame/am444956444950000000000000028e045e.dat` (the pad the runtime announces, 045E:028E) is written once, with a
+  marker `.pad_bindings_desktop_v1`. A remap made later in the game's Controls menu is kept; an older file is kept as
+  `.before-desktop`. Entries 16 bytes {action, value, type, extra}; type 1 = axis, value = axis index (X Y Z Rx Ry Rz
+  U V), extra = rest (low int16) and fully pushed (high int16). Steering left/right (actions 12/13) on X, 0 to
+  -10000/+10000 (upstream's); **throttle (10) on Rz and brake (11) on Z**, 0 to +10000; the other actions keep
+  their keyboard keys (virtual-key codes, type 0).
+- `options.cfg`: `Settings.Control.Controller = 1` and that `ControllerGuid`. On a first start (no file yet) the runtime
+  writes just those two lines; the game reads them and writes its full file around them (checked).
+- The pad (`sdl_gamepad.h`): Z = left trigger, Rz = right trigger, each 0 (released) to 1, so both can be held. In a
+  race the stick, the d-pad and the triggers send no keys for steering and pedals; the d-pad drives X with its ramp
+  (as upstream), the bottom / left face buttons give full throttle / brake on the axes, and so do the keyboard's
+  arrows (keyboard left / right ramp like the d-pad): in pad mode the game reads those actions only from the pad. The
+  manual gearbox moves from the triggers to the right stick (up / down sends A / Z). The game's own
+  `ControllerDeadzone` (0), `ControllerSaturation` (90) and `ControllerSensitivity` (90) apply after the stick dead zone.
+
+Checked headless (8BitDo connected, the pad's own keys off with `FO2_PAD_KEYS=0` so only the axes reach the game): the
+car accelerates 0-113 km/h on the throttle axis and leaves the road to the right on the d-pad's X; with
+`FO2_DIRECTINPUT_PAD=0` the game gets the keyboard and no pad. The stick by hand and the Windows exe (built) are
+untested.
+
