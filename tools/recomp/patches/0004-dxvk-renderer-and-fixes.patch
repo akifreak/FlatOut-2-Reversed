@@ -46,19 +46,31 @@
  namespace rt {
  enum Op:uint16_t {OpDevice,OpAddRef,OpRelease,OpStateBlock,OpSync,OpFunction,OpRefDelta,OpBufferUpdate,OpTexUpload,OpInstancedDraw,OpSurfaceUpload};
  struct SyncSlot {uint32_t token=0;const uint32_t* args=nullptr;uint32_t count=0;uint32_t result=0;std::exception_ptr error;std::function<void()> fn;std::atomic<bool> done{false};};
-@@ -241,7 +244,11 @@
+@@ -241,7 +244,12 @@
  void execDevice(const Cmd& c){
      auto d=static_cast<IDirect3DDevice9*>(c.obj);const uint32_t* a=c.a;
      switch(c.method){
 -    case 17:d->Present(static_cast<const RECT*>(c.p0),static_cast<const RECT*>(c.p1),reinterpret_cast<HWND>(c.obj2),nullptr);
 +    case 17:
 +#if defined(NFS_DXVK)
-+        dxvkMaybeDumpFrame(d,uint32_t(presentsDone.load(std::memory_order_relaxed))+1);
++        // d3d9_gles.cpp counted presents itself; with DXVK the count is kept here (getD3D9PresentCount)
++        dxvkMaybeDumpFrame(d,s_presentCount.fetch_add(1,std::memory_order_relaxed)+1);
 +#endif
 +        d->Present(static_cast<const RECT*>(c.p0),static_cast<const RECT*>(c.p1),reinterpret_cast<HWND>(c.obj2),nullptr);
          presentsDone.fetch_add(1,std::memory_order_release);{std::lock_guard<std::mutex> l(doneMutex);}doneCv.notify_all();break;
      case 30:{POINT p{LONG(int32_t(a[6])),LONG(int32_t(a[7]))};   // UpdateSurface (tryDeferImpl): obj2 source, p1 destination
          d->UpdateSurface(static_cast<IDirect3DSurface9*>(c.obj2),static_cast<const RECT*>(c.p0),static_cast<IDirect3DSurface9*>(const_cast<void*>(c.p1)),a[8]?&p:nullptr);break;}
+--- a/runtime/guest/guest_runtime.cpp
++++ b/runtime/guest/guest_runtime.cpp
+@@ -1338,7 +1338,7 @@
+         }
+         recomp_yield_hook=checkGuestProgress;
+         memory=std::make_unique<GuestMemory>();
+-        hostGameRoot=std::string(executable); hostGameRoot=hostGameRoot.substr(0,hostGameRoot.find_last_of('/'));
++        hostGameRoot=std::string(executable); hostGameRoot=hostGameRoot.substr(0,hostGameRoot.find_last_of("/\\"));   // Windows paths use a backslash
+         g_mem_base=reinterpret_cast<ptrdiff_t>(memory->base());
+         testGuestHeaps(*memory);
+         NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","Guest heaps passed ownership, realloc preservation, zero tail, in-place failure and reuse checks");
 --- a/runtime/host/main.cpp
 +++ b/runtime/host/main.cpp
 @@ -1,6 +1,8 @@
@@ -111,3 +123,25 @@
      if (!g_window) {
          std::fprintf(stderr, "Failed to create SDL window: %s\n", SDL_GetError());
          SDL_Quit();
+@@ -621,10 +642,18 @@
+                 g_pad.buttons = 0; g_pad.hatX = g_pad.hatY = 0; syncPadToGuest();
+                 released = true;
+             }
++            // A tap is held while the present count is in [frame, frame + len): the count can jump over
++            // single frames between two passes of this loop (100 fps against a 60 Hz loop), so equality misses.
+             const uint32_t fr = getD3D9PresentCount();
+-            for (const Tap& t : taps) {
+-                if (fr == t.frame) { setGuestKey(t.scan, true); std::printf("[NFSU2] key script %u: %02x down\n", fr, t.scan); }
+-                if (fr == t.frame + t.len) setGuestKey(t.scan, false);
++            static std::vector<char> held(taps.size(), 0);
++            for (size_t i = 0; i < taps.size(); ++i) {
++                const Tap& t = taps[i];
++                const bool want = fr >= t.frame && fr < t.frame + t.len;
++                if (want != bool(held[i])) {
++                    held[i] = want;
++                    setGuestKey(t.scan, want);
++                    if (want) std::printf("[NFSU2] key script %u: %02x down\n", fr, t.scan);
++                }
+             }
+         } else if (config.autoAdvance) {
+             // Profile name: erase the default "NOMBRE" and type "R36s" (Shift+R tests capitals through

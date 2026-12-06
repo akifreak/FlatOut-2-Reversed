@@ -208,7 +208,7 @@ own. Built from `external/dxvk` (v3.2) by `tools/recomp/build-dxvk.sh` (native, 
 `FO2_RENDERER=dxvk tools/recomp/run.sh` runs it. The GLES binary stays for comparison until the GLES code is
 removed.
 
-What it took (patch `0004-dxvk-renderer.patch`, `tools/recomp/dxvk/dxvk_host.cpp`):
+What it took (patch `0004-dxvk-renderer-and-fixes.patch`, `tools/recomp/dxvk/dxvk_host.cpp`):
 - The build keeps upstream's R36S configuration (render thread, call shortcuts, frame limiter) and drops
   `NFS_GLES`; `NFS_DXVK` selects the changes. The render thread runs the calls on DXVK's native device.
 - Only 19 symbols of `d3d9_gles.cpp` are used elsewhere in the runtime. `dxvk_host.cpp` provides them:
@@ -229,6 +229,37 @@ Result: the swap chain is `B8G8R8A8` 1280x720, immediate present, 4 images, on R
 movies, the title screen and the idle demo videos render correctly. The only DXVK warning is
 `Unhandled render state 26`. Not yet checked: menus and a race (need input), performance against GLES,
 window size vs. render size, the shader cache location (`~/.cache/dxvk`).
+
+## DXVK on Windows x64, tested under Wine
+
+`tools/recomp/build-dxvk.sh win64` cross-builds `d3d9.dll` and `dxgi.dll` from the same submodule with
+llvm-mingw (`win64/llvm-mingw-x64.txt`; they import only Windows' own DLLs and the UCRT). `build-win64.sh`
+now uses them in place of GLES/ANGLE/the GL loader/MojoShader and copies them beside `FlatOut2.exe`
+(113 MB). On Windows `dxvk_host.cpp`:
+- turns the `SDL_Window*` into the real `HWND` (`SDL_GetWindowWMInfo`; DXVK's Win32 window system makes its
+  own surface, so the window needs no `SDL_WINDOW_VULKAN`),
+- loads `d3d9.dll` from the exe's folder by full path (the system has a `d3d9.dll`, and this build wants
+  DXVK's whatever the DLL search order says),
+- compiles against the SDL 2.32 headers the exe links (upstream's SDK copy is 2.0.20).
+
+Under Wine 11.23 (`FO2_WINE=1 tools/recomp/run.sh`, `WINEDLLOVERRIDES=dxgi,d3d9=n,b` so DXVK's `dxgi.dll` wins)
+the exe reaches the title screen, the profile screen, the main menu, and a **single race on Timberlands 1** (8
+cars, HUD, speedometer, damage, smoke) at 100 FPS. Videos stay off there (no FFmpeg DLLs yet), which makes
+this the fast route to the menus.
+
+Bugs found on the way (all in `0004-dxvk-renderer-and-fixes.patch`):
+- The game root was cut at the last `/` only: a Windows path gave `gamedata\FlatOut2.exe` as the folder, so no
+  DLL or archive was found.
+- `getD3D9PresentCount()` stayed 0 with the render thread: Present runs there, not in the bridge's path, and
+  `d3d9_gles.cpp` used to do the counting. Everything keyed to the frame count (key script, auto-advance,
+  frame dumps) was dead. The count is kept in the render thread's Present now.
+- `NFSU2_KEY_SCRIPT` compared the frame count for equality, which misses at 100 fps against the 60 Hz main
+  loop; a tap is now held while the count is in `[frame, frame + len)`.
+
+Driving the menus without hands: `NFSU2_KEY_SCRIPT="<start>;<frame>:<key>:<len>,..."` with
+`FO2_DUMP_FRAMES=<first>,<every>,<count>` and `magick montage` on the PPMs. Keys: enter esc up down left right
+space tab. From the title (about frame 700): Enter x2 (profile, main menu), Enter at 1400 (Single Player),
+Right + Enter (Single Race), then Enter every 200 frames reaches the race.
 
 ## Function names
 
@@ -255,6 +286,7 @@ SessionClass (40), Garage (39), MenuMap, StatisticsList, SessionListClass, FileO
 - [x] first boot on Linux x86-64: intro videos, 3D scene, no crash
 - [x] Ghidra names in the lifted C
 - [x] DXVK on Linux: intro, title screen
+- [x] Windows exe + DXVK under Wine: menus and a race
 - [ ] played by hand: menus, a race, the pad, sound
 - [x] Windows host shims and patch 0003; all host units compile with llvm-mingw
 - [x] `build-win64.sh`: guest objects, link, packaging with the ANGLE fallback
