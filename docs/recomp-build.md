@@ -396,3 +396,19 @@ Two Phase-1 leftovers that turned out not to be problems:
 - DXT textures go to DXVK as they are (the CPU decode in the bridge only runs when the launcher setting
   `forceCpuTextures` is on; the log shows no "CPU DXT fallback").
 - `Unhandled render state 26` is `D3DRS_DITHERENABLE`, which DXVK ignores on purpose. Harmless.
+
+## Decompiler export (first step toward readable source)
+
+`tools/recomp/ghidra/DumpDecomp.java` writes Ghidra's decompiler output for chosen functions of the database
+as one C file with each function's address and name. Run it on the project that `lift.sh` already imports:
+
+    /opt/ghidra/support/analyzeHeadless build/ghidra P -process FlatOut2.exe -noanalysis -readOnly \
+        -scriptPath tools/recomp/ghidra -postScript DumpDecomp.java build/ghidra/decomp/<name>.c '<regex>|named|all'
+
+The first export, `player|race|session|slot|grid|lobby` (243 functions, 0 failed, a few seconds), lands in
+`build/ghidra/decomp/players-race-session.c`. It is far closer to readable than the lifted code: Ghidra's
+database already has the types `GameSettings`, `PlayerHost` and `Player`, so `CreateAllPlayers` shows its
+loop over the four player kinds, the player-vector growth and the host's lists. What it still shows as
+`field1167_0x628` or `(int)piVar4 >> 2` is what step 2 of "Readable source" in `plan.md` is for. The output is
+not committed (the decomp repo has no license file), like the names.
+
