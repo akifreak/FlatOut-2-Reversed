@@ -3,6 +3,7 @@
 #define FO2_NET_IMPL
 #include <fo2_net.h>
 #include <iphlpapi.h>
+#include <shellapi.h>
 #include <io.h>
 #include <fcntl.h>
 #include <stdlib.h>
@@ -351,4 +352,65 @@ void freeifaddrs(struct ifaddrs* list) {
         free(list);   /* the entry is the first member of its block */
         list = next;
     }
+}
+
+/* ---- firewall --------------------------------------------------------------------------------------- */
+
+/* LAN games need inbound UDP: the search on port 23757 and the race on 23756 (online play through OpenSpy
+ * has its own UDP ports). Windows' own prompt at the first bind allows the program on private networks only,
+ * and a network taken as public, or a click on Cancel (which leaves block rules behind, and a block rule wins
+ * over an allow rule), keeps every broadcast out without a word. So the first start replaces this exe's
+ * inbound rules with one that allows it UDP on every network profile: one elevated netsh run, after a UAC
+ * prompt, before the window opens. fo2-firewall.txt in the game folder then holds the exe's path; the prompt
+ * comes back only for an exe somewhere else, also when it was declined (the game runs either way, and the
+ * rule can be added later by deleting the file). FO2_LAN=0 (no LAN) asks nothing. */
+void fo2FirewallFirstStart(const char* gameDir) {
+    const char* lan = getenv("FO2_LAN");
+    if (lan && lan[0] == '0') return;
+    wchar_t exe[MAX_PATH * 4];
+    const DWORD length = GetModuleFileNameW(NULL, exe, sizeof exe / sizeof *exe);
+    if (!length || length >= sizeof exe / sizeof *exe) return;
+    char exeUtf8[MAX_PATH * 12];
+    if (!WideCharToMultiByte(CP_UTF8, 0, exe, -1, exeUtf8, sizeof exeUtf8, NULL, NULL)) return;
+
+    char marker[MAX_PATH * 4];
+    snprintf(marker, sizeof marker, "%s/fo2-firewall.txt", gameDir && *gameDir ? gameDir : ".");
+    FILE* f = fopen(marker, "r");
+    if (f) {
+        char known[sizeof exeUtf8] = "";
+        const int same = fgets(known, sizeof known, f) && !strcmp(strtok(known, "\r\n") ? known : "", exeUtf8);
+        fclose(f);
+        if (same) return;
+    }
+
+    /* cmd strips the outer quotes of the /c string; the program path stays quoted for netsh, so spaces and
+     * '&' in it are taken literally. The rule's name and keywords are the same in every Windows language. */
+    wchar_t system[MAX_PATH], cmd[MAX_PATH + 16], params[MAX_PATH * 12];
+    if (!GetSystemDirectoryW(system, MAX_PATH)) return;
+    swprintf(cmd, sizeof cmd / sizeof *cmd, L"%ls\\cmd.exe", system);
+    swprintf(params, sizeof params / sizeof *params,
+             L"/c \"netsh advfirewall firewall delete rule name=all dir=in program=\"%ls\""
+             L" & netsh advfirewall firewall add rule name=\"FlatOut 2\" dir=in action=allow program=\"%ls\""
+             L" protocol=UDP profile=any enable=yes"
+             L" description=\"LAN games: search on UDP 23757, race on UDP 23756\"\"",
+             exe, exe);
+    printf("[FO2 NET] first start: asking for the firewall rule (UAC)\n");
+    SHELLEXECUTEINFOW run = {0};
+    run.cbSize = sizeof run;
+    run.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+    run.lpVerb = L"runas";
+    run.lpFile = cmd;
+    run.lpParameters = params;
+    run.nShow = SW_HIDE;
+    if (!ShellExecuteExW(&run)) {
+        const DWORD e = GetLastError();
+        printf("[FO2 NET] firewall rule not added: %s (%lu)\n", e == ERROR_CANCELLED ? "declined" : "could not run netsh", (unsigned long)e);
+    } else if (run.hProcess) {
+        DWORD code = 1;
+        if (WaitForSingleObject(run.hProcess, 30000) == WAIT_OBJECT_0) GetExitCodeProcess(run.hProcess, &code);
+        CloseHandle(run.hProcess);
+        printf("[FO2 NET] firewall rule %s (netsh exit %lu)\n", code ? "may be missing" : "added", (unsigned long)code);
+    }
+    f = fopen(marker, "w");
+    if (f) { fprintf(f, "%s\n", exeUtf8); fclose(f); }
 }

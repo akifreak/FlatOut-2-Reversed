@@ -77,6 +77,10 @@ static inline long sysconf(int name) {
     return -1;
 }
 
+/* At the first start (no fo2-firewall.txt in the game folder naming this exe): an inbound firewall rule for
+ * the LAN game, after one UAC prompt. In win64_compat.c. */
+void fo2FirewallFirstStart(const char* gameDir);
+
 #ifdef __cplusplus
 }
 #endif

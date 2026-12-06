@@ -1,0 +1,87 @@
+--- a/runtime/guest/fo2_imports.inc
++++ b/runtime/guest/fo2_imports.inc
+@@ -204,7 +204,7 @@
+     sockaddr_storage address;socklen_t addressLength=0;
+     if(arg(5)){addressLength=net::guestAddress(arg(5),arg(6),address);if(!addressLength){ret(net::fail(net::wsaEfault),9);return;}}
+     static int shown=0;if(shown<40&&addressLength){++shown;std::printf("[FO2 NET] send %zu bytes to %s\n",message.size(),net::describe(address).c_str());}
+-    const ssize_t sent=::sendto(socket->fd,message.data(),message.size(),MSG_DONTWAIT|MSG_NOSIGNAL,addressLength?reinterpret_cast<sockaddr*>(&address):nullptr,addressLength);
++    const ssize_t sent=net::sendDatagram(socket->fd,message.data(),message.size(),MSG_DONTWAIT|MSG_NOSIGNAL,addressLength?reinterpret_cast<sockaddr*>(&address):nullptr,addressLength);
+     if(sent<0){++wsaov::sendErrors;wsaov::report();ret(net::failErrno(),9);return;}
+     ++wsaov::sentPackets;wsaov::sentBytes+=uint64_t(sent);wsaov::report();
+     if(arg(3))write32(arg(3),uint32_t(sent));
+--- a/runtime/guest/guest_network.inc
++++ b/runtime/guest/guest_network.inc
+@@ -163,6 +163,52 @@
+     if(found.empty()){in_addr loopback{};loopback.s_addr=htonl(INADDR_LOOPBACK);found.push_back(loopback);}
+     return found;
+ }
++// LAN search: FlatOut 2 finds games with datagrams to 255.255.255.255:23757, the query and the host's answer
++// alike, from sockets bound to no interface. The system sends such a datagram out of one interface only
++// (Windows: the one with the lowest metric), so a VPN, Hyper-V, WSL or VirtualBox adapter took it and the
++// players on the real network never saw it. sendDatagram sends it instead to the directed broadcast of every
++// IPv4 network the machine is on (192.168.1.255, 10.0.0.255, ...), each of which leaves on its own interface;
++// the original game on the other side receives those like the limited broadcast. Point-to-point links
++// (/31, /32) have no one else to reach and are left out. Without any such network the datagram goes to
++// 255.255.255.255 as before. The networks are read again after 3 s (an adapter may come or go).
++std::vector<in_addr> broadcastAddresses(){
++    static std::mutex lock;static std::vector<in_addr> cached;static std::chrono::steady_clock::time_point expires{};
++    std::lock_guard<std::mutex> guard(lock);
++    const auto now=std::chrono::steady_clock::now();
++    if(now<expires)return cached;
++    cached.clear();ifaddrs* list=nullptr;
++    if(getifaddrs(&list)==0){
++        for(auto* entry=list;entry;entry=entry->ifa_next){
++            if(!entry->ifa_addr||entry->ifa_addr->sa_family!=AF_INET||!(entry->ifa_flags&IFF_UP)||(entry->ifa_flags&IFF_LOOPBACK)||
++               !(entry->ifa_flags&IFF_BROADCAST)||!entry->ifa_broadaddr||!entry->ifa_netmask)continue;
++            const uint32_t mask=ntohl(reinterpret_cast<const sockaddr_in*>(entry->ifa_netmask)->sin_addr.s_addr);
++            if(mask==0||mask>=0xFFFFFFFEu)continue;
++            const in_addr broadcast=reinterpret_cast<const sockaddr_in*>(entry->ifa_broadaddr)->sin_addr;
++            if(broadcast.s_addr==htonl(INADDR_BROADCAST))continue;
++            if(std::none_of(cached.begin(),cached.end(),[&](const in_addr& known){return known.s_addr==broadcast.s_addr;}))cached.push_back(broadcast);
++        }
++        freeifaddrs(list);
++    }
++    expires=now+std::chrono::seconds(3);
++    return cached;
++}
++// sendto, with a datagram to 255.255.255.255 sent to every network's broadcast address (above). It counts as sent
++// when one of them left; otherwise errno is the first failure's.
++ssize_t sendDatagram(int fd,const void* data,size_t length,int flags,const sockaddr* to,socklen_t toLength){
++    const auto* target=reinterpret_cast<const sockaddr_in*>(to);
++    if(!to||toLength<socklen_t(sizeof(sockaddr_in))||to->sa_family!=AF_INET||target->sin_addr.s_addr!=htonl(INADDR_BROADCAST))
++        return ::sendto(fd,data,length,flags,to,toLength);
++    const std::vector<in_addr> networks=broadcastAddresses();
++    if(networks.empty())return ::sendto(fd,data,length,flags,to,toLength);
++    ssize_t result=-1;int error=0;
++    for(const in_addr& network:networks){
++        sockaddr_in each=*target;each.sin_addr=network;
++        const ssize_t sent=::sendto(fd,data,length,flags,reinterpret_cast<const sockaddr*>(&each),sizeof each);
++        if(sent>=0)result=sent;else if(!error)error=errno;
++    }
++    if(result<0)errno=error;
++    return result;
++}
+ bool endsWith(const std::string& value,const std::string& suffix){
+     return value.size()>=suffix.size()&&value.compare(value.size()-suffix.size(),suffix.size(),suffix)==0;
+ }
+@@ -284,7 +330,7 @@
+     const void* data=length?ptr(buffer,length):nullptr;
+     net::noteIcmpSend(*socket,data,length);
+     ssize_t sent=net::blocking(*socket,POLLOUT,socket->sendTimeout,[&](int fd){
+-        return ::sendto(fd,data,length,int(flags&7)|MSG_NOSIGNAL,addressLength?reinterpret_cast<sockaddr*>(&address):nullptr,addressLength);});
++        return net::sendDatagram(fd,data,length,int(flags&7)|MSG_NOSIGNAL,addressLength?reinterpret_cast<sockaddr*>(&address):nullptr,addressLength);});
+     socket=net::find(arg(0));  // the call may have waited with the machine released
+     if(socket){
+         int error=errno;
+--- a/runtime/host/main.cpp
++++ b/runtime/host/main.cpp
+@@ -548,6 +548,9 @@
+     loadPortConfig();
+     R36SHostConfig config;
+     config.gameDir = findGamePath(argc, argv);
++#if defined(_WIN32)
++    fo2FirewallFirstStart(config.gameDir.c_str());   // LAN: inbound rule after a UAC prompt, once (win64_compat.c)
++#endif
+     if (const char* envLang = std::getenv("NFSU2_LANG")) {
+         if (envLang[0]) config.language = envLang;
+     }

@@ -520,3 +520,44 @@ car accelerates 0-113 km/h on the throttle axis and leaves the road to the right
 `FO2_DIRECTINPUT_PAD=0` the game gets the keyboard and no pad. The stick by hand and the Windows exe (built) are
 untested.
 
+
+## LAN games that do not find each other (patch 0014)
+
+FlatOut 2 is known for LAN players who do not see each other's games. The cause, from the disassembly (`fo2.dis`):
+
+- Two UDP sockets, both bound to `0.0.0.0` (`0x4E58B0`): port 23756 for the race, 23757 for the search, with
+  `SO_BROADCAST` on the second (`0x4E4277`).
+- The search query (packet type `0x18`) goes to **255.255.255.255:23757** (`0x4E48D2`), and so does the host's answer
+  (type `0x19`, `0x4E4B04` / `0x5024B0`): both directions are limited broadcasts. The game never picks an interface
+  and never sends a subnet broadcast.
+- A limited broadcast leaves on one interface only: Windows takes the one with the lowest metric. A VPN (Hamachi,
+  Radmin, ZeroTier, Tailscale, OpenVPN), Hyper-V / WSL or VirtualBox / VMware adapter takes it, and the real network
+  never sees it. Upstream ran into exactly that (`NOTES.md`, "LAN with a PC": Radmin VPN at metric 1). Because the
+  answer is a broadcast too, it has to work on both machines, hence "A sees B, B does not see A".
+- Windows' firewall prompt at the first bind allows the program on private networks only; a network taken as public,
+  or Cancel (which leaves block rules, and a block rule wins), drops the broadcasts silently.
+- Side note, not followed further: `GetAdaptersInfo` is used only for the MAC of the first adapter of type 6
+  (`0x502940`), which becomes an 8-byte id (`0x4FB294`, `0x4EEA65`). Since Vista a Wi-Fi adapter reports type 71, so on
+  a Wi-Fi-only laptop the id is 0. Whether two such players clash was not checked. The runtime's own
+  `GetAdaptersInfo` always reports type 6 with the first interface's MAC.
+
+What the port does now:
+
+- **Every network gets the broadcast** (`guest_network.inc`, `net::sendDatagram`, both send paths: `sendto` and
+  `WSASendTo`). A datagram to 255.255.255.255 goes instead to the directed broadcast of every IPv4 network that is up
+  (192.168.1.255, 10.255.255.255, ...), each leaving on its own interface. Loopback and point-to-point links (/31,
+  /32) are left out; without any network left the datagram goes to 255.255.255.255 as before. The list is read
+  again after 3 s. The original game on the other side receives these like the limited broadcast, so the two still
+  play together (but an original exe keeps its own problem on its machine). Linux and Windows alike.
+- **Firewall rule at the first start** (Windows, `win64_compat.c`, `fo2FirewallFirstStart`, called in `main.cpp`
+  before SDL starts): one UAC prompt, then an elevated `netsh` deletes this exe's inbound rules (Windows' own, block
+  rules included) and adds `FlatOut 2`: inbound, allow, this program, UDP, every profile. `fo2-firewall.txt` in the game
+  folder then holds the exe's path; the prompt comes back only for an exe at another path, also after a decline
+  (deleting the file asks again). No prompt with `FO2_LAN=0`.
+
+Checked: Linux, a container on `docker0` (172.17.0.0/16) listening on UDP 23799: a plain datagram to 255.255.255.255
+left on `enp7s0` and never reached it, the same one through `sendDatagram` (a harness around the patched functions)
+did, from 172.17.0.1. The same harness built for Windows (llvm-mingw, `win64_compat.c`) under Wine 11: networks found
+through `GetAdaptersAddresses`, the container reached; `fo2FirewallFirstStart` runs once (about 4 s, Wine's `netsh`
+is a stub), writes the marker, and the next start asks nothing. Untested: the rule on a real Windows, and a LAN race
+between two machines with this build.
