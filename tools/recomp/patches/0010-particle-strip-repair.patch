@@ -1,0 +1,90 @@
+diff -ruN a/runtime/guest/d3d9_render_thread.inc b/runtime/guest/d3d9_render_thread.inc
+--- a/runtime/guest/d3d9_render_thread.inc	2026-12-06 19:37:40.775413471 +0100
++++ b/runtime/guest/d3d9_render_thread.inc	2026-12-06 19:52:03.288808136 +0100
+@@ -443,7 +443,8 @@
+ // queues the locked range (copied into the frame arena) as a native Lock/memcpy/Unlock on the render thread.
+ // The game locked a dynamic buffer every race frame, and each synchronous call made the game thread wait
+ // until the render thread had finished the whole previous frame. Static buffers keep the synchronous path.
+-struct BufferShadow {uint32_t guest=0,size=0,offset=0,lockSize=0,flags=0;bool locked=false;bool dynamic=false;bool touched=false;uint32_t temp=0;};
++struct BufferShadow {uint32_t guest=0,size=0,offset=0,lockSize=0,flags=0;bool locked=false;bool dynamic=false;bool touched=false;uint32_t temp=0;
++    std::vector<std::pair<uint32_t,uint32_t>> particleRanges;};   // byte ranges particle strips drew from (cleared at the next DISCARD, see patchParticleStrip)
+ std::unordered_map<uint32_t,BufferShadow> bufferShadows;
+ void forgetBufferShadow(uint32_t address){
+     auto it=bufferShadows.find(address);if(it==bufferShadows.end())return;
+@@ -510,6 +511,12 @@
+     uint32_t offset=args[1],size=args[2];
+     if(offset>sh.size||(size&&size>sh.size-offset)){*result=D3DERR_INVALIDCALL;return true;}
+     if(!size)size=sh.size-offset;
++    // DISCARD: what the particle strips drew from reads as zeros again, so a particle slot the game leaves unwritten
++    // this time is not last frame's spark (D3D keeps no contents across DISCARD). patchParticleStrip repairs those.
++    if(kind==6&&(args[4]&D3DLOCK_DISCARD)&&!sh.particleRanges.empty()){
++        for(const auto& range:sh.particleRanges)if(range.first<sh.size)std::memset(pointer(sh.guest+range.first),0,std::min<uint32_t>(range.second,sh.size-range.first));
++        sh.particleRanges.clear();
++    }
+     sh.offset=offset;sh.lockSize=size;sh.flags=args[4];sh.locked=true;
+     write(args[3],sh.guest+offset);*result=D3D_OK;return true;
+ }
+@@ -815,6 +822,55 @@
+     auto it=bufferShadows.find(handle);
+     return it!=bufferShadows.end()&&it->second.dynamic&&it->second.size>=(512u<<10);
+ }
++// FlatOut 2's particles (sparks, dust): triangle strips of 24-byte vertices (position, colour, uv) from a big dynamic
++// buffer, one fixed-size slot per particle, of which the port leaves the end of some unwritten (the cause is in the
++// lifted particle code, not found). Those vertices read as zeros (a position at the origin, the camera) or as older
++// vertices, and each strip ran from a spark to there: streaks and flashes across the screen. The same repair the
++// GLES backend had: a zero vertex becomes a copy of the one before it (a degenerate, invisible triangle), a jump of
++// more than FO2_PARTICLE_JUMP world units (default 4) to a vertex that is not doubled (A, A, B, B joins two
++// particles) is a leftover and becomes a copy as well. The bytes are edited in the buffer's guest copy and sent as a
++// NOOVERWRITE update queued before the draw. FO2_PARTICLE_FIX=0: off.
++void patchParticleStrip(uint32_t type,uint32_t start,uint32_t vertices){
++    static const bool on=[]{const char* e=std::getenv("FO2_PARTICLE_FIX");return !(e&&e[0]=='0');}();
++    if(!on||!particleStrip(type,vertices))return;
++    const uint32_t handle=streamBind[0][0];
++    auto it=bufferShadows.find(handle);Object* o=cachedObject(handle);
++    if(it==bufferShadows.end()||!o||!it->second.guest||it->second.locked)return;
++    BufferShadow& sh=it->second;
++    const uint64_t from=uint64_t(streamBind[0][1])+uint64_t(start)*24,bytes=uint64_t(vertices)*24;
++    if(from+bytes>sh.size)return;
++    sh.particleRanges.emplace_back(uint32_t(from),uint32_t(bytes));
++    uint8_t* v=static_cast<uint8_t*>(pointer(sh.guest+uint32_t(from)));
++    static const uint8_t zero[24]={};
++    uint32_t lo=vertices,hi=0,first=0;
++    while(first<vertices&&!std::memcmp(v+size_t(first)*24,zero,24))++first;
++    if(first==vertices)return;   // nothing written at all
++    for(uint32_t i=0;i<vertices;++i){
++        if(std::memcmp(v+size_t(i)*24,zero,24))continue;
++        std::memcpy(v+size_t(i)*24,v+size_t(i<first?first:i-1)*24,24);
++        lo=std::min(lo,i);hi=i+1;
++    }
++    static const float jump=[]{const char* e=std::getenv("FO2_PARTICLE_JUMP");return e?static_cast<float>(std::atof(e)):4.0f;}();
++    if(jump>0){
++        const float jump2=jump*jump;
++        for(uint32_t i=first+1;i<vertices;++i){
++            float a[3],b[3];
++            std::memcpy(a,v+size_t(i-1)*24,12);std::memcpy(b,v+size_t(i)*24,12);
++            const float d2=(a[0]-b[0])*(a[0]-b[0])+(a[1]-b[1])*(a[1]-b[1])+(a[2]-b[2])*(a[2]-b[2]);
++            if(d2<=jump2)continue;   // (NaN garbage counts as a jump)
++            if(i+1<vertices&&!std::memcmp(v+size_t(i)*24,v+size_t(i+1)*24,12))continue;   // doubled: joins two particles
++            std::memcpy(v+size_t(i)*24,v+size_t(i-1)*24,24);
++            lo=std::min(lo,i);hi=std::max(hi,i+1);
++        }
++    }
++    if(hi>lo){
++        static uint64_t patched=0,draws=0;patched+=hi-lo;++draws;
++        static const bool log=std::getenv("FO2_PARTICLE_LOG")!=nullptr;
++        if(log&&(draws&255)==1)std::printf("[FO2] particle strips: %llu draws repaired, %llu vertices\n",(unsigned long long)draws,(unsigned long long)patched);
++        Cmd c{};c.op=OpBufferUpdate;c.obj=o->native;c.a[0]=uint32_t(from)+lo*24;c.a[1]=(hi-lo)*24;c.a[2]=D3DLOCK_NOOVERWRITE;c.a[3]=0;
++        c.p0=copyData(v+size_t(lo)*24,size_t(hi-lo)*24);push(c);
++    }
++}
+ // A device method call queued for the render thread, after the redundant-call filter: every deferrable method but
+ // Present and the resource creations. false = not deferrable here (the caller makes it a synchronous call).
+ __attribute__((always_inline)) inline bool queueDeviceCall(uint32_t method,const uint32_t* args,uint32_t* count,IUnknown* device){
+@@ -823,6 +879,7 @@
+     else if(method==81){
+         static const bool sparks=[]{const char* e=std::getenv("FO2_SPARKS");return !(e&&e[0]=='0');}();
+         if(!sparks&&particleStrip(args[1],vertexCount(static_cast<D3DPRIMITIVETYPE>(args[1]),args[3]))){*count=4;return true;}
++        patchParticleStrip(args[1],args[2],vertexCount(static_cast<D3DPRIMITIVETYPE>(args[1]),args[3]));
+     }
+     if(filterState(method,args,count)){++filtered;return true;}
+     Cmd c{};c.op=OpDevice;c.method=static_cast<uint16_t>(method);c.obj=device;

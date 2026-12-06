@@ -425,3 +425,25 @@ Now the pad is **not** offered by default (`guest_input.inc`, `sdl_gamepad.h`): 
 that way. `FO2_DIRECTINPUT_PAD=1` brings the old behaviour back (proportional steering): choose the pad as the
 controller in the game's options and bind steering to its X axis.
 
+## Particle artifacts (patch 0010)
+
+Second hand test: wedge-shaped flashes and long streaks around the sparks when ramming something. The
+cause is known from upstream's GLES backend, which had a repair for it (`patchParticleStrip`): FlatOut 2's
+particles (sparks, dust) are triangle strips of 24-byte vertices in one big dynamic buffer, one fixed-size
+slot per particle, and the lifted particle code leaves the end of some slots unwritten (root cause in the
+lifted code: not found). Those vertices read as zeros or as last frame's, and the strip runs from a spark to
+there. The repair left with the GLES backend; DXVK drew the garbage as it was.
+
+Now in the render thread's call queue (`d3d9_render_thread.inc`), before a perspective `DrawPrimitive` of such a
+strip: a zero vertex becomes a copy of the one before it (a degenerate, invisible triangle), a jump of more than
+4 world units to a vertex that is not doubled becomes a copy as well, and the edited bytes go to the native buffer
+as a NOOVERWRITE update queued before the draw. At each DISCARD lock the ranges the strips drew from are cleared
+in the buffer's guest copy, so an unwritten slot reads as zeros again. `FO2_PARTICLE_FIX=0` switches it off,
+`FO2_PARTICLE_JUMP=<units>` sets the jump limit, `FO2_PARTICLE_LOG=1` logs the repaired draws (about 1,500
+draws / 280,000 vertices in a short race: the unwritten slots are the rule, not the exception).
+
+Checked by eye on the frame dumps: no wedges at the sparks, the small flame at a scrape looks right. Not
+reproduced: a deterministic collision with and without the fix side by side (the race is not repeatable frame
+for frame), so the before/after pair is the user's observation. The real fix would be in the lifted particle
+code (find what leaves the slots unwritten).
+
