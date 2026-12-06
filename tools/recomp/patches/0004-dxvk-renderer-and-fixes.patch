@@ -145,3 +145,13 @@
              }
          } else if (config.autoAdvance) {
              // Profile name: erase the default "NOMBRE" and type "R36s" (Shift+R tests capitals through
+--- a/runtime/native/fo2_video.c
++++ b/runtime/native/fo2_video.c
+@@ -49,6 +49,7 @@
+     };
+     if (ff_state) return ff_state > 0;
+     ff_state = -1;
++    { const char* off = getenv("FO2_VIDEO"); if (off && off[0] == '0') { fprintf(stderr, "[FO2 VIDEO] FO2_VIDEO=0: videos stay off\n"); return 0; } }
+     for (size_t i = 0; i < sizeof pairs / sizeof pairs[0]; ++i) {
+         void* util = dlopen(pairs[i][1], RTLD_NOW | RTLD_GLOBAL);
+         void* lav = util ? dlopen(pairs[i][0], RTLD_NOW | RTLD_GLOBAL) : NULL;
