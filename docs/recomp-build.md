@@ -438,9 +438,8 @@ Now in the render thread's call queue (`d3d9_render_thread.inc`), before a persp
 strip: a zero vertex becomes a copy of the one before it (a degenerate, invisible triangle), a jump of more than
 4 world units to a vertex that is not doubled becomes a copy as well, and the edited bytes go to the native buffer
 as a NOOVERWRITE update queued before the draw. At each DISCARD lock the ranges the strips drew from are cleared
-in the buffer's guest copy, so an unwritten slot reads as zeros again. `FO2_PARTICLE_FIX=0` switches it off,
-`FO2_PARTICLE_JUMP=<units>` sets the jump limit, `FO2_PARTICLE_LOG=1` logs the repaired draws (about 1,500
-draws / 280,000 vertices in a short race: the unwritten slots are the rule, not the exception).
+in the buffer's guest copy, so an unwritten slot reads as zeros again. There is no switch for it: it is always on (the repaired draws are about 1,500 / 280,000 vertices in a
+short race: the unwritten slots are the rule, not the exception).
 
 Checked by eye on the frame dumps: no wedges at the sparks, the small flame at a scrape looks right. Not
 reproduced: a deterministic collision with and without the fix side by side (the race is not repeatable frame
