@@ -4,3 +4,9 @@
 [submodule "external/flatout2-sw"]
 	path = external/flatout2-sw
 	url = https://github.com/antoxa2584x/flatout2-sw.git
+[submodule "external/flatout2-portmaster"]
+	path = external/flatout2-portmaster
+	url = https://github.com/badcats72/flatout2-portmaster.git
+[submodule "external/pcrecomp"]
+	path = external/pcrecomp
+	url = https://github.com/sp00nznet/pcrecomp.git
