@@ -412,3 +412,16 @@ loop over the four player kinds, the player-vector growth and the host's lists. 
 `field1167_0x628` or `(int)piVar4 >> 2` is what step 2 of "Readable source" in `plan.md` is for. The output is
 not committed (the decomp repo has no license file), like the names.
 
+## Pad: the left stick (patch 0009)
+
+First hand test (8BitDo): everything worked except the left stick. Cause: upstream offers the pad to the game
+as a DirectInput joystick by default and, while driving, lets the stick steer through its X axis instead of
+the arrow keys. That needs the game's controller set to the pad and the steering bound to its X axis, which
+upstream's launcher writes (`Savegame/am<guid>.dat`). A desktop has no launcher, so the game kept listening to
+the keyboard and the stick steered nothing.
+
+Now the pad is **not** offered by default (`guest_input.inc`, `sdl_gamepad.h`): the stick sends the arrow keys
+(past 40 % of its travel, on a 15 % dead zone: `FO2_STICK_DEADZONE`), as in the menus. Steering is digital
+that way. `FO2_DIRECTINPUT_PAD=1` brings the old behaviour back (proportional steering): choose the pad as the
+controller in the game's options and bind steering to its X axis.
+

@@ -1,0 +1,26 @@
+diff -ruN a/runtime/guest/guest_input.inc b/runtime/guest/guest_input.inc
+--- a/runtime/guest/guest_input.inc	2026-12-06 19:32:31.334176425 +0100
++++ b/runtime/guest/guest_input.inc	2026-12-06 19:32:39.189073300 +0100
+@@ -367,7 +367,7 @@
+             // (Savegame/am<guid>.dat) and answers no button. The pad is not offered; the host turns its
+             // buttons into keys (sdl_gamepad.h). FO2_DIRECTINPUT_PAD=1 offers it again.
+             // Offered since v2.0.0 (analog steering, the launcher binds the steering to its X axis): FO2_DIRECTINPUT_PAD=0 hides it.
+-            static const bool offerPad=[]{const char* e=std::getenv("FO2_DIRECTINPUT_PAD");return !(e&&e[0]=='0');}();
++            static const bool offerPad=[]{const char* e=std::getenv("FO2_DIRECTINPUT_PAD");return e&&e[0]=='1';}();   // opt-in on the desktop: without the launcher's binding the stick sends the arrows (sdl_gamepad.h)
+             bool pad;{std::lock_guard<std::mutex> lock(inputMutex);pad=inputPadConnected&&offerPad;}
+             NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","DirectInput EnumDevices type=%u flags=%x gamepad=%d",type,flags,int(pad));
+             uint32_t instance=allocate(580);
+diff -ruN a/runtime/host/sdl_gamepad.h b/runtime/host/sdl_gamepad.h
+--- a/runtime/host/sdl_gamepad.h	2026-12-06 19:32:31.333746704 +0100
++++ b/runtime/host/sdl_gamepad.h	2026-12-06 19:32:39.188585990 +0100
+@@ -142,7 +142,9 @@
+     //          Select = C (camera), Start = Escape (pause), R2 / L2 = A / Z (manual gearbox up / down)
+     // NFSU2's mapping further down is no longer used.
+     // FO2_PAD_KEYS=0: no keys at all (the game then only has the pad itself, see FO2_DIRECTINPUT_PAD).
+-    static bool padOffered() { static const bool on = [] { const char* e = std::getenv("FO2_DIRECTINPUT_PAD"); return !(e && e[0] == '0'); }(); return on; }
++    // Opt-in (FO2_DIRECTINPUT_PAD=1): the launcher's binding of the steering to the pad's X axis does not exist on a desktop, so the
++    // stick sends the arrows unless the game has been told to use the pad.
++    static bool padOffered() { static const bool on = [] { const char* e = std::getenv("FO2_DIRECTINPUT_PAD"); return e && e[0] == '1'; }(); return on; }
+     static bool fo2Keys() { static const bool on = [] { const char* e = std::getenv("FO2_PAD_KEYS"); return !(e && e[0] == '0'); }(); return on; }
+     template<class SetKey> void apply(bool driving, SetKey& setKey) {
+         std::array<bool, 256> want{};
