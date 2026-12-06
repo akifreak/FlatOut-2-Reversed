@@ -45,6 +45,15 @@ link_tree() {   # <src dir> <dst dir>
 }
 link_tree "$game" "$run/gamedata"
 
+# FO2_RENDER: the environment, else flatout2.cfg (the first of build/run/ and gamedata/, as the runtime reads
+# it), else 1280x720. Read here because device.cfg below needs the same size.
+if [[ -z ${FO2_RENDER:-} ]]; then
+    for cfg in "$run/flatout2.cfg" "$run/gamedata/flatout2.cfg"; do
+        [[ -f $cfg ]] || continue
+        FO2_RENDER=$(sed -n 's/#.*//; s/^[[:space:]]*FO2_RENDER[[:space:]]*=[[:space:]]*\([0-9]*x[0-9]*\).*/\1/p' "$cfg" | tail -1)
+        break
+    done
+fi
 export FO2_RENDER=${FO2_RENDER:-1280x720}
 # The game checks the display mode stored in device.cfg against the adapter's modes, which list only
 # FO2_RENDER; a mismatch reruns its auto-configuration at every boot (upstream NOTES.md, "Graphics back to
