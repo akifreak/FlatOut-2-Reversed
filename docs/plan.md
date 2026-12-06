@@ -101,6 +101,24 @@ Done after Phase 1 on purpose: the GLES backend is retired by then, so its SDL c
 - Desktop polish from the R36S defaults: window mode and resolution without environment variables, a
   config file or launcher.
 
+### Readable source, step by step (alongside the phases)
+
+Where things stand (2026-12-06): 2,213 of 7,818 functions have a Ghidra name (28 %), about 20 % of the code
+by size; only ~1,640 are real names (the rest is compiler plumbing: `Unwind@`, `Catch@`). The lifted C
+(5.4 million lines) is one line per x86 instruction on global registers: no variables, structs or types. A
+named function is still assembly underneath.
+
+The way up, subsystem by subsystem, starting where Phase 4 needs it (race setup, players, session):
+1. Export Ghidra's decompiler output for the functions of a subsystem (`tools/recomp/ghidra/`, a script like
+   `DumpNames.java`), next to the address and name.
+2. Name the structs and fields (the race struct with its slot array, the player, the session) in the Ghidra
+   database, so the decompiler shows `race->slots[i].x` and not `[ebp+0x628]`.
+3. Write the result down as readable C per subsystem (`src/<subsystem>/`), checked against the lifted code:
+   the same inputs give the same state. A function that is rewritten replaces its lifted twin through the
+   lifter's hooks; the rest stays lifted.
+Not a goal in one go: the whole game as source. A subsystem is done when the lifted functions it replaces are
+gone and the game still plays the same.
+
 ### Phase 4 — 16 players
 
 Starting point: `player-count.md`. The session already holds 15 (the script mod); 16 needs a 4-bit field
