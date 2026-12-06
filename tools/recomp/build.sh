@@ -4,11 +4,12 @@
 #
 #   tools/recomp/build.sh [guest|host|all]      (default: all)
 #
-# Env: RENDERER=gles|dxvk (default gles): the D3D9 backend behind the game's device. gles is upstream's
-#      D3D9 -> GLES translation (build/fo2.x86_64); dxvk is DXVK's Vulkan D3D9 (build/fo2-dxvk.x86_64,
-#      needs tools/recomp/build-dxvk.sh first). JOBS (default nproc), CC/CXX (default clang/clang++), ARCH_FLAGS (default -march=x86-64-v2),
+# Rendering is DXVK's Direct3D 9 on Vulkan (tools/recomp/build-dxvk.sh builds it; this script does that
+# first when it is missing). Upstream's D3D9 -> GLES layer is not built any more.
+#
+# Env: JOBS (default nproc), CC/CXX (default clang/clang++), ARCH_FLAGS (default -march=x86-64-v2),
 #      OPT (default -O2), EXTRA_FLAGS (appended to the guest flags).
-# Needs the dev packages of SDL2, EGL and GLESv2 (Mesa); found through pkg-config.
+# Needs the SDL2 dev package (pkg-config) and a Vulkan 1.3 driver at run time.
 # Result: build/fo2.x86_64. Objects newer than their source are kept, so a rerun resumes.
 set -euo pipefail
 
@@ -26,14 +27,9 @@ rinc=$root/tools/recomp/include
 gen=$root/build/gen
 inc=$root/build/include
 gobj=$root/build/guest-obj
-renderer=${RENDERER:-gles}
 dxvkdir=$root/build/dxvk/linux-install
-case $renderer in
-    gles) hobj=$root/build/host-obj; out=$root/build/fo2.x86_64 ;;
-    dxvk) hobj=$root/build/host-obj-dxvk; out=$root/build/fo2-dxvk.x86_64
-          [[ -f $dxvkdir/lib/libdxvk_d3d9.so ]] || { echo "no DXVK: run tools/recomp/build-dxvk.sh" >&2; exit 1; } ;;
-    *) echo "RENDERER must be gles or dxvk" >&2; exit 2 ;;
-esac
+hobj=$root/build/host-obj
+out=$root/build/fo2.x86_64
 what=${1:-all}
 
 JOBS=${JOBS:-$(nproc)}
@@ -84,23 +80,21 @@ build_guest() {
 }
 
 build_host() {
-    mkdir -p "$hobj"
+    [[ -f $dxvkdir/lib/libdxvk_d3d9.so ]] || "$root/tools/recomp/build-dxvk.sh" linux
+    rm -rf "$hobj"; mkdir -p "$hobj"   # the whole host side every time: seconds, and no stale objects
     local opt=(-O2 -g -DNDEBUG -fno-strict-aliasing -ffp-contract=off -ffunction-sections $ARCH_FLAGS)
-    local mojodef=(-DSUPPORT_PROFILE_ARB1=0 -DSUPPORT_PROFILE_ARB1_NV=0 -DSUPPORT_PROFILE_HLSL=0
-        -DSUPPORT_PROFILE_METAL=0 -DSUPPORT_PROFILE_D3D=0 -DSUPPORT_PROFILE_BYTECODE=0
-        -DSUPPORT_PROFILE_SPIRV=0 -DSUPPORT_PROFILE_GLSPIRV=0
-        -DMOJOSHADER_DEPTH_CLIPPING -DMOJOSHADER_FLIP_RENDERTARGET)
-    local dxvk=$sdk/dxvk/native
+    # DXVK's own headers (the library's version) stand in for upstream's copy of the native ones
+    local dx=$dxvkdir/include/dxvk
     local sdlinc=("-I$sdk" "-I$sdk/SDL2")
-    local glesinc=("-I$rt/d3d9_gles" "-I$mojo" "-I$sdk/dxvk" "-I$dxvk" "-I$dxvk/windows" "-I$dxvk/directx" "${sdlinc[@]}")
     # build/include first: this lift's exe profile shadows the upstream copy in runtime/native
     local appinc=("-I$inc" "-I$rinc" "-I$sdk/dxvk" "-I$rt/host" "-I$rt/d3d9_gles" "-I$rt/guest"
         "-I$rt/native" "-I$sdk/recomp32" "-I$sdk/win32hle" "${sdlinc[@]}"
-        -isystem "$dxvk" -isystem "$dxvk/windows" -isystem "$dxvk/directx")
-    # NFS_R36S + NFS_GLES: upstream's handheld path (D3D9 -> GLES through MojoShader), which Mesa serves too
+        -isystem "$dx" -isystem "$dx/windows" -isystem "$dx/directx")
+    # NFS_R36S: upstream's render-thread configuration (queued D3D9 calls, shortcuts, frame limiter); NFS_DXVK
+    # selects our window creation and glue (tools/recomp/dxvk/dxvk_host.cpp, patch 0004)
     local appdef=(-DRECOMP_TLS=__thread -DRECOMP_TLS_STRUCT -DNFS_PARALLEL_GUEST -DNFS_FIXED_GUEST_BASE=0x1000000000ULL
-        -DNFS_R36S -DNFS_GLES -DNFS_D3D9_BACKEND -DNFS_SDL_AUDIO -DRECOMP_STRICT_ICALL -DRECOMP_X87_WINDOW
-        -DFO2_D3DX_LIFTED "${mojodef[@]}")
+        -DNFS_R36S -DNFS_DXVK -DNFS_D3D9_BACKEND -DNFS_SDL_AUDIO -DRECOMP_STRICT_ICALL -DRECOMP_X87_WINDOW
+        -DFO2_D3DX_LIFTED)
 
     local pids=() names=()
     unit() {   # <compiler> <source> <flags...>
@@ -109,19 +103,7 @@ build_host() {
         ( "$cc" -c "$src" -o "$hobj/$name.o" "$@" 2> "$hobj/$name.log" ) &
         pids+=($!); names+=("$name")
     }
-    if [[ $renderer == gles ]]; then
-        unit "$CXX" "$rt/d3d9_gles/d3d9_gles.cpp" -std=c++17 "${opt[@]}" "${mojodef[@]}" -DNFS_R36S -DNFS_GLES "${glesinc[@]}"
-        for s in mojoshader.c mojoshader_common.c profiles/mojoshader_profile_common.c profiles/mojoshader_profile_glsl.c; do
-            unit "$CC" "$mojo/$s" "${opt[@]}" "${mojodef[@]}" -DNFS_R36S -DNFS_GLES "-I$mojo"
-        done
-    else
-        # DXVK's own headers (the library's version) replace upstream's copy of the native ones; no NFS_GLES,
-        # NFS_DXVK selects the window creation and the glue in dxvk_host.cpp
-        appdef=("${appdef[@]/-DNFS_GLES/-DNFS_DXVK}")
-        local dx=$dxvkdir/include/dxvk
-        appinc=("${appinc[@]:0:${#appinc[@]}-6}" -isystem "$dx" -isystem "$dx/windows" -isystem "$dx/directx")
-        unit "$CXX" "$root/tools/recomp/dxvk/dxvk_host.cpp" -std=c++17 "${opt[@]}" "${appdef[@]}" "-I$rt/d3d9_gles" "${sdlinc[@]}" -isystem "$dx" -isystem "$dx/windows" -isystem "$dx/directx"
-    fi
+    unit "$CXX" "$root/tools/recomp/dxvk/dxvk_host.cpp" -std=c++17 "${opt[@]}" "${appdef[@]}" "-I$rt/d3d9_gles" "${sdlinc[@]}" -isystem "$dx" -isystem "$dx/windows" -isystem "$dx/directx"
     for s in host/main.cpp guest/guest_runtime.cpp guest/d3d9_bridge.cpp; do
         unit "$CXX" "$rt/$s" -std=c++17 "${opt[@]}" "${appdef[@]}" "${appinc[@]}"
     done
@@ -136,14 +118,9 @@ build_host() {
     done
     (( failed == 0 )) || { echo "host: $failed failed"; exit 1; }
 
-    # the system's SDL2 and Mesa's GLES/EGL replace upstream's device library and soname stubs
-    if [[ $renderer == gles ]]; then
-        gfx=($(pkg-config --libs sdl2 glesv2 egl))
-    else
-        gfx=($(pkg-config --libs sdl2) "-L$dxvkdir/lib" -ldxvk_d3d9 "-Wl,-rpath,$dxvkdir/lib")
-    fi
     "$CXX" -o "$out" $ARCH_FLAGS "$hobj"/*.o "$gobj"/*.o \
-        "${gfx[@]}" -lpthread -ldl -lm -rdynamic -no-pie
+        $(pkg-config --libs sdl2) "-L$dxvkdir/lib" -ldxvk_d3d9 "-Wl,-rpath,$dxvkdir/lib" \
+        -lpthread -ldl -lm -rdynamic -no-pie
     echo "built $out ($(stat -c %s "$out") bytes)"
 }
 

@@ -1,27 +1,3 @@
---- a/runtime/d3d9_gles/d3d9_gles.cpp
-+++ b/runtime/d3d9_gles/d3d9_gles.cpp
-@@ -171,7 +171,11 @@
-     if (!g_profOn.load(std::memory_order_relaxed)) return;
-     const int i = g_profCount.fetch_add(1, std::memory_order_relaxed);
-     if (i >= kProfMax) return;
-+#if defined(__x86_64__)
-+    g_profPc[i] = static_cast<ucontext_t*>(uc)->uc_mcontext.gregs[REG_RIP];
-+#else
-     g_profPc[i] = static_cast<ucontext_t*>(uc)->uc_mcontext.pc;
-+#endif
-     g_profTid[i] = static_cast<uint32_t>(syscall(SYS_gettid));
- }
- // Wall-clock samples of the game thread (CLOCK_MONOTONIC, 1 kHz, own signal): unlike the CPU-time samples
---- a/runtime/d3d9_gles/d3d9_gles_device.h
-+++ b/runtime/d3d9_gles/d3d9_gles_device.h
-@@ -6,6 +6,7 @@
- #include "d3d9_gles_shaders.h"
- 
- #include <array>
-+#include <climits>
- #include <unordered_set>
- 
- namespace d3d9_gles {
 --- a/runtime/guest/d3d9_render_thread.inc
 +++ b/runtime/guest/d3d9_render_thread.inc
 @@ -15,6 +15,7 @@

@@ -204,9 +204,8 @@ own game data (a `gamedata` folder). `FO2_WINE=1 tools/recomp/run.sh` runs it un
 Decision: Vulkan everywhere, GLES goes (`plan.md`). The game talks to a D3D9 COM interface, and the runtime
 hands it whatever `Direct3DCreate9` returns, so DXVK's D3D9 replaces `d3d9_gles` without a renderer of our
 own. Built from `external/dxvk` (v3.2) by `tools/recomp/build-dxvk.sh` (native, SDL2 window system, only
-`libdxvk_d3d9` and `libdxvk_dxgi`; 12 s). `RENDERER=dxvk tools/recomp/build.sh` links `build/fo2-dxvk.x86_64`;
-`FO2_RENDERER=dxvk tools/recomp/run.sh` runs it. The GLES binary stays for comparison until the GLES code is
-removed.
+`libdxvk_d3d9` and `libdxvk_dxgi`; 12 s). `tools/recomp/build.sh` links `build/fo2.x86_64`;
+`tools/recomp/run.sh` runs it.
 
 What it took (patch `0004-dxvk-renderer-and-fixes.patch`, `tools/recomp/dxvk/dxvk_host.cpp`):
 - The build keeps upstream's R36S configuration (render thread, call shortcuts, frame limiter) and drops
@@ -260,6 +259,17 @@ Driving the menus without hands: `NFSU2_KEY_SCRIPT="<start>;<frame>:<key>:<len>,
 `FO2_DUMP_FRAMES=<first>,<every>,<count>` and `magick montage` on the PPMs. Keys: enter esc up down left right
 space tab. From the title (about frame 700): Enter x2 (profile, main menu), Enter at 1400 (Single Player),
 Right + Enter (Single Race), then Enter every 200 frames reaches the race.
+
+## GLES is gone
+
+With DXVK verified on both platforms (title, profile screen, menus and a race, Linux native and the Windows
+exe under Wine), upstream's D3D9 -> GLES layer was removed from the build, as decided in `plan.md`:
+`build.sh` and `build-win64.sh` have no renderer switch any more and compile neither `d3d9_gles.cpp` nor
+MojoShader; `win64/gen_gl_loader.py`, the ANGLE packaging and `win64/check.sh` are deleted; patches 0001 and
+0003 lost their `d3d9_gles.cpp` hunks. `build/fo2.x86_64` and `build/win64/FlatOut2/FlatOut2.exe` are the DXVK
+builds. Everything before this point of the log that talks about GLES, MojoShader, ANGLE or the GL loader is
+history (git has it). Vulkan 1.3 is the floor. `build/src` is rebuilt from the patches whenever one changes, so
+the patch set is the source of truth: it was checked to reproduce the working tree.
 
 ## Function names
 

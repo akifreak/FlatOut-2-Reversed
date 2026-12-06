@@ -121,3 +121,11 @@ has hooks before any address, and the Linux build debugs with gdb and host-side 
    fixed-8 structure straight away (HUD, results, cameras, sound, AI, physics are all candidates).
 4. Then LAN with 9-15 players, then 16 (widen `MaxPublicSlots`, or test 15 public + 1 private slot).
    Every player needs the same modified build; the original game cannot join such a session.
+
+## Status
+
+- Phase 1 (DXVK): **done for both platforms** (Windows tested under Wine only). Open from it: window size
+  vs. render size and aspect, the on-screen counter and screenshots, frame pacing (immediate present now),
+  and the DXT path (the render thread still converts to RGBA, where DXVK could take DXT as it is).
+- Function names from the Ghidra database: in the lifted C (`recomp-build.md`).
+- Phase 2 (SDL3), Phase 3, Phase 4 (16 players): not started.
