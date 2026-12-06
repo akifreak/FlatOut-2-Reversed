@@ -4,7 +4,7 @@ Goal: **FlatOut 2 as a native 64-bit Windows executable** (Windows 10/11, no emu
 own x86 code by static recompilation. Native x86-64 Linux comes first as a stepping stone: same lift, same
 runtime, easier to debug.
 
-Started 2026-12-05. Status at the end of this file.
+Started 2026-12-05. Status at the end of this file. What comes next (DXVK, SDL3, ...): `plan.md`.
 
 ## The base: the ARM64 handheld port
 
