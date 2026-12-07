@@ -7,3 +7,8 @@
 0x00450F3C device setup: device.cfg rejected by its check (0x44F580), the defaults applied again (logged)
 0x004A610F button icons loaded (0x4A5EB0, after its two LoadUITexture calls): the runtime's pad icons (data/fo2recomp/pad_icons) are loaded too
 0x00520F7E WinMain, the game's archive lists (filesystem, patch) loaded: the runtime's archive fo2recomp.bfs is added
+0x0045DC80 GetNumPlayersOfType (fastcall, ecx = type): counted over the moved player slots (FO2P_MAXP), skipped
+0x0046E260 crash bonus reset (eax = player), unrolled for 8 opponents: done for FO2P_MAXP at the moved place, skipped
+0x004B482A a track's start positions read: a regular grid is continued to FO2P_MAXP positions
+0x00427636 a car put on its start position: one sharing a position (past the track's count) starts ghosted
+0x004B4A91 a track's start positions read from its binary track data (ebx = track): a regular grid is continued to FO2P_MAXP positions

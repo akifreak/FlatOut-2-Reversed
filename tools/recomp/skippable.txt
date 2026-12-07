@@ -1,0 +1,3 @@
+# VA  bytes  comment (functions whose hook may return at once, added to upstream's config/skippable.txt by lift.sh)
+0x0045DC80 4 GetNumPlayersOfType (ret): the runtime counts the player slots
+0x0046E260 4 crash bonus reset (ret): the runtime resets them

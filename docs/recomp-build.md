@@ -720,3 +720,70 @@ with `SDL_RumbleGamepad` on a change and every 500 ms while running, each for 1 
 
 Checked headless (Linux, and the Windows build under Wine) with `FO2_FF_TRACE=3`: crash jolts at 27-100 % on both
 motors fading over 150 ms, collision forces on the low-frequency motor, quiet while driving.
+
+## More than 8 players (patch 0019-more-players, tools/recomp/lift-patches.txt)
+
+Up to 24 cars in a single race (Quick Race / Single Race: you and up to 23 AI, `FO2_AI`). Network games stay at 8
+people, as in the original game (below: why). The limit is the game's, not the engine's: physics, AI and rendering
+run per car, but the tables with one entry per player are fixed arrays of 8, in a dozen places. The address map is
+Chloe's [FlatOut2AILimitAdjuster](https://github.com/gaycoderprincess/FlatOut2AILimitAdjuster) (MPL-2.0, an ASI
+plugin for the same exe), each site checked here against the lifted code; the sites it does not have were found from
+crashes and the disassembly. What is where (VAs of FlatOut2.exe):
+
+| Table | Where | 8 x | Now |
+|---|---|---|---|
+| player slots (name, car, type, net id) | GameSettings `[0x8E8410]` + 0x5F4 | 0x44 | EXT + 0x0000 |
+| start order, shuffled 1..8 | 0x45E1F0, stack | 4 | EXT + 0x1000 |
+| sorted players | InitPlayers 0x470C20, stack | 4 | EXT + 0x1100 |
+| three per-player arrays | player update 0x4725C0, stack +0x20/+0x40/+0x60 | 4 | EXT + 0x1200.. |
+| positions board, two flag arrays | HUD 0x4B7D6E, 0x4BD610 | 8 / 4 | EXT + 0x1500.. |
+| derby scores | 0x47B880, stack +0x28/+0x48 | 4 | EXT + 0x1900.. |
+| crash bonuses per opponent | player + 0x55C (structs 0x6E0 / 0xF50 / 0x740) | 0x1C | player + 0xF50, structs grown |
+| colliding cars, two rings of 8 + 1 | PlayerHost + 0x209AC / + 0x209E4 | 4 | EXT + 0x1B00.. |
+| car positions held at the countdown | PlayerHost + 0x20808 (0x472D30) | 0xC | EXT + 0x3000 |
+| render list, vectors, InitCar, texture and list-node pools | 0x4C9C41, 0x42E1D2.., 0x49180A, 0x69D304, 0x6502C0.. | | sized for 24 |
+| AI count of a single race | InitAI 0x45CD01: 7 | | `FO2_AI` |
+| network routes to the peers | 0x508160 stack (13), 0x508080 stack (8) | 0xC | EXT + 0x3200 / 0x3400 |
+| network pools: ReplicatedPlayer (0x278, 0x78), connections (0x6FEC) | .data 0x69C508, 0x69C520 (static 8), 0x69C598 (static 12) | | grow |
+
+- **Lift patches.** The fix is a change to the code that addresses those arrays, so it is made in the lifted C, at
+  lift time: `tools/recomp/lift_patches.py` applies `tools/recomp/lift-patches.txt` (lift.sh runs it after the lift;
+  a change to the list, like one to `hooks.txt`, relifts). A patch names an instruction by VA and replaces text in
+  the C of every lifted copy of it (`at`, `re`), or adds C after it (`add`); one that does not find exactly what it
+  expects stops the lift. 162 patches, 819 instruction copies. The constants (`MAXP` = 24, `EXT` = 0x960000, ...) go
+  to `build/include/fo2_lift_patches.h` for the runtime. EXT is 16 KiB in the gap between the image (ends 0x941000)
+  and d3dx9_30.dll (0xA00000), committed and cleared by the runtime at load.
+- **Runtime** (`guest/guest_players.inc`, a new file: `win64/regen-patch.sh` now takes new files into a patch): two
+  unrolled functions are replaced (`tools/recomp/skippable.txt` + hook): GetNumPlayersOfType 0x45DC80 and the
+  crash-bonus reset 0x46E260; the nitro-from-crashes sum (0x46E920, unrolled for 8) gets the other opponents added
+  (`fo2_players_crash_nitro`).
+- **Start positions.** Every race track has 8 (`startpoints`, track + 0x2EC0, 0x50 each, count at + 0x4E00, room for
+  100); car n takes entry (n - 1) % count, so cars 9.. would sit inside cars 1... After a track's points are read
+  (0x4B482A from Lua, 0x4B4A91 from the binary track data) a regular grid (each point's step from the one two before
+  it the same) is continued backwards to 24 points (Timberlands 1: rows of 7.2 m, the last 83 m behind the first).
+  Arenas (derby, stunt) are no grid: the cars past their points start ghosted (the game's event 6036, as after a
+  reset, from hook 0x427636). `FO2_GRID=0`: never extended.
+- `FO2_AI=N` (environment or flatout2.cfg): AI cars in a single race, 0..23, default 7. Career cups keep 7.
+- The results, derby and stunt tables (GameSettings + 0x544..0x5D4, 8 entries each in the Lua database) are written
+  for the first 8 of a race only (clamped at 0x47D738, 0x47B702, 0x484AF0).
+
+**Network games: 8 people.** Tried with up to 12 instances on one machine (each in a network namespace on a bridge,
+inside an unprivileged user namespace; a local harness, not in the repository), hosting with the session's slots
+raised to 12 and its 4-bit player counts (replicated ints, vtable 0x675560) widened. What broke past 8, in order: the
+host's stack at the 9th player (0x508080 sorts its peers in 8 entries; fixed above), then "Out of poolmememory!" (the
+ReplicatedPlayer pool's static block of 8; fixed above), then the 9th and 10th clients: one read a per-peer entry
+that does not exist (0x4E63E0, `[player + 0x10][peer index]` null), the other died in the heap allocator (0x550760, a
+heap block already overwritten). The mesh layer (every peer keeps state for every other) has more per-peer limits
+than were found, so the session, its menus and the wire format stay the game's own (8, 4-bit counts; a game with an
+unmodified FlatOut 2 should therefore work, not tried), and the two fixes above only take effect past 8. The game's
+command line is `-key=value` (parser 0x551090); `FO2_ARGS` appends to it, e.g. `FO2_ARGS="-profilenr=1 -host -lan"` /
+`"-profilenr=1 -join=10.77.0.1 -lan"`. `FO2_TEST_LOBBY=N` (tests): every player in a lobby takes a car and gets
+ready, the host starts the race once N are in (the game's Lua is 5.1 without `print`).
+
+Checked headless (Timberlands 1, Quick Race, the test player not driving): `FO2_AI=23`, the grid extended to 24, 24
+cars on it ("9/24" at the start, "24/24" later), 64,560 frames (about 11 minutes) with no crash; `FO2_AI=15`, 16
+cars, 18,600 frames; the Windows build under Wine 11 with `FO2_AI=23`, 18,600 frames. LAN with 8 instances (`-host` /
+`-join`, `FO2_TEST_LOBBY=8`): lobby, race with all 8 ("4/8", "2/8"), 22,000 frames each, no crash; 2 instances up to
+the results screen (a build before the network changes were taken back). Not checked: a results screen after a race
+of more than 8 (the test player never finishes), derby and stunt arenas with more than 8, LAN between two machines,
+online.

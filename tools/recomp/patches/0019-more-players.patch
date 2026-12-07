@@ -1,0 +1,257 @@
+--- a/runtime/guest/guest_kernel.inc
++++ b/runtime/guest/guest_kernel.inc
+@@ -186,7 +186,15 @@
+ }
+ void startupInfo() {std::memset(ptr(arg(0),68),0,68);write32(arg(0),68);ret(0,1);}
+ void setHandleCount() {ret(arg(0),1);}
+-void commandLine() {if(!guestCommandLine)guestCommandLine=ansiString("\"C:\\nfsu2\\SPEED2.EXE\"");ret(guestCommandLine,0);}
++// FO2_ARGS: arguments for the game's own command line (CommandLine in its Lua: -host, -join <ip>, -lan, -profilenr N ...)
++void commandLine() {
++    if(!guestCommandLine){
++        std::string line="\"C:\\nfsu2\\SPEED2.EXE\"";
++        if(const char* args=std::getenv("FO2_ARGS");args&&*args){line+=' ';line+=args;}
++        guestCommandLine=ansiString(line.c_str());
++    }
++    ret(guestCommandLine,0);
++}
+ void moduleHandleW() {
+     if(!arg(0)){ret(imageBase,1);return;}
+     auto chars=wideString(arg(0));std::string name;
+--- a/runtime/guest/guest_players.inc
++++ b/runtime/guest/guest_players.inc
+@@ -0,0 +1,182 @@
++// More than 8 players per race (docs/recomp-build.md, "More than 8 players"). The lifted code itself is patched at
++// lift time (tools/recomp/lift-patches.txt): the game's arrays of 8 per-player entries moved to a block of guest
++// memory of their own (FO2P_EXT) and hold FO2P_MAXP. Here: that block, the AI count of a single race, the hooks
++// that replace whole functions, the extra start positions, the network's pools, and a lobby helper for tests.
++#include "fo2_lift_patches.h"
++extern "C" uint32_t g_recomp_skip_function;
++
++static float fo2PlayersFloat(uint32_t va){const uint32_t raw=read32(va);float v;std::memcpy(&v,&raw,4);return v;}
++static void fo2PlayersSetFloat(uint32_t va,float v){uint32_t raw;std::memcpy(&raw,&v,4);write32(va,raw);}
++
++// FO2_AI (environment or flatout2.cfg): AI cars in a single race (Quick Race, Single Race; not career cups,
++// which keep the game's 7). Default 7, at most FO2P_MAXP - 1.
++static uint32_t fo2PlayersAICount(){
++    const char* e=std::getenv("FO2_AI");
++    long n=e&&*e?std::strtol(e,nullptr,10):7;
++    return uint32_t(std::clamp<long>(n,0,long(FO2P_MAXP)-1));
++}
++
++// After the image is mapped: the block the moved arrays live in (between the image's end and d3dx9_30.dll),
++// the AI count the lifted InitAI call reads, and two sizes the game keeps in .data.
++static void fo2PlayersLoad(){
++    static_assert(FO2P_EXT>=0x00941000u&&FO2P_EXT+FO2P_EXTSIZE<=0x00A00000u,"FO2P_EXT must lie between the image and d3dx9_30.dll");
++    memory->commit(FO2P_EXT,FO2P_EXTSIZE);
++    std::memset(ptr(FO2P_EXT,FO2P_EXTSIZE),0,FO2P_EXTSIZE);
++    write32(FO2P_AICOUNT,fo2PlayersAICount());
++    if(read32(0x0069D304u)==8192u)write32(0x0069D304u,8192u*FO2P_MAXP/8u);   // texture pool memory, max count
++    if(read32(0x0069D8F8u)==32u)write32(0x0069D8F8u,4u*FO2P_MAXP);           // 4 per car (0x5A5573 likewise)
++    // The network's object pools in .data ({free, size, count per block, blocks, block bytes, kind}; 0x54D260 /
++    // 0x54D2F0 give out entries, kind 1 adds a block of count entries when empty, kind 0 stops the game ("Out of
++    // poolmemory!"), kind 3 gives none). The network start (0x4E1B20) hands them static blocks for 8 players:
++    // ReplicatedPlayer 0x69C508 and 0x69C520 8 each (kind 0: the 9th player in a lobby ended the host), the
++    // connections 0x69C598 12 (kind 3: no 13th peer). They grow now, by the count scaled like the player count; the
++    // network's shutdown (0x54D3D0, 0x54D440) already tells static from heap blocks.
++    static const struct{uint32_t va,size,count,kind;}pools[]={
++        {0x0069C508u,0x278u,12u,0u},{0x0069C520u,0x78u,12u,0u},{0x0069C598u,0x6FECu,12u,3u},{0x0069C5FCu,0x28u,16u,0u},{0x0069C614u,0x3Cu,16u,0u}};
++    for(const auto& p:pools)
++        if(read32(p.va+4u)==p.size&&read32(p.va+8u)==p.count&&read32(p.va+0x14u)==p.kind){
++            write32(p.va+8u,p.count*FO2P_MAXP/8u);
++            write32(p.va+0x14u,1u);
++        }
++    NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","[FO2 PLAYERS] up to %u players per race, %u AI in a single race (FO2_AI)",
++                    FO2P_MAXP,read32(FO2P_AICOUNT));
++}
++
++// 0x45DC80 GetNumPlayersOfType (fastcall, ecx = type): eight unrolled compares of the slots' type; counted over the
++// moved slots instead.
++static void fo2PlayersOfType(){
++    uint32_t n=0;
++    for(uint32_t i=0;i<FO2P_MAXP;++i)n+=read32(FO2P_SLOTS+i*0x44u+0x2Cu)==g_ecx;
++    g_eax=n;g_recomp_skip_function=1;
++}
++
++// 0x46E260 (eax = player): resets the crash bonus timers, unrolled for 8 opponents; done for all of them at their
++// new place (player + FO2P_BB).
++static void fo2PlayersResetCrashBonuses(){
++    static const uint32_t start[7]={0u,0u,uint32_t(-10000),uint32_t(-60000),uint32_t(-60000),uint32_t(-60000),uint32_t(-999999)};
++    for(uint32_t i=0;i<FO2P_MAXP;++i)for(uint32_t k=0;k<7;++k)write32(g_eax+FO2P_BB+i*0x1Cu+k*4u,start[k]);
++    g_recomp_skip_function=1;
++}
++
++// 0x46E920..0x46EBA5 adds nitro for recent crashes into each opponent, unrolled for 8 (st(0) += ...); the lifted code
++// still does those 8, this adds the others the same way (esi = player, ecx = its own index, [esp+0xC] = a factor).
++extern "C" double fo2_players_crash_nitro(double sum,uint32_t player,uint32_t self,uint32_t esp){
++    const double a=fo2PlayersFloat(0x006970BCu),b=fo2PlayersFloat(0x006970C0u),c=fo2PlayersFloat(0x0067DB74u);
++    const double d=fo2PlayersFloat(0x0067DEF8u),e=fo2PlayersFloat(0x006970C4u),f=fo2PlayersFloat(esp+0xCu);
++    for(uint32_t k=8;k<FO2P_MAXP;++k){
++        if(k==self)continue;
++        const double v=fo2PlayersFloat(player+FO2P_BB+4u+k*0x1Cu);
++        if(!(v>a))continue;
++        double t=(v-a)/b;
++        if(!(t<c))t=c;
++        t*=d;t*=e;t*=f;sum+=t;
++    }
++    return sum;
++}
++
++// Start positions. A track has its own (data/tracks/.../startpoints: 8 on every race track; track + 0x2EC0, 0x50 each
++// (position, then orientation), room for 100, count at + 0x4E00), and a car's start position n takes entry
++// (n - 1) % count: past 8 the cars would share positions. 0x4B482A, the startpoints just read (ebp = frame, [ebp+8] =
++// the track), and 0x4B4A91 for the binary track data (ebx = the track): a regular grid (each entry's step from the one
++// two before it alike) is continued backwards to FO2P_MAXP entries with that step. A track whose points are no such grid (derby arenas) keeps them; the cars that share a position
++// start ghosted (0x427636, below). FO2_GRID=0: never extended.
++static uint32_t fo2GridCount=8;
++static void fo2PlayersStartGrid(uint32_t track){
++    if(!track)return;
++    const uint32_t n=read32(track+0x4E00u);
++    fo2GridCount=n;
++    static const bool on=[]{const char* e=std::getenv("FO2_GRID");return !e||e[0]!='0';}();
++    if(!on||n<4||n>=FO2P_MAXP||FO2P_MAXP>100)return;
++    const auto at=[&](uint32_t i,uint32_t c){return track+0x2EC0u+i*0x50u+c*4u;};
++    const auto step=[&](uint32_t i,uint32_t c){return fo2PlayersFloat(at(i,c))-fo2PlayersFloat(at(i-2,c));};
++    float d[3]={step(2,0),step(2,1),step(2,2)};
++    const float length=std::sqrt(d[0]*d[0]+d[1]*d[1]+d[2]*d[2]);
++    bool grid=length>2.0f&&length<30.0f;
++    for(uint32_t i=3;grid&&i<n;++i){
++        float off=0;
++        for(uint32_t c=0;c<3;++c){const float x=step(i,c)-d[c];off+=x*x;}
++        grid=std::sqrt(off)<0.5f+0.25f*length;
++    }
++    if(!grid){
++        NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","[FO2 PLAYERS] %u start positions, not a regular grid: kept (cars past them start ghosted)",n);
++        return;
++    }
++    for(uint32_t i=n;i<FO2P_MAXP;++i){
++        std::memcpy(ptr(at(i,0),0x50),ptr(at(i-2,0),0x50),0x50);
++        for(uint32_t c=0;c<3;++c)fo2PlayersSetFloat(at(i,c),fo2PlayersFloat(at(i-2,c))+step(i-2,c));
++    }
++    write32(track+0x4E00u,FO2P_MAXP);
++    fo2GridCount=FO2P_MAXP;
++    NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","[FO2 PLAYERS] start grid of %u extended to %u (row step %.2f m; first (%.1f %.1f %.1f), last (%.1f %.1f %.1f))",
++                    n,FO2P_MAXP,double(length),double(fo2PlayersFloat(at(0,0))),double(fo2PlayersFloat(at(0,1))),double(fo2PlayersFloat(at(0,2))),
++                    double(fo2PlayersFloat(at(FO2P_MAXP-1,0))),double(fo2PlayersFloat(at(FO2P_MAXP-1,1))),double(fo2PlayersFloat(at(FO2P_MAXP-1,2))));
++}
++
++// 0x427636 (edi = car): a car put on its start position. One whose position is shared (past the track's count) gets the
++// game's ghost event (6036, as after a reset) through its player's TriggerEvent (vtable + 0x50, thiscall).
++static void fo2PlayersStartGhost(){
++    const uint32_t player=read32(g_edi+0x463Cu);
++    if(!player)return;
++    const uint32_t position=read32(player+0x370u);
++    if(position<=fo2GridCount)return;
++    static uint32_t properties=0;
++    if(!properties)properties=allocate(20);
++    const uint32_t values[5]={6036u,0u,0u,0u,1000u};
++    for(uint32_t i=0;i<5;++i)write32(properties+4u*i,values[i]);
++    const uint32_t ecx=g_ecx;
++    g_ecx=player;callGuest(read32(read32(player)+0x50u),{properties});
++    g_ecx=ecx;
++    static int logged=0;
++    if(logged<4){++logged;NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","[FO2 PLAYERS] start position %u shares one of the track's %u: ghosted",position,fo2GridCount);}
++}
++
++// multiplayerlobby.bed, tests only: FO2_TEST_LOBBY=N makes every player in a lobby take a car and get ready, and the
++// host start the race once N players are in (tools for a LAN test of several instances; the game's Lua has no print).
++static std::string fo2PlayersLobbyScript(){
++    std::string text;
++    const char* test=std::getenv("FO2_TEST_LOBBY");
++    if(test&&std::atoi(test)>1){
++        char extra[2048];
++        std::snprintf(extra,sizeof extra,R"lua(
++if menu_multiplayer_lobby then
++  local update = menu_multiplayer_lobby.update
++  local readySince = nil
++  local say = print or function() end
++  local started = false
++  menu_multiplayer_lobby.update = function(self, time)
++    update(self, time)
++    local player = Session:GetLocalPlayer(1)
++    if not player.CarValid then
++      local info = Session:GetInfo()
++      if info.CarClass > 4 then player.Car = info.CarClass - 5
++      elseif info.CarClass ~= SessionInfo.CarClass.Any then player.Car = CarlistFromClass(info.CarClass, false, true)[1].index
++      else player.Car = 0 end
++      player.CarSkin = 1
++      player.CarValid = true
++      say("[FO2 TEST] car " .. player.Car)
++    end
++    if not Session:IsHost() then
++      if not player:IsReady() then player:SetReady(true) end
++      return
++    end
++    local n, ready = Session:GetNumPlayers(), 0
++    for i = 1, n do if Session:GetPlayer(i):IsReady() then ready = ready + 1 end end
++    if n >= %d and ready >= n - 1 then
++      if not readySince then readySince = time say("[FO2 TEST] " .. n .. " players, " .. ready .. " ready") end
++      if not started and time - readySince > 3 then
++        started = true
++        player:SetReady(true)
++        say("[FO2 TEST] starting the race with " .. n .. " players")
++        Session:StartRace()
++      end
++    else
++      readySince = nil
++    end
++  end
++end
++)lua",std::atoi(test));
++        text+=extra;
++        std::printf("[FO2] FO2_TEST_LOBBY=%d: the lobby readies and starts by itself\n",std::atoi(test));
++    }
++    return text;
++}
+--- a/runtime/guest/guest_runtime.cpp
++++ b/runtime/guest/guest_runtime.cpp
+@@ -772,6 +772,7 @@
+ // The launcher (ports/r36s/package/NFSU2.sh) finds this string in the binary to check the exe before starting.
+ extern "C" __attribute__((used)) const char nfs_exe_built_for[] = NFS_EXE_BUILT_FOR;
+ extern "C" void d3d9AddNotice(const char* text, uint32_t rgba, int seconds);   // d3d9_gles.cpp: a message over the first seconds
++#include "guest_players.inc"
+ void loadImage(const char* path) {
+     std::ifstream stream(path,std::ios::binary);
+     if (!stream) throw GuestStop("Cannot open game PE");
+@@ -826,6 +827,7 @@
+         throw GuestStop("[FO2 EXE] unsupported FlatOut2.exe: "+std::to_string(dataDiff)+" of "+std::to_string(dataPages)+" data pages and "+
+                         std::to_string(codeDiff)+" of "+std::to_string(codePages)+" code pages differ from the 1.2 build the port was made from (another version, or a packed or encrypted exe). FO2_ANY_EXE=1 tries it anyway.");
+     entry=imageBase+(entryLifted?opt.AddressOfEntryPoint:fo2exe::kEntryRva);
++    fo2PlayersLoad();
+     peTlsTemplate.clear();
+     constexpr unsigned peTlsDirectoryIndex = 9;
+     constexpr uint32_t peTlsDirectoryBytes = 24;
+@@ -1616,11 +1618,19 @@
+         const uint32_t file = read32(buffer - 4);
+         if (buffer != scriptBuffer || file != scriptFile) remaining = {};
+         const std::string_view chunk(static_cast<const char*>(ptr(buffer, count)), count);
+-        if (chunk.find("--// MultiplayerMenu.bed") != std::string_view::npos && fo2OpenSpyGameId()) {
+-            static const std::string script = fo2MultiplayerMenuScript();
++        // the scripts that get Lua appended, by the name in their header comment
++        static const std::string menu = fo2OpenSpyGameId() ? fo2MultiplayerMenuScript() : std::string();
++        static const std::string lobby = fo2PlayersLobbyScript();
++        static const std::pair<const char*, const std::string*> appended[] = {
++            {"--// MultiplayerMenu.bed", &menu},
++            {"--// MultiplayerLobby.bed", &lobby},
++        };
++        for (const auto& [name, script] : appended) {
++            if (chunk.find(name) == std::string_view::npos) continue;
+             scriptBuffer = buffer;
+             scriptFile = file;
+-            remaining = script;
++            remaining = *script;
++            break;
+         }
+         return;
+     }
+@@ -1823,6 +1833,11 @@
+     else if(va==0x004C8320u)fo2_video_close(g_esi);   // the player (esi) closes its streams
+     else if(va==0x00524276u)fo2CameraScriptRead();
+     else if(va==0x00524294u)fo2MultiplayerMenuScriptRead();
++    else if(va==0x0045DC80u)fo2PlayersOfType();
++    else if(va==0x0046E260u)fo2PlayersResetCrashBonuses();
++    else if(va==0x004B482Au)fo2PlayersStartGrid(read32(g_ebp+8u));
++    else if(va==0x004B4A91u)fo2PlayersStartGrid(g_ebx);
++    else if(va==0x00427636u)fo2PlayersStartGhost();
+     else if(va==0x004622DAu)fo2SelectOpenSpyCatalog();
+     else if(va==0x005021D8u||va==0x00502185u)fo2TransferOpenSpyChecksum(va==0x00502185u);
+     // 0x4C8F00 (player*, file name, flags): the Zoom release's logo takes the place of the first boot movie.

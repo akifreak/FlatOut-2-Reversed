@@ -25,6 +25,10 @@ lport=$root/build/lift-port
 rm -rf "$lport"; mkdir -p "$lport"
 cp -a "$port/scripts" "$port/config" "$lport/"
 { printf '\n# tools/recomp/hooks.txt\n'; cat "$root/tools/recomp/hooks.txt"; } >> "$lport/config/hooks.txt"
+# config/skippable.txt likewise (functions a hook may end at once), and our source patches on the lifted C
+# (tools/recomp/lift-patches.txt, applied by lift_patches.py right after the lift): their checksum is part of the config's.
+{ printf '\n# tools/recomp/skippable.txt\n'; cat "$root/tools/recomp/skippable.txt"; } >> "$lport/config/skippable.txt"
+cp "$root/tools/recomp/lift-patches.txt" "$lport/config/lift-patches.txt"
 scripts=$lport/scripts
 
 # The lifter: pcrecomp at the NFSU2 port's pin (external/pcrecomp is checked out there) with its patches
@@ -95,6 +99,7 @@ if [[ -f $work/lift.done && $(cat "$work/lift.config" 2>/dev/null) != "$config_s
 fi
 if [[ ! -f $work/lift.done ]]; then
     $py "$scripts/run_lift.py" lift "$exe" "$work/catalog.json" "$gen" | lift_summary
+    $py "$root/tools/recomp/lift_patches.py" "$lport/config/lift-patches.txt" "$gen" "$inc/fo2_lift_patches.h"
     touch "$work/lift.done"
     echo "$config_sum" > "$work/lift.config"
 fi

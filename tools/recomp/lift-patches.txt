@@ -1,0 +1,247 @@
+# Source patches on the lifted C (tools/recomp/lift_patches.py, run by lift.sh after the lift).
+# Format: see lift_patches.py. VAs are FlatOut2.exe (GOG/Zoom v2.1.0.9 = retail 1.2 code).
+#
+# Up to MAXP players per race instead of 8 (docs/recomp-build.md, "More than 8 players"). The game keeps its
+# per-player tables in fixed arrays of 8: in GameSettings (the player slots), on the stack of a few functions, in
+# the HUD, the player struct and the PlayerHost. Those arrays move to a block of guest memory of their own (EXT,
+# in the unused gap between the image and d3dx9_30.dll, committed by the runtime), their loop bounds become MAXP.
+# The address map follows Chloe's FlatOut2AILimitAdjuster (github.com/gaycoderprincess/FlatOut2AILimitAdjuster,
+# MPL-2.0), every site checked against this exe; the sites marked "not in the adjuster" were found here.
+# Network games stay at 8 people (the session's slots, the menus and the wire format are the game's): the network
+# sites below keep a game of up to 8 working with the moved slots; the two network fixes past 8 (routes, and the
+# pools in the runtime) are what a LAN test of 9-12 people needed for its host, its 9th and 10th clients still failed.
+
+set | MAXP | 24
+set | EXT | 0x00960000
+set | EXTSIZE | 0x4000
+set | SLOTS | EXT + 0x0000
+set | SB | SLOTS - 0x5F4
+set | GRID | EXT + 0x1000
+set | INITP | EXT + 0x1100
+set | CAM20 | EXT + 0x1200
+set | CAM40 | EXT + 0x1300
+set | CAM60 | EXT + 0x1400
+set | SB84 | EXT + 0x1500
+set | SBA4 | EXT + 0x1600
+set | SBP | EXT + 0x1700
+set | DERBY28 | EXT + 0x1900
+set | DERBY48 | EXT + 0x1A00
+set | COLLA | EXT + 0x1B00
+set | COLLB | EXT + 0x1C00
+set | AICOUNT | EXT + 0x1F00
+set | RENDER | EXT + 0x2000
+set | HOLD | EXT + 0x3000
+set | ROUTES | EXT + 0x3200
+set | ROUTEPICK | EXT + 0x3400
+set | BB | 0xF50
+set | PSIZE | BB + 0x1C * MAXP
+set | RING | MAXP * 4 + 4
+set | NODES | MAXP * 4
+
+# ---- player slots: GameSettings ([0x8E8410]) + 0x5F4, 8 x 0x44 (name, car, skin, type +0x2C, ...) -> SLOTS
+# player settings cleared, local player 0 set up (0x45D880, 0x45D8F0) and the GameSettings reset (0x45E3E0)
+at | 0x0045D883 | esi + 0x5F4 | {SLOTS}
+at | 0x0045D88C | ecx = 0x88u | ecx = {MAXP * 0x11}
+at | 0x0045D8F3 | esi + 0x5F4 | {SLOTS}
+at | 0x0045D8FC | ecx = 0x88u | ecx = {MAXP * 0x11}
+at | 0x0045E404 | ecx = 0x88u | ecx = {MAXP * 0x11}
+at | 0x0045E409 | edx + 0x5F4 | {SLOTS}
+# InitAI (0x45D980): the AI slots after the local players; CreateAllPlayers (0x45DA30) and its loop over the slots
+at | 0x0045D9BA | eax + edx + 0x612 | eax + {SB + 0x612}
+at | 0x0045DA4C | ebp + 0x628 | {SB + 0x628}
+at | 0x0045DC4D | _flag_b = (uint32_t)(8) | _flag_b = (uint32_t)({MAXP})
+at | 0x0045DDF1 | esi + ebp | esi + {SB}
+at | 0x0045DFF3 | MEM32(eax + ebp) | MEM32(eax + {SB})
+# the PlayerInfo tables of the Lua database: written from the slots, registered for MAXP players
+at | 0x0045A49B | esi + 0x614 | {SB + 0x614}
+at | 0x0045A5D7 | _flag_b = (uint32_t)(8) | _flag_b = (uint32_t)({MAXP})
+at | 0x0045AB76 | _flag_b = (uint32_t)(8) | _flag_b = (uint32_t)({MAXP})
+at | 0x0045CD6F | MEM32(ebp + 0x614) | MEM32({SB + 0x614})
+# replay / savegame player list (PLRS), names by 1-based index
+at | 0x004610AE | ebx + 0x5F4 | {SLOTS}
+at | 0x00461827 | eax + ecx + 0x5B0 | eax + {SB + 0x5B0}
+at | 0x00492DD0 | edx + ecx + 0x5B0 | edx + {SB + 0x5B0}
+# slot type compares
+at | 0x0047992D | MEM32(edx + eax + 0x620) | MEM32(edx + {SB + 0x620})
+at | 0x00479AFB | MEM32(ecx + edx + 0x620) | MEM32(ecx + {SB + 0x620})
+at | 0x0047AC24 | MEM32(edx + eax + 0x620) | MEM32(edx + {SB + 0x620})
+at | 0x00484F6B | MEM32(eax + edx + 0x620) | MEM32(eax + {SB + 0x620})
+at | 0x0047A9FE | MEM32(ebx + edx + 0x62C) | MEM32(ebx + {SB + 0x62C}) | not in the adjuster
+# slot copies (rep movsd 0x11 dwords) in the menus' player setup
+at | 0x00497175 | eax + ecx + 0x5F4 | eax + {SLOTS}
+at | 0x00497468 | eax + ecx + 0x5F4 | eax + {SLOTS}
+at | 0x00498DD5 | eax + ecx + 0x5F4 | eax + {SLOTS}
+at | 0x00498EF8 | eax + ecx + 0x5F4 | eax + {SLOTS}
+at | 0x0049F17B | eax + ecx + 0x5F4 | eax + {SLOTS}
+at | 0x004A24E7 | eax + ecx + 0x5F4 | eax + {SLOTS}
+# network: slot setup and the per-slot network ids (+0x38 = 0x62C, +0x40 = 0x634)
+at | 0x004DEA76 | edi + eax + 0x5F4 | edi + {SLOTS}
+at | 0x004DF335 | MEM32(edi + eax + 0x634) | MEM32(edi + {SB + 0x634})
+at | 0x004DF35F | MEM32(edi + eax + 0x62C) | MEM32(edi + {SB + 0x62C}) | not in the adjuster
+at | 0x004DF74D | MEM32(edx + ecx + 0x634) | MEM32(edx + {SB + 0x634}) | not in the adjuster
+at | 0x004DFA2D | MEM32(edx + ecx + 0x634) | MEM32(edx + {SB + 0x634})
+at | 0x004DFF86 | MEM32(edi + ecx + 0x634) | MEM32(edi + {SB + 0x634})
+at | 0x004DFFB7 | MEM32(edi + eax + 0x62C) | MEM32(edi + {SB + 0x62C}) | not in the adjuster
+at | 0x004E00CC | MEM32(ebx + edx + 0x62C) | MEM32(ebx + {SB + 0x62C}) | not in the adjuster
+at | 0x004FD05E | MEM32(ecx + eax + 0x62C) | MEM32(ecx + {SB + 0x62C}) | not in the adjuster
+
+# ---- AI count of a single race (InitAI's count): MEM32(AICOUNT), set by the runtime (FO2_AI, default 7)
+at | 0x0045CD01 | PUSH32(esp, 7) | PUSH32(esp, MEM32({AICOUNT}))
+at | 0x0045CD1C | PUSH32(esp, edx) | PUSH32(esp, MEM32({AICOUNT}))
+
+# ---- start order (0x45E1F0): the shuffled 1..8 on the stack ([esp+0x14]) -> GRID, 1..MAXP
+add | 0x0045E2A1 | for (uint32_t _fo2p_i = 0; _fo2p_i < {MAXP}; _fo2p_i++) MEM32({GRID} + _fo2p_i * 4) = _fo2p_i + 1;
+re | 0x0045E372-0x0045E382 | esp \+ (e[a-z][a-z]) \* 4 \+ 0x14 | {GRID} + \1 * 4 | 3
+at | 0x0045E396 | esp + 0x14 | {GRID}
+
+# ---- InitPlayers (0x470C20): the sorted player list on the stack ([esp+0x14]) -> INITP
+at | 0x00470C76 | esp + 0x14 | {INITP}
+at | 0x00470C83 | MEM32(esp + edx + 0x14) | MEM32({INITP} + edx)
+at | 0x00470C87 | MEM32(esp + eax * 4 + 0x14) | MEM32({INITP} + eax * 4)
+at | 0x00470C97 | esp + 0x1C | {INITP}
+at | 0x00470CB4 | MEM32(esp + ecx * 4 + 0x14) | MEM32({INITP} + ecx * 4)
+
+# ---- player update (0x4725C0): three player arrays on the stack ([esp+0x20], [esp+0x40], [esp+0x60])
+re | 0x00472600-0x00472970 | esp \+ (e[a-z][a-z]) \* 4 \+ 0x20\b | {CAM20} + \1 * 4 | 9
+re | 0x00472600-0x00472970 | esp \+ (e[a-z][a-z]) \* 4 \+ 0x40\b | {CAM40} + \1 * 4 | 9
+re | 0x00472600-0x00472970 | esp \+ (e[a-z][a-z]) \* 4 \+ 0x60\b | {CAM60} + \1 * 4 | 6
+
+# ---- race HUD: the positions board (HUD + 0, 8 x 8 bytes) -> SBP; 0x4BD610's two flag arrays on the stack -> SB84, SBA4
+at | 0x004B7D6E | MEM32(ebx + ebp * 8) | MEM32({SBP} + ebp * 8)
+at | 0x004B7DAF | ADDR(ebx + ebp * 8 + 0x4) | ADDR({SBP} + ebp * 8 + 0x4)
+at | 0x004BD66C | esp + 0x84 | {SB84}
+at | 0x004BD683 | esp + 0xA4 | {SBA4}
+at | 0x004BD6A7 | MEM32(esp + 0xC8) | {SBP}
+at | 0x004BD7C5 | esp + eax * 4 + 0xA0 | {SBA4 - 4} + eax * 4
+at | 0x004BD7D3 | esp + eax * 4 + 0x80 | {SB84 - 4} + eax * 4
+at | 0x004BD7DE | esp + eax * 4 + 0xA0 | {SBA4 - 4} + eax * 4
+at | 0x004BDB38 | esp + ebx * 4 + 0x84 | {SB84} + ebx * 4
+at | 0x004BDB50 | esp + ebx * 4 + 0xA4 | {SBA4} + ebx * 4
+at | 0x004BDBE6 | MEM32(edi + ebx * 8) | MEM32({SBP} + ebx * 8)
+at | 0x004BDC13 | MEM32(ecx + edx * 8 + 0x4) | MEM32({SBP} + edx * 8 + 0x4)
+
+# ---- derby scoring (0x47B880): two float arrays on the stack ([esp+0x28], [esp+0x48])
+re | 0x0047B8D0-0x0047BC58 | esp \+ (e[a-z][a-z]) \* 4 \+ 0x28\b | {DERBY28} + \1 * 4 | 4
+re | 0x0047B8D0-0x0047BC58 | esp \+ (e[a-z][a-z]) \* 4 \+ 0x48\b | {DERBY48} + \1 * 4 | 4
+
+# ---- crash bonuses: player + 0x55C, 8 opponents x 0x1C -> player + BB (past the AI player's 0xF50), MAXP x 0x1C;
+# the three player structs (local 0x6E0, AI 0xF50, network 0x740) grow to PSIZE
+at | 0x0045DCE6 | 0x6E0u | {PSIZE}
+at | 0x0045DDC7 | 0xF50u | {PSIZE}
+at | 0x0045DA8B | 0x740u | {PSIZE}
+at | 0x0046DE0C | eax + edi + 0x568 | eax + edi + {BB + 0xC}
+at | 0x0046DE1F | edi + 0x568 | edi + {BB + 0xC}
+at | 0x0046DE72 | _flag_b = (uint32_t)(8) | _flag_b = (uint32_t)({MAXP})
+at | 0x0046DE81 | edi + 0x560 | edi + {BB + 4}
+at | 0x0046DEA2 | MEM32(esp + 0x18) = 8 | MEM32(esp + 0x18) = {MAXP}
+at | 0x0046E08E | eax + ebx + 0x56C | eax + ebx + {BB + 0x10} | not in the adjuster
+at | 0x0046E0AC | ebx + 0x56C | ebx + {BB + 0x10} | not in the adjuster
+at | 0x0046E100 | _flag_b = (uint32_t)(8) | _flag_b = (uint32_t)({MAXP}) | not in the adjuster
+at | 0x0046E14E | eax + ebx + 0x570 | eax + ebx + {BB + 0x14} | not in the adjuster
+at | 0x0046E16C | ebx + 0x570 | ebx + {BB + 0x14} | not in the adjuster
+at | 0x0046E1C0 | _flag_b = (uint32_t)(8) | _flag_b = (uint32_t)({MAXP}) | not in the adjuster
+at | 0x0046E3E3 | ebp + 0x55C | ebp + {BB}
+at | 0x0046E3E9 | ecx = 8 | ecx = {MAXP}
+at | 0x0046E47E | (int32_t)0x1Cu) | (int32_t)0x1Cu) + {BB - 0x55C}
+at | 0x0046E579 | MEM8(esp + edi + 0x14) = (uint8_t)(1) | (void)0 | a byte per opponent on the stack, never read
+at | 0x0046E65F | ebp + 0x574 | ebp + {BB + 0x18}
+at | 0x0046E665 | MEM32(esp + 0x70) = 8 | MEM32(esp + 0x70) = {MAXP}
+# nitro from crashes (0x46E920..0x46EBA5, unrolled over the 8 opponents): moved, the rest added by the runtime
+re | 0x0046E920-0x0046EBA5 | esi \+ 0x560\) | esi + {BB + 4 + 0 * 0x1C}) | 2
+re | 0x0046E920-0x0046EBA5 | esi \+ 0x57C\) | esi + {BB + 4 + 1 * 0x1C}) | 2
+re | 0x0046E920-0x0046EBA5 | esi \+ 0x598\) | esi + {BB + 4 + 2 * 0x1C}) | 2
+re | 0x0046E920-0x0046EBA5 | esi \+ 0x5B4\) | esi + {BB + 4 + 3 * 0x1C}) | 2
+re | 0x0046E920-0x0046EBA5 | esi \+ 0x5D0\) | esi + {BB + 4 + 4 * 0x1C}) | 2
+re | 0x0046E920-0x0046EBA5 | esi \+ 0x5EC\) | esi + {BB + 4 + 5 * 0x1C}) | 2
+re | 0x0046E920-0x0046EBA5 | esi \+ 0x608\) | esi + {BB + 4 + 6 * 0x1C}) | 2
+re | 0x0046E920-0x0046EBA5 | esi \+ 0x624\) | esi + {BB + 4 + 7 * 0x1C}) | 2
+add | 0x0046EBA5 | {{ extern double fo2_players_crash_nitro(double, uint32_t, uint32_t, uint32_t); _st[0] = fo2_players_crash_nitro(_st[0], esi, ecx, esp); }}
+
+# ---- PlayerHost (0x4704A0): two ring buffers of 8 + 1 colliding cars (+0x209AC, +0x209E4) -> COLLA, COLLB
+at | 0x004704CE | ebx + 0x209AC | {COLLA}
+at | 0x004704EC | ebx + 0x209E4 | {COLLB}
+at | 0x00470780 | ebx + 0x209E4 | {COLLB}
+at | 0x004707CD | ebx + 0x209AC | {COLLA}
+at | 0x00471A0F | ebx + 0x209AC | {COLLA}
+at | 0x00471A6A | ebx + 0x209E4 | {COLLB}
+at | 0x00470770 | edx + 0x24 | edx + {RING}
+at | 0x004707BA | edx + 0x24 | edx + {RING}
+at | 0x004719FF | edx + 0x24 | edx + {RING}
+at | 0x00471A49 | edx + 0x24 | edx + {RING}
+at | 0x00472AB3 | eax + 0x24 | eax + {RING}
+at | 0x00472B2E | eax + 0x24 | eax + {RING}
+at | 0x00472BAB | ecx + 0x24 | ecx + {RING}
+at | 0x00472BE8 | ecx = ecx + 0x24u | ecx = ecx + {RING}
+at | 0x00472C0E | ecx = ecx + 0x24u | ecx = ecx + {RING}
+at | 0x00472C65 | ecx + 0x24 | ecx + {RING}
+at | 0x00472CB8 | ecx + 0x24 | ecx + {RING}
+at | 0x00472CF1 | ecx + 0x24 | ecx + {RING}
+at | 0x00472B87 | _flag_b = (uint32_t)(8) | _flag_b = (uint32_t)({MAXP})
+at | 0x00472BD0 | _flag_b = (uint32_t)(8) | _flag_b = (uint32_t)({MAXP})
+at | 0x00472C96 | _flag_b = (uint32_t)(8) | _flag_b = (uint32_t)({MAXP})
+
+# 0x472D30, the countdown: every car's position kept at PlayerHost + 0x20808 (8 x 0xC; past it the PlayerHost's own
+# fields) -> HOLD (not in the adjuster)
+at | 0x00472DD3 | ebp + 0x20810 | {HOLD + 8} | not in the adjuster
+at | 0x00472E22 | ebp + 0x20810 | {HOLD + 8} | not in the adjuster
+
+# 0x508160 (network: a route to each peer, run while a session is up) keeps one 0xC entry per peer and itself
+# ({index, time, ping}, peers + 1 of them) on its stack at esp + 0x44, room for 13; 0x508080 picks the best of them
+# through a copy on its own stack at esp + 0xC, room for 8 (the 9th player in a lobby overwrote the host's stack).
+# Both -> their own place (not in the adjuster). Matters past 8 peers only.
+at | 0x005081A0 | esp + 0x4C | {ROUTES + 8} | not in the adjuster
+at | 0x005082C2 | esp + edx * 4 + 0x44 | edx * 4 + {ROUTES} | not in the adjuster
+at | 0x005082FA | esp + 0x44 | {ROUTES} | not in the adjuster
+at | 0x00508648 | esp + 0x48 | {ROUTES} | not in the adjuster
+at | 0x005086CC | esp + edx * 4 + 0x44 | edx * 4 + {ROUTES} | not in the adjuster
+at | 0x00508723 | esp + eax * 4 + 0x48 | eax * 4 + {ROUTES + 4} | not in the adjuster
+at | 0x00508729 | esp + eax * 4 + 0x44 | eax * 4 + {ROUTES} | not in the adjuster
+at | 0x00508758 | esp + 0x48 | {ROUTES + 4} | not in the adjuster
+at | 0x005087E0 | esp + ecx * 4 + 0x48 | ecx * 4 + {ROUTES + 4} | not in the adjuster
+at | 0x005087E6 | esp + ecx * 4 + 0x44 | ecx * 4 + {ROUTES} | not in the adjuster
+at | 0x00508098 | esp + 0xC | {ROUTEPICK} | not in the adjuster
+at | 0x0050809D | esp + 0x14 | {ROUTEPICK + 4} | not in the adjuster
+at | 0x00508127 | esp + 0x10 | {ROUTEPICK} | not in the adjuster
+at | 0x00508131 | esp + 0x14 | {ROUTEPICK} | not in the adjuster
+
+# ---- other fixed sizes
+# two vectors reserved for 8 cars (0xE0 / 0x1C0 each)
+at | 0x0042E1D2 | _flag_b = (uint32_t)(0x700u) | _flag_b = (uint32_t)({MAXP * 0xE0})
+at | 0x0042E1DD | PUSH32(esp, 0x700u) | PUSH32(esp, {MAXP * 0xE0})
+at | 0x0042E1F1 | eax = eax + 0x700u | eax = eax + {MAXP * 0xE0}
+at | 0x0042E20A | _flag_b = (uint32_t)(0xE00u) | _flag_b = (uint32_t)({MAXP * 0x1C0})
+at | 0x0042E218 | PUSH32(esp, 0xE00u) | PUSH32(esp, {MAXP * 0x1C0})
+at | 0x0042E230 | eax = eax + 0xE00u | eax = eax + {MAXP * 0x1C0}
+# scene + 0x1C4: 8 dwords per car
+at | 0x004C9C41 | MEM32(ebp + eax * 4 + 0x1C4) | MEM32({RENDER} + eax * 4)
+# InitCar's array (0x140 per car)
+at | 0x0049180A | PUSH32(esp, 0xA00u) | PUSH32(esp, {MAXP * 0x140})
+at | 0x00491826 | ecx = 0x280u | ecx = {MAXP * 0x50}
+at | 0x005A5573 | ecx = 0x20u | ecx = {MAXP * 4}
+# texture pools (16 -> 10 per car) and the visibility set's pool
+at | 0x004512DF | PUSH32(esp, 0x140u) | PUSH32(esp, {MAXP * 10 * 0x14})
+at | 0x0054D773 | edx = 0x10u | edx = {MAXP * 10}
+at | 0x0054D7A8 | ecx = ecx + 0x140u | ecx = ecx + {MAXP * 10 * 0x14}
+at | 0x0054D7AE | edi = 0x10u | edi = {MAXP * 10}
+at | 0x0058AC23 | 0x2710u | {10000 * MAXP // 8}
+# list node pools filled at startup: 4 per car (driver hands 8, 32, ragdolls 16, driver models 16)
+at | 0x006502C0 | PUSH32(esp, 0x64u) | PUSH32(esp, {NODES * 0xC + 4})
+at | 0x006502DD | ecx = 7 | ecx = {NODES - 1}
+at | 0x006502F8 | MEM32(edx + 0x58) | MEM32(edx + {NODES * 0xC - 8})
+at | 0x00650250 | PUSH32(esp, 0x184u) | PUSH32(esp, {NODES * 0xC + 4})
+at | 0x00650270 | ecx = 0x1Fu | ecx = {NODES - 1}
+at | 0x0065028B | MEM32(edx + 0x178) | MEM32(edx + {NODES * 0xC - 8})
+at | 0x00650790 | PUSH32(esp, 0xC4u) | PUSH32(esp, {NODES * 0xC + 4})
+at | 0x006507B0 | ecx = 0xFu | ecx = {NODES - 1}
+at | 0x006507CB | MEM32(edx + 0xB8) | MEM32(edx + {NODES * 0xC - 8})
+at | 0x00650310 | PUSH32(esp, 0xC4u) | PUSH32(esp, {NODES * 0xC + 4})
+at | 0x00650330 | ecx = 0xFu | ecx = {NODES - 1}
+at | 0x0065034B | MEM32(edx + 0xB8) | MEM32(edx + {NODES * 0xC - 8})
+# The post-race tables in GameSettings (registered in the Lua database with 8 entries each) are written for the
+# first 8 players only: FastestLapTime (+0x544, the award ids follow)
+at | 0x0047D738 | _flag_b = (uint32_t)(edx) | _flag_b = (uint32_t)((int32_t)edx < 8 ? edx : 8u)
+# DerbyDamage / DerbyWreck / DerbyRank (+0x574 / +0x594 / +0x5B4) and StuntFinalScore (+0x5D4) likewise
+at | 0x0047B702 | _flag_b = (uint32_t)(eax) | _flag_b = (uint32_t)((int32_t)eax < 8 ? eax : 8u)
+at | 0x00484AF0 | _flag_b = (uint32_t)(eax) | _flag_b = (uint32_t)((int32_t)eax < 8 ? eax : 8u)
+# start line: the cars past the track's grid positions share them, ghosted (0x427636: runtime); AI may ghost too
+at | 0x0046C89A | if (CMP_NE(_flag_a, _flag_b)) goto | goto
