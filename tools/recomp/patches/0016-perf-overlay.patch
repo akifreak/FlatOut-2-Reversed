@@ -1,0 +1,127 @@
+--- a/runtime/guest/d3d9_bridge.cpp
++++ b/runtime/guest/d3d9_bridge.cpp
+@@ -36,6 +36,7 @@
+ 
+ #if defined(NFS_DXVK)
+ void dxvkMaybeDumpFrame(IDirect3DDevice9* device,uint32_t frame);   // tools/recomp/dxvk/dxvk_host.cpp (FO2_DUMP_FRAMES)
++extern "C" void fo2PerfAfterPresent();                              // tools/recomp/dxvk/perf_overlay.cpp
+ #endif
+ static bool s_useGles = false;
+ void setD3D9Renderer(const char* renderer) {
+@@ -354,6 +355,7 @@
+ #endif
+ #if defined(NFS_DXVK)
+         if(kind==2)dxvkMaybeDumpFrame(static_cast<IDirect3DDevice9*>(object),s_presentCount.load(std::memory_order_relaxed));
++        if(kind==2){const HRESULT presented=static_cast<IDirect3DDevice9*>(object)->Present(source,destination,window,dirty);fo2PerfAfterPresent();return presented;}
+ #endif
+         return kind==2?static_cast<IDirect3DDevice9*>(object)->Present(source,destination,window,dirty):
+             static_cast<IDirect3DSwapChain9*>(object)->Present(source,destination,window,dirty,args[5]);
+--- a/runtime/guest/d3d9_render_thread.inc
++++ b/runtime/guest/d3d9_render_thread.inc
+@@ -26,6 +26,8 @@
+ 
+ #if defined(NFS_DXVK)
+ void dxvkMaybeDumpFrame(IDirect3DDevice9* device,uint32_t frame);   // tools/recomp/dxvk/dxvk_host.cpp (FO2_DUMP_FRAMES)
++extern "C" void fo2PerfAfterPresent();                              // tools/recomp/dxvk/perf_overlay.cpp
++extern "C" uint32_t g_fo2PerfDraws;                                  // draw calls per frame, for the same overlay
+ #endif
+ namespace rt {
+ enum Op:uint16_t {OpDevice,OpAddRef,OpRelease,OpStateBlock,OpSync,OpFunction,OpRefDelta,OpBufferUpdate,OpTexUpload,OpInstancedDraw,OpSurfaceUpload};
+@@ -254,6 +256,9 @@
+         dxvkMaybeDumpFrame(d,s_presentCount.fetch_add(1,std::memory_order_relaxed)+1);
+ #endif
+         d->Present(static_cast<const RECT*>(c.p0),static_cast<const RECT*>(c.p1),reinterpret_cast<HWND>(c.obj2),nullptr);
++#if defined(NFS_DXVK)
++        fo2PerfAfterPresent();
++#endif
+         presentsDone.fetch_add(1,std::memory_order_release);{std::lock_guard<std::mutex> l(doneMutex);}doneCv.notify_all();break;
+     case 30:{POINT p{LONG(int32_t(a[6])),LONG(int32_t(a[7]))};   // UpdateSurface (tryDeferImpl): obj2 source, p1 destination
+         d->UpdateSurface(static_cast<IDirect3DSurface9*>(c.obj2),static_cast<const RECT*>(c.p0),static_cast<IDirect3DSurface9*>(const_cast<void*>(c.p1)),a[8]?&p:nullptr);break;}
+@@ -380,6 +385,9 @@
+         const uint16_t pop=c.op,pmethod=c.method;
+         const auto p0=prof?std::chrono::steady_clock::now():std::chrono::steady_clock::time_point();
+         try{exec(c);}catch(const std::exception& e){NFS_RUNTIME_LOG(ANDROID_LOG_ERROR,"NFSU2","render thread: %s",e.what());}
++#if defined(NFS_DXVK)
++        if(pop==OpDevice?pmethod>=81&&pmethod<=84:pop==OpInstancedDraw)g_fo2PerfDraws+=pop==OpInstancedDraw?c.a[7]:1;
++#endif
+         tail.store(t+1,std::memory_order_release);
+         if(prof){
+             struct Acc{uint64_t ns=0,n=0,slow=0,slowNs=0;};static Acc acc[16][160];static auto last=std::chrono::steady_clock::now();static uint64_t lastPresents=0;
+--- a/runtime/host/main.cpp
++++ b/runtime/host/main.cpp
+@@ -36,7 +36,7 @@
+ #include <unistd.h>
+ 
+ extern uint32_t g_nfsScreenRotation;  // d3d9_gles.cpp
+-bool toggleD3D9FpsCounter();          // d3d9_gles.cpp
++bool toggleD3D9FpsCounter();          // perf_overlay.cpp (DXVK), d3d9_gles.cpp: F3 / Select + R3
+ void requestD3D9Screenshot();         // d3d9_gles.cpp
+ 
+ namespace {
+@@ -210,7 +210,7 @@
+         return true;
+     }
+     if (!g_select.held || !down) return false;
+-    if (button == SDL_GAMEPAD_BUTTON_RIGHT_STICK) {  // Select + R3: frame counter (not the keyboard)
++    if (button == SDL_GAMEPAD_BUTTON_RIGHT_STICK) {  // Select + R3: performance overlay, as F3 (not the keyboard)
+         g_select.combo = true;
+         if (g_select.sent) { selectSend(false); g_select.sent = false; }
+         toggleD3D9FpsCounter();
+@@ -412,8 +412,7 @@
+ }
+ 
+ extern "C" void nfsInstallCrashHandler();   // guest_runtime.cpp
+-extern "C" bool dxvkHostTakeBackBufferSize(unsigned* w, unsigned* h);
+-extern "C" bool dxvkHostFpsCounterOn();   // dxvk_host.cpp   // dxvk_host.cpp: the game's back buffer size, once changed
++extern "C" bool dxvkHostTakeBackBufferSize(unsigned* w, unsigned* h);   // dxvk_host.cpp: the game's back buffer size, once changed
+ 
+ // flatout2.cfg (the working directory or gamedata/): "KEY=value" lines, '#' starts a comment. The keys are the
+ // FO2_* / NFSU2_* environment variables (FO2_FULLSCREEN, FO2_RENDER, FO2_VIDEO, FO2_AUDIO_SAMPLES, ...); an
+@@ -925,22 +924,6 @@
+                 SDL_SetWindowPosition(g_window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+             }
+         }
+-        {   // the frame counter (F3, or Select + R3 / L2 + R2 on the pad): presents per second in the window title
+-            static bool shown = false;
+-            static uint32_t lastCount = 0;
+-            static auto lastAt = std::chrono::steady_clock::now();
+-            const bool on = dxvkHostFpsCounterOn();
+-            const auto nowAt = std::chrono::steady_clock::now();
+-            if (on != shown) { shown = on; lastCount = getD3D9PresentCount(); lastAt = nowAt; if (!on) SDL_SetWindowTitle(g_window, "FlatOut 2"); }
+-            else if (on && nowAt - lastAt >= std::chrono::seconds(1)) {
+-                const uint32_t count = getD3D9PresentCount();
+-                const double secs = std::chrono::duration<double>(nowAt - lastAt).count();
+-                char title[64];
+-                std::snprintf(title, sizeof title, "FlatOut 2 - %.0f FPS", (count - lastCount) / secs);
+-                SDL_SetWindowTitle(g_window, title);
+-                lastCount = count; lastAt = nowAt;
+-            }
+-        }
+         SDL_Event event;
+         while (SDL_PollEvent(&event)) {
+             switch (event.type) {
+@@ -1006,7 +989,7 @@
+                 case SDL_EVENT_KEY_UP: {
+                     bool down = (event.type == SDL_EVENT_KEY_DOWN);
+                     // F11 and Alt+Enter: window <-> borderless fullscreen (not for the game)
+-                    // F3: frame counter in the window title, F12: screenshot (screenshots/*.png)
++                    // F3: performance overlay (off, frame rate, everything), F12: screenshot (screenshots/*.png)
+                     if (event.key.key == SDLK_F3 || event.key.key == SDLK_F12) {
+                         if (down && !event.key.repeat) { if (event.key.key == SDLK_F3) toggleD3D9FpsCounter(); else requestD3D9Screenshot(); }
+                         break;
+@@ -1080,13 +1063,9 @@
+             }
+         }
+ 
+-        // L2 + R2 pressed together: shows or hides the frame counter (hidden at launch); shown, it counts from that moment.
++        // (L2 + R2 no longer toggles the performance overlay: with analog driving they are brake and throttle,
++        // pressed together at every burnout start. Select + R3 does.)
+         if (controller) {
+-            static bool bothTriggers = false;
+-            const bool both = SDL_GetGamepadAxis(controller, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 16000 &&
+-                              SDL_GetGamepadAxis(controller, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 16000;
+-            if (both && !bothTriggers) toggleD3D9FpsCounter();
+-            bothTriggers = both;
+             // L1 + R2: a screenshot.
+             static bool shotCombo = false;
+             const bool shot = SDL_GetGamepadButton(controller, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) &&

@@ -113,6 +113,8 @@ build_host() {
         pids+=($!); names+=("$name")
     }
     unit "$CXX" "$root/tools/recomp/dxvk/dxvk_host.cpp" -std=c++17 "${opt[@]}" "${compat[@]}" "${appdef[@]}" "-I$rt/d3d9_gles" "${sdlinc[@]}"
+    # the performance overlay; its font is DXVK's HUD font (dxvk_hud_font.cpp)
+    unit "$CXX" "$root/tools/recomp/dxvk/perf_overlay.cpp" -std=c++17 "${opt[@]}" "${compat[@]}" "${appdef[@]}" "-I$root/external/dxvk/src/dxvk/hud" "${sdlinc[@]}"
     for s in host/main.cpp guest/guest_runtime.cpp guest/d3d9_bridge.cpp; do
         unit "$CXX" "$rt/$s" -std=c++17 "${opt[@]}" "${compat[@]}" "${appdef[@]}" "${appinc[@]}"
     done
@@ -143,6 +145,8 @@ build_host() {
     rm -f "$pkg/SDL2.dll"
     cp -f "$sdl/bin/SDL3.dll" "$ffdir/bin/avcodec-62.dll" "$ffdir/bin/avutil-60.dll" "$pkg/"
     cp -f "$root/build/dxvk/win64/src/d3d9/d3d9.dll" "$root/build/dxvk/win64/src/dxgi/dxgi.dll" "$pkg/"
+    # the runtime's own game files: fo2recomp.bfs, an archive the runtime adds to the game's (pad icons, tools/recomp/data/make_pad_icons.py)
+    rm -rf "$pkg/fo2recomp"; cp -r "$root/tools/recomp/data/fo2recomp" "$pkg/fo2recomp"
     echo "built $pkg/FlatOut2.exe ($(stat -c %s "$pkg/FlatOut2.exe") bytes)"
 }
 

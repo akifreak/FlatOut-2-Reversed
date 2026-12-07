@@ -381,10 +381,10 @@ Patch `0007-desktop-window.patch` (the handheld's "window = whole panel" does no
   `FO2_*` / `NFSU2_*` environment variables (`FO2_FULLSCREEN=1`, `FO2_VIDEO=0`, `FO2_AUDIO_SAMPLES=512`,
   `FO2_RENDER=1920x1080`, ...); a variable that is already set in the environment wins.
 
-- **F3** shows the presents per second in the window title (the same toggle as Select + R3 / L2 + R2 on
-  the pad), **F12** (L1 + R2 on the pad) saves a PNG of the back buffer to `screenshots/` (the render thread
-  reads it back at the next present). Patch `0008-fps-title-screenshot.patch`; the key script also takes
-  `f3` and `f12`.
+- **F3** cycles the performance overlay (Select + R3 on the pad; see "Performance overlay" below),
+  **F12** (L1 + R2 on the pad) saves a PNG of the back buffer to `screenshots/` (the render thread
+  reads it back at the next present). Patch `0008-fps-title-screenshot.patch` (the window title counter it
+  had is gone, patch 0016); the key script also takes `f3` and `f12`.
 
 Checked on Linux (Wayland) and under Wine: the menu path and a frame at the track selection. The handheld
 (aarch64) keeps its fullscreen default.
@@ -587,3 +587,113 @@ the HUD round and centred, menus, intro video and car selection undistorted in t
 in the showroom the same shape as at 4:3. 4:3 is unchanged (factor 1). Known: full-screen 2D overlays (the
 darkening behind the "start race" box, "out of track", fades) cover only the 4:3 middle; at 32:9 the HUD is small in the middle
 (no anchoring to the screen edges). The Windows exe is built, not run.
+
+## Performance overlay (patch 0016, tools/recomp/dxvk/perf_overlay.cpp)
+
+**F3** (Select + R3 on the pad) cycles off -> frame rate -> everything; `FO2_PERF=0/1/2` picks the mode at start,
+`FO2_PERF_LOG=<file>` writes the numbers as CSV, one row per half second, overlay on or off (benchmarks, comparing
+builds). Top right, where a wide screen has room beside the game's 4:3 HUD. Shown:
+
+| Line | Meaning |
+|---|---|
+| FPS, ms | presents per second, average frame time (half-second window) |
+| 1% low, max | over the last two seconds: the 99th percentile frame time as a frame rate, the longest frame |
+| CPU game | the game thread per frame, less its waits for the render thread (previous Present, synchronous calls), Sleep and guest mutexes: the lifted code, its D3D9 calls, file reads |
+| CPU render | the render thread per frame (replaying the queued D3D9 calls into DXVK), less idle and Present |
+| GPU | timestamp queries at the start and end of each frame, read a few frames later (DXVK submits mostly at Present, so this is close to the frame's GPU work) |
+| wait | how long Present blocks: the GPU or the display (vsync) is the limit |
+| draws | draw calls per frame (instanced draws count per instance) |
+
+Then a frame time graph: newest right, scaled to a round time near twice the average; green up to 1.5x the average,
+yellow to 3x, red beyond (the stutters).
+
+Drawn by the render thread just before Present into the back buffer (so screenshots and frame dumps show it): DXVK's
+HUD font (Source Code Pro as a signed distance field, `external/dxvk/src/dxvk/hud/dxvk_hud_font.cpp`, compiled in
+its own namespace) on fixed-function D3D9, alpha-tested at the glyph edge with a lower threshold in black as outline.
+The game's state is saved in a `D3DSBT_ALL` state block made each frame (a state block is a losable resource: one
+kept alive would make the game's `Reset` fail). The bridge reports the end of Present (`fo2PerfAfterPresent`) and
+counts the draws; the wait counters are the existing `nfsWaitAdd` ones (`nfsWaitTotal`).
+
+L2 + R2 no longer toggles it (it toggled the old counter): with analog driving they are brake and throttle, held
+together at every burnout start.
+
+Seen headless at 1920x1080 on Linux and under Wine (Windows build): 100 FPS (the game's own cap), CPU game ~2.2 ms,
+CPU render ~0.25 ms, GPU ~0.6 ms, ~700-1300 draws in a race.
+
+## Pad button icons (patch 0017-pad-icons-and-display-mode, tools/recomp/data)
+
+The help bars ("<icon> SELECT  <icon> BACK", `GUI:SetHelpButtons` in the menu scripts) and in-race prompts draw by
+button number from a table of 26 sprites at 0x6D76C0, filled by 0x4A5EB0: 0-15 the console pads' buttons from
+`data/menu/control_keys` (`ps2_square` ... `ps2_r2`, `xbox_a` ... `xbox_trig_r`: the console versions' art, small and
+of the original Xbox), 16-21 the PC keys from `data/menu/pc_buttons` (Enter, Esc, Del, ragdoll, arrows), 22-25 the
+PS2 d-pad. The PC game only names 16-21. `setGuestButtonIcons` (guest_runtime.cpp) points those six at pad sprites,
+as the pad mapping sends those keys:
+
+| PC key | Xbox | PlayStation |
+|---|---|---|
+| Enter | A | cross |
+| Esc | B | circle |
+| Del (delete, highscores: the scripts' BUTTON_EXTRA) | Y | triangle |
+| ragdoll (the nitro key) | RB | R1 |
+| left / right arrow | d-pad left / right | d-pad left / right |
+
+The sprites are the runtime's own: Xbox Series and PS5 glyphs from Xelu's Free Controller & Key Prompts (CC0,
+`tools/recomp/data/pad_icons_src/`, LICENSE.txt there). `make_pad_icons.py` puts them into `pad_icons.dds` (512x512
+DXT5, 4x4 cells of 128 px, mip chain; the game's loader takes the DXT formats its own textures have, an A8R8G8B8 file
+gave sprites without texture) and `pad_icons.bed` (the game's sprite table format, 22 units a cell; the game's own pad
+buttons are 17), and packs both as `data/fo2recomp/` into `tools/recomp/data/fo2recomp/fo2recomp.bfs` (bfs2004b,
+tools/bfstool, 54 KB). The builds copy `fo2recomp/` beside the executable.
+
+An archive, as the game finds no loose files: once its archives are open (data.bfs ..., listed in the game folder's
+`filesystem` and `patch`), its file checks (0x54C610) and opens (0x41DB40) look in them only. At 0x520F7E in WinMain,
+after both lists, the game's own 0x54C2A0 (eax: path) adds `fo2recomp.bfs`; guest_files.inc serves that name from
+the folder beside the executable (the game folder is not written). At 0x4A610F, when 0x4A5EB0 has filled its table,
+the game's own `LoadUITexture` (0x4B6500) loads the sprites into a list of ours. Without the archive the console
+versions' icons stand in (LoadUITexture would end the game on a missing texture).
+
+The main loop picks the set from the input last used: a key or mouse button -> keyboard, a pad button or a stick /
+trigger pushed well out -> that pad (DualShock / DualSense: PlayStation, all others: Xbox); a pad present at start
+counts as used. `FO2_BUTTON_ICONS=keyboard/xbox/playstation` fixes it. The game clears and refills the table when it
+reloads it: a slot that no longer holds what was written is taken as the game's own again. Written only from the first
+frame on (before it, the image is not mapped).
+
+The top pad button now sends Delete in menus (`sdl_gamepad.h`), so what the bar shows on Y / triangle works (deleting
+a profile had no pad button before).
+
+## Display mode: the game's own, native on a first start (patch 0017-pad-icons-and-display-mode, tools/recomp/hooks.txt)
+
+At start the game loads `Savegame/device.cfg` (0x44F340), applies its defaults when there is none (0x450AA0: 1280x1024,
+highest details), picks the stored mode among each adapter's modes (the first one when it is not listed), then checks
+the file (0x44F580: language, sound driver, adapter GUID, mode with refresh rate). A file that fails gets the defaults
+again and is written back. Its setup dialog stored the GUID and the rate; it never runs here, so the file always held
+a zero GUID and 0 Hz, DXVK reported the Vulkan device UUID and 59/60 Hz: every start failed. The result was the mode
+found before the check: 1280x1024 on Windows, and on Linux whatever `run.sh` had written into the file from
+`FO2_RENDER` (320x200, the first mode, when the monitor did not list it). Detail settings changed in the game were lost
+at every start.
+
+- The bridge reports a zero adapter GUID and every mode at 0 Hz (the window system decides the rate, DXVK presents
+  into a window), each size once: the check passes and the game's settings stay.
+- 0x450DD4 (between the defaults and the lookup): a first start takes the primary display's native size in pixels
+  (SDL, a scaled desktop's points times its pixel density). `FO2_RENDER=WxH` forces a size at every start. Otherwise
+  the stored mode stays: the one chosen in the game's options. The bridge adds that mode to the adapter's list when the
+  monitor does not have it (a scaled desktop, a size above the monitor's: supersampling).
+- 0x450F3C (the check failed anyway): the defaults get the native size too, so the file written back has it.
+- A file from before (the failed check's 1280x1024) would now pass: `Savegame/device.cfg.recomp` marks a file set up
+  by this runtime; without it, the file is set up again once.
+- `run.sh` no longer writes `device.cfg` and no longer defaults `FO2_RENDER` to 1280x720.
+
+Checked headless with a 2560x1440 output, from a device.cfg of an earlier build (1280x1024, no marker): "Savegame/
+device.cfg from an older build: set up again", "Display mode 2560x1440 (the primary display (first start))"; the next
+start "Display mode 2560x1440 (Savegame/device.cfg)", no rejection. Icons checked in both styles, Linux and the
+Windows build under Wine.
+
+Why the picture still looked soft at 4K: it is 4K (one-pixel steps on the geometry), but the defaults have no
+anti-aliasing (MSAA 0 in device.cfg) and the 2006 textures are filtered without anisotropy. MSAA can now be chosen in
+the game and stays.
+
+## The 100 FPS cap
+
+The game's own. Its main loop (0x57E760) waits on QueryPerformanceCounter for the next 10 ms tick, and the
+simulation is a fixed 100 Hz step (0.01 s hard-wired at dozens of places in the cars' logic, upstream NOTES.md): one
+picture per tick. More frames would need the renderer to interpolate between two ticks (car and camera transforms),
+or the physics at another rate (all those constants); a higher cap alone only shows each tick twice.

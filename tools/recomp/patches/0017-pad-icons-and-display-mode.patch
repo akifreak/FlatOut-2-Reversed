@@ -1,0 +1,416 @@
+--- a/runtime/guest/d3d9_bridge.cpp
++++ b/runtime/guest/d3d9_bridge.cpp
+@@ -8,6 +8,7 @@
+ #include <type_traits>
+ #include <unordered_map>
+ #include <unordered_set>
++#include <vector>
+ #include <cstring>
+ #include <stdexcept>
+ #ifdef __ANDROID__
+@@ -24,6 +25,8 @@
+ extern "C" void dxvkAndroidSetWindow(ANativeWindow* window);
+ extern "C" HWND dxvkAndroidGetWindowHandle();
+ extern "C" void dxvkHostBackBufferSize(unsigned w, unsigned h);   // dxvk_host.cpp: the window follows the picture's size
++void fo2NoteBackBuffer(uint32_t width,uint32_t height);           // guest_runtime.cpp: the widescreen code's size
++bool fo2WantedMode(uint32_t& width,uint32_t& height);             // guest_runtime.cpp: FO2_RENDER or the primary display
+ extern "C" void dxvkAndroidSetRenderSize(uint32_t width,uint32_t height);
+ 
+ #if !defined(NFS_R36S)
+@@ -200,11 +203,36 @@
+     if(!logged){logged=true;NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","D3D9 game back buffers %u -> host %u",requested,count);}
+     return count;
+ }
++// An adapter's modes in one format as the game sees them (cases 6 and 7 below): DXVK's, at 0 Hz, each size once,
++// plus the wanted mode when missing; smallest first, as DXVK lists them.
++const std::vector<D3DDISPLAYMODE>& guestAdapterModes(IDirect3D9* d3d,UINT adapter,D3DFORMAT format){
++    static std::mutex lock;
++    static std::map<std::pair<UINT,D3DFORMAT>,std::vector<D3DDISPLAYMODE>> lists;
++    std::lock_guard<std::mutex> guard(lock);
++    auto found=lists.find({adapter,format});
++    if(found!=lists.end())return found->second;
++    std::vector<D3DDISPLAYMODE>& modes=lists[{adapter,format}];
++    const UINT count=d3d->GetAdapterModeCount(adapter,format);
++    for(UINT i=0;i<count;++i){
++        D3DDISPLAYMODE mode{};
++        if(FAILED(d3d->EnumAdapterModes(adapter,format,i,&mode)))continue;
++        mode.RefreshRate=0;
++        if(std::none_of(modes.begin(),modes.end(),[&](const D3DDISPLAYMODE& m){return m.Width==mode.Width&&m.Height==mode.Height;}))modes.push_back(mode);
++    }
++    uint32_t width=0,height=0;
++    if(!modes.empty()&&fo2WantedMode(width,height)&&
++       std::none_of(modes.begin(),modes.end(),[&](const D3DDISPLAYMODE& m){return m.Width==width&&m.Height==height;})){
++        modes.push_back(D3DDISPLAYMODE{width,height,0,format});
++        NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","Adapter %u: %ux%u added to its modes",adapter,width,height);
++    }
++    std::stable_sort(modes.begin(),modes.end(),[](const D3DDISPLAYMODE& a,const D3DDISPLAYMODE& b){return uint64_t(a.Width)*a.Height<uint64_t(b.Width)*b.Height;});
++    return modes;
++}
+ D3DPRESENT_PARAMETERS presentation(uint32_t address){
+     auto p=static_cast<const uint32_t*>(pointer(address));if(!p)throw std::runtime_error("Null D3D9 presentation parameters");
+     D3DPRESENT_PARAMETERS result{};result.BackBufferWidth=p[0];result.BackBufferHeight=p[1];result.BackBufferFormat=static_cast<D3DFORMAT>(p[2]);result.BackBufferCount=hostBackBufferCount(p[3]);
+     result.MultiSampleType=static_cast<D3DMULTISAMPLE_TYPE>(p[4]);result.MultiSampleQuality=p[5];result.SwapEffect=static_cast<D3DSWAPEFFECT>(p[6]);result.hDeviceWindow=dxvkAndroidGetWindowHandle();
+-    result.Windowed=TRUE;dxvkHostBackBufferSize(p[0],p[1]);/* SDL owns window/fullscreen (F11): DXVK presents into the window */result.EnableAutoDepthStencil=p[9];result.AutoDepthStencilFormat=static_cast<D3DFORMAT>(p[10]);result.Flags=p[11];result.FullScreen_RefreshRateInHz=0;result.PresentationInterval=D3DPRESENT_INTERVAL_IMMEDIATE;return result;
++    result.Windowed=TRUE;dxvkHostBackBufferSize(p[0],p[1]);fo2NoteBackBuffer(p[0],p[1]);/* SDL owns window/fullscreen (F11): DXVK presents into the window */result.EnableAutoDepthStencil=p[9];result.AutoDepthStencilFormat=static_cast<D3DFORMAT>(p[10]);result.Flags=p[11];result.FullScreen_RefreshRateInHz=0;result.PresentationInterval=D3DPRESENT_INTERVAL_IMMEDIATE;return result;
+ }
+ #include "d3d9_locks.inc"
+ bool compressedFormat(D3DFORMAT format){return format>=D3DFMT_DXT1&&format<=D3DFMT_DXT5;}
+@@ -394,9 +422,21 @@
+         switch(method){
+         case 3:*argumentCount=2;return D3DERR_NOTAVAILABLE;
+         case 4:*argumentCount=1;return d3d->GetAdapterCount();
+-        case 5:*argumentCount=4;return d3d->GetAdapterIdentifier(args[1],args[2],static_cast<D3DADAPTER_IDENTIFIER9*>(pointer(args[3])));
+-        case 6:*argumentCount=3;return d3d->GetAdapterModeCount(args[1],static_cast<D3DFORMAT>(args[2]));
+-        case 7:*argumentCount=5;return d3d->EnumAdapterModes(args[1],static_cast<D3DFORMAT>(args[2]),args[3],static_cast<D3DDISPLAYMODE*>(pointer(args[4])));
++        // FlatOut 2 keeps the adapter's GUID and the mode's refresh rate in Savegame/device.cfg and rejects the file
++        // when they differ (0x44F580). Its setup dialog stored them, which never runs here: the file held a zero
++        // GUID and 0 Hz, and every start fell back to the defaults (guest_runtime.cpp, "Display mode"). So the
++        // adapters report a zero GUID and the modes 0 Hz (the window system decides the rate; DXVK presents into
++        // a window). The mode list also has the mode the game should find (FO2_RENDER or the primary display's
++        // native size) when the monitor does not list it: a scaled desktop, a size above the monitor's.
++        case 5:{*argumentCount=4;auto identifier=static_cast<D3DADAPTER_IDENTIFIER9*>(pointer(args[3]));
++            const HRESULT status=d3d->GetAdapterIdentifier(args[1],args[2],identifier);
++            if(SUCCEEDED(status)&&identifier)identifier->DeviceIdentifier=GUID{};
++            return status;}
++        case 6:*argumentCount=3;return UINT(guestAdapterModes(d3d,args[1],static_cast<D3DFORMAT>(args[2])).size());
++        case 7:{*argumentCount=5;const auto& modes=guestAdapterModes(d3d,args[1],static_cast<D3DFORMAT>(args[2]));
++            auto mode=static_cast<D3DDISPLAYMODE*>(pointer(args[4]));
++            if(args[3]>=modes.size()||!mode)return D3DERR_INVALIDCALL;
++            *mode=modes[args[3]];return D3D_OK;}
+         case 8:*argumentCount=3;return d3d->GetAdapterDisplayMode(args[1],static_cast<D3DDISPLAYMODE*>(pointer(args[2])));
+         case 9:*argumentCount=6;return d3d->CheckDeviceType(args[1],static_cast<D3DDEVTYPE>(args[2]),static_cast<D3DFORMAT>(args[3]),static_cast<D3DFORMAT>(args[4]),args[5]);
+         case 10:{*argumentCount=7;auto format=static_cast<D3DFORMAT>(args[6]);auto type=static_cast<D3DRESOURCETYPE>(args[5]);
+@@ -424,7 +464,7 @@
+             if(!window)return D3DERR_DEVICELOST;
+             D3DPRESENT_PARAMETERS parameters{};parameters.BackBufferWidth=p[0];parameters.BackBufferHeight=p[1];parameters.BackBufferFormat=static_cast<D3DFORMAT>(p[2]);parameters.BackBufferCount=hostBackBufferCount(p[3]);
+             parameters.MultiSampleType=static_cast<D3DMULTISAMPLE_TYPE>(p[4]);parameters.MultiSampleQuality=p[5];parameters.SwapEffect=static_cast<D3DSWAPEFFECT>(p[6]);parameters.hDeviceWindow=window;
+-            parameters.Windowed=TRUE;dxvkHostBackBufferSize(p[0],p[1]);parameters.EnableAutoDepthStencil=p[9];parameters.AutoDepthStencilFormat=static_cast<D3DFORMAT>(p[10]);parameters.Flags=p[11];parameters.FullScreen_RefreshRateInHz=0;parameters.PresentationInterval=D3DPRESENT_INTERVAL_IMMEDIATE;
++            parameters.Windowed=TRUE;dxvkHostBackBufferSize(p[0],p[1]);fo2NoteBackBuffer(p[0],p[1]);parameters.EnableAutoDepthStencil=p[9];parameters.AutoDepthStencilFormat=static_cast<D3DFORMAT>(p[10]);parameters.Flags=p[11];parameters.FullScreen_RefreshRateInHz=0;parameters.PresentationInterval=D3DPRESENT_INTERVAL_IMMEDIATE;
+             IDirect3DDevice9* device=nullptr;HRESULT status=d3d->CreateDevice(args[1],static_cast<D3DDEVTYPE>(args[2]),window,args[4],&parameters,&device);
+             NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","D3D9 backbuffer %ux%u CreateDevice result=%08x",parameters.BackBufferWidth,parameters.BackBufferHeight,uint32_t(status));
+             // Without a device the game carries on and faults later in its own
+--- a/runtime/guest/guest_files.inc
++++ b/runtime/guest/guest_files.inc
+@@ -17,6 +17,9 @@
+     else {if(!guest.empty()&&guest.front()=='/')guest.erase(0,1);else{auto current=guestWorkingDirectory.substr(8);std::replace(current.begin(),current.end(),'\\','/');if(!current.empty())guest=current+"/"+guest;}}
+     auto relative=std::filesystem::path(guest).lexically_normal();for(const auto& part:relative)if(part=="..")throw GuestStop("Guest path leaves nfsu2: "+guest);
+     const std::string cacheKey=lower(relative.generic_string());
++    // fo2recomp.bfs: the runtime's own archive (its pad button icons), from the folder beside the executable
++    // (setGuestRecompData, guest_runtime.cpp); the game folder is not written for it.
++    if(cacheKey=="fo2recomp.bfs"&&!hostRecompData.empty())return std::filesystem::path(hostRecompData)/cacheKey;
+     {std::lock_guard<std::mutex> lock(resolvedGamePathsMutex);auto cached=resolvedGamePaths.find(cacheKey);if(cached!=resolvedGamePaths.end())return cached->second;}
+     auto result=std::filesystem::path(hostGameRoot);bool everyPartExists=true;
+     for(const auto& part:relative){if(part==".")continue;std::error_code error;bool found=false;
+--- a/runtime/guest/guest_runtime.cpp
++++ b/runtime/guest/guest_runtime.cpp
+@@ -97,6 +97,7 @@
+ namespace {
+ std::atomic<uint32_t> displayWidth{1280},displayHeight{720};
+ std::atomic<uint32_t> renderWidth{0},renderHeight{0};
++std::atomic<uint32_t> desktopWidth{0},desktopHeight{0};
+ std::atomic<unsigned> frameLimit{0};
+ std::string hex(uint32_t va) {
+     std::ostringstream out; out << "0x" << std::hex << std::setw(8) << std::setfill('0') << va;
+@@ -240,6 +241,7 @@
+ // plain globals, not thread_local, which cost a TLS descriptor call per COM call.
+ thread_local uint32_t lastImport{};
+ std::string hostGameRoot;
++std::string hostRecompData;   // the folder of the runtime's own game files (fo2recomp.bfs, guest_files.inc)
+ std::string guestLanguage="Spanish";
+ bool guestWidescreen=true;
+ std::atomic<bool> stopRequested{false};
+@@ -1654,6 +1656,92 @@
+         else wf(o+at,0.0f);
+     }
+ }
++// Display mode. At start the game loads Savegame/device.cfg (0x44F340), applies its defaults when there is none
++// (0x450AA0: 1280x1024 on any capable adapter), picks the stored mode among each adapter's modes (the first mode when
++// it is not listed), then checks the file (0x44F580: language, sound driver, adapter GUID, mode with refresh rate);
++// a file that fails gets the defaults again and is written back. With DXVK the check always failed (the adapter GUID
++// and the refresh rate were never stored, see d3d9_bridge.cpp), so the game started at 1280x1024 on Windows and
++// at whatever run.sh had written on Linux (320x200, the first mode, when the monitor did not list it).
++// At 0x450DD4, between the defaults and the lookup: a first start (edi = 1) takes the primary display's native size;
++// FO2_RENDER=WxH, when set, takes its place at every start. Otherwise the stored mode stays: what was chosen in the
++// game's options.
++void setGuestDesktopSize(unsigned width,unsigned height){desktopWidth=width;desktopHeight=height;}
++void setGuestRecompData(const std::string& folder){hostRecompData=folder;}
++// The runtime's own game files: fo2recomp.bfs beside the executable (tools/recomp/data/make_pad_icons.py), an archive
++// in the game's own format. Once the game has its archives (data.bfs ..., the "filesystem" and "patch" lists), it
++// looks files up in them only: a loose file is not found (0x54C610, 0x41DB40). At 0x520F7E in WinMain, when both lists
++// are loaded, the game's own 0x54C2A0 (eax: archive path) adds this one too. The guest sees it as fo2recomp.bfs in the
++// game folder (guest_files.inc), its files as data/fo2recomp/.
++static bool fo2RecompArchive=false;
++static void fo2AddRecompArchive(){
++    std::error_code error;
++    if(hostRecompData.empty()||!std::filesystem::exists(std::filesystem::path(hostRecompData)/"fo2recomp.bfs",error)){
++        NFS_RUNTIME_LOG(ANDROID_LOG_WARN,"NFSU2","No %s/fo2recomp.bfs: no pad icons of the runtime's own",hostRecompData.c_str());
++        return;
++    }
++    static const char name[]="fo2recomp.bfs";
++    const uint32_t at=allocate(sizeof name);std::memcpy(ptr(at,sizeof name),name,sizeof name);
++    const uint32_t eax=g_eax;g_eax=at;callGuest(0x0054C2A0u,{});g_eax=eax;
++    fo2RecompArchive=true;
++    NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","Archive %s/fo2recomp.bfs added",hostRecompData.c_str());
++}
++// The runtime's pad icons (data/fo2recomp/pad_icons.dds / .bed in fo2recomp.bfs): loaded at 0x4A610F, when 0x4A5EB0
++// has filled the game's own icon table, by the game's LoadUITexture (0x4B6500, stdcall: sprite manager, folder,
++// name, {name, slot}... list, 1, 2) into fo2PadIconSlots, in the order of fo2PadIconNames. setGuestButtonIcons takes
++// them over the console versions' icons when they are there.
++static const char* const fo2PadIconNames[]={"xbox_a","xbox_b","xbox_y","xbox_x","xbox_rb","xbox_dpad_left","xbox_dpad_right",
++                                            "ps_cross","ps_circle","ps_triangle","ps_square","ps_r1","ps_dpad_left","ps_dpad_right"};
++constexpr uint32_t fo2PadIconCount=sizeof fo2PadIconNames/sizeof *fo2PadIconNames;
++static uint32_t fo2PadIconSlots=0;
++static std::atomic<uint32_t> fo2PadIconGeneration{0};   // counts the loads: setGuestButtonIcons applies them again
++static void fo2LoadPadIcons(){
++    if(!fo2RecompArchive)return;   // the console versions' icons stand in (LoadUITexture ends the game on a missing texture)
++    static uint32_t list=0,directory=0,name=0;
++    if(!list){
++        auto text=[](const char* value){const uint32_t at=allocate(uint32_t(std::strlen(value))+1);std::memcpy(ptr(at,uint32_t(std::strlen(value))+1),value,std::strlen(value)+1);return at;};
++        directory=text("data/fo2recomp");name=text("pad_icons");
++        fo2PadIconSlots=allocate(4*fo2PadIconCount);
++        list=allocate(8*(fo2PadIconCount+1));
++        for(uint32_t i=0;i<fo2PadIconCount;++i){write32(list+8*i,text(fo2PadIconNames[i]));write32(list+8*i+4,fo2PadIconSlots+4*i);}
++        write32(list+8*fo2PadIconCount,0);write32(list+8*fo2PadIconCount+4,0);
++    }
++    for(uint32_t i=0;i<fo2PadIconCount;++i)write32(fo2PadIconSlots+4*i,0);
++    callGuest(0x004B6500u,{read32(0x008E8478u),directory,name,list,1,2});
++    uint32_t loaded=0;for(uint32_t i=0;i<fo2PadIconCount;++i)if(read32(fo2PadIconSlots+4*i))++loaded;
++    ++fo2PadIconGeneration;
++    NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","Pad icons: %u of %u loaded",loaded,fo2PadIconCount);
++}
++static bool fo2ForcedMode(uint32_t& width,uint32_t& height){
++    const char* e=std::getenv("FO2_RENDER");unsigned w=0,h=0;
++    if(!e||std::sscanf(e,"%ux%u",&w,&h)!=2||w<512||h<384||w>16384||h>16384)return false;
++    width=w;height=h;return true;
++}
++// The mode the game should find among the adapter's (d3d9_bridge.cpp adds it when the monitor does not list it).
++bool fo2WantedMode(uint32_t& width,uint32_t& height){
++    if(fo2ForcedMode(width,height))return true;
++    width=desktopWidth;height=desktopHeight;return width&&height;
++}
++// A device.cfg from before this fix holds the defaults the failed check wrote (1280x1024), which now pass the check:
++// Savegame/device.cfg.recomp marks a file set up here. Without it, the file is taken as a first start once, and the
++// setup flag ([esp+0x68], the "-setup" path) makes the game write the new mode back right away.
++static void fo2ChooseDisplayMode(bool defaults,bool atStart=false){
++    uint32_t w=0,h=0;const char* why=nullptr;
++    if(atStart){
++        std::error_code error;
++        const auto marker=gamePath("Savegame/device.cfg.recomp");
++        if(!std::filesystem::exists(marker,error)){
++            if(!defaults){defaults=true;write32(g_esp+0x68,1);NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","Savegame/device.cfg from an older build: set up again");}
++            if(FILE* f=std::fopen(marker.string().c_str(),"w")){std::fputs("Savegame/device.cfg was set up by the recompiled runtime (display mode: guest_runtime.cpp)\n",f);std::fclose(f);}
++        }
++    }
++    if(fo2ForcedMode(w,h))why="FO2_RENDER";
++    else if(defaults){w=desktopWidth;h=desktopHeight;why="the primary display (first start)";}
++    if(why&&w&&h){write32(0x006D68E8u,w);write32(0x006D68ECu,h);write32(0x006D68F0u,32);}
++    NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","Display mode %ux%u (%s)",read32(0x006D68E8u),read32(0x006D68ECu),why?why:"Savegame/device.cfg");
++}
++// Called by the bridge with every back buffer the game creates (CreateDevice, Reset): the size the widescreen
++// code works with.
++void fo2NoteBackBuffer(uint32_t width,uint32_t height){if(width&&height){renderWidth=width;renderHeight=height;}}
+ // Widescreen. 0x5A7130 (ecx = the screen, [esp+4] = frustum {left, right, bottom, top, near, far, ortho}) turns
+ // every projection of the game into its matrix, perspective (ortho 0) and orthographic (1) alike. The game
+ // knows only 4:3: the frustum keeps that shape whatever the back buffer is, so a wide screen got it stretched.
+@@ -1724,6 +1812,11 @@
+         if(!fo2_video_available())write32(0x8DA61Cu,0);
+     }
+     else if(va==0x0041A7F0u)fo2EngineSoundGuard();
++    else if(va==0x00450DD4u)fo2ChooseDisplayMode(g_edi!=0,true);   // edi: no valid device.cfg, the defaults were applied
++    else if(va==0x004A610Fu)fo2LoadPadIcons();
++    else if(va==0x00520F7Eu)fo2AddRecompArchive();
++    // the file failed the game's check and got the defaults again (written back next): the wanted mode instead of 1280x1024
++    else if(va==0x00450F3Cu){NFS_RUNTIME_LOG(ANDROID_LOG_WARN,"NFSU2","Savegame/device.cfg rejected by the game's check: defaults");fo2ChooseDisplayMode(true);}
+     else if(va==0x005A7130u)fo2WidescreenFrustum();
+     else if(va==0x005AB445u)fo2Widescreen2DBegin();
+     else if(va==0x005AB49Au)fo2Widescreen2DEnd();
+@@ -1790,6 +1883,50 @@
+     if(!on||!memory)return false;
+     return read32(0x008DBE34u)==1u||read32(0x008DA4ECu)==1u;
+ }
++// Button icons. FUN_004A5EB0 fills a table of 26 sprites at 0x6D76C0 that the help bars ("<icon> SELECT  <icon> BACK",
++// GUI:SetHelpButtons) and the in-race prompts draw by button number: 0-15 the console pads' buttons from
++// data/menu/control_keys (ps2_square, ps2_cross, ps2_circle, ps2_triangle, ps2_l1, ps2_r1, ps2_l2, ps2_r2, xbox_a, xbox_b,
++// xbox_x, xbox_y, xbox_black, xbox_white, xbox_trig_l, xbox_trig_r), 16-21 the PC keys from data/menu/pc_buttons
++// (enter, esc, delete, ragdoll, left arrow, right arrow), 22-25 the PS2 d-pad (up, down, left, right). The PC game only
++// ever names 16-21; for a pad they get the pad's sprites (the runtime's own, fo2LoadPadIcons, else the console
++// versions'), as the pad mapping (host/sdl_gamepad.h) sends those keys:
++// bottom = Enter, right = Escape, top = Delete, R1 = the nitro / ragdoll key, d-pad = the arrows. FUN_004A5EB0 clears
++// and refills the table when it runs again: a slot that no longer holds what was written here is the game's own again.
++void setGuestButtonIcons(int style){
++    static uint32_t original[6],written[6];
++    static bool saved=false;
++    static int applied=0;
++    static uint32_t appliedGeneration=0;
++    if(!memory)return;
++    constexpr uint32_t table=0x006D76C0u;
++    bool reloaded=!saved;
++    for(int i=0;i<6&&!reloaded;++i)if(read32(table+4*(16+i))!=written[i])reloaded=true;
++    if(reloaded){
++        for(int i=0;i<6;++i)original[i]=read32(table+4*(16+i));
++        if(!original[0])return;   // not loaded yet
++        std::memcpy(written,original,sizeof written);saved=true;applied=0;
++    }
++    const uint32_t generation=fo2PadIconGeneration.load();
++    if(style==applied&&generation==appliedGeneration)return;
++    appliedGeneration=generation;
++    // the runtime's icons (fo2PadIconNames) when loaded, else the console versions' from the game's own table
++    //                                  enter esc del ragdoll left right
++    static const int ownXbox[6]    ={ 0,  1,  2,  4,  5,  6};   // A B Y RB, the d-pad's left / right
++    static const int ownPs[6]      ={ 7,  8,  9, 11, 12, 13};   // cross circle triangle R1
++    static const int xbox[6]       ={ 8,  9, 11, 15, 24, 25};   // A B Y, "R", the PS2 d-pad arrows
++    static const int playstation[6]={ 1,  2,  3,  5, 24, 25};   // cross circle triangle R1
++    for(int i=0;i<6;++i){
++        uint32_t sprite=original[i];
++        if(style==1||style==2){
++            uint32_t pad=fo2PadIconSlots?read32(fo2PadIconSlots+4*(style==1?ownXbox[i]:ownPs[i])):0;
++            if(!pad)pad=read32(table+4*(style==1?xbox[i]:playstation[i]));
++            if(pad)sprite=pad;
++        }
++        write32(table+4*(16+i),sprite);written[i]=sprite;
++    }
++    applied=style;
++    NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","Button icons: %s",style==1?"Xbox":style==2?"PlayStation":"keyboard");
++}
+ bool fo2InRace(){
+     const int64_t last=lastRacePhysics.load(std::memory_order_relaxed);
+     const bool stepping=last&&std::chrono::steady_clock::now().time_since_epoch().count()-last<int64_t(std::chrono::nanoseconds(std::chrono::milliseconds(300)).count());
+--- a/runtime/guest/guest_runtime.h
++++ b/runtime/guest/guest_runtime.h
+@@ -12,6 +12,13 @@
+ void clearGuestInput();
+ bool guestDrivingControls();
+ bool fo2InRace();   // FlatOut 2's physics stepped in the last 300 ms (config/hooks.txt 0x56C850)
++// The keys shown in the game's help bars: 0 the keyboard's (Enter, Esc, Del, ...), 1 Xbox, 2 PlayStation buttons.
++// Called every frame by the main loop (it re-applies the icons after the game reloads them).
++void setGuestButtonIcons(int style);
++// The primary display's size in pixels (host, before the guest boots): the display mode of a first start.
++void setGuestDesktopSize(unsigned width,unsigned height);
++// The folder of the runtime's own game files (pad icons), read by the game as data/fo2recomp/.
++void setGuestRecompData(const std::string& folder);
+ // Physical gamepad seen by the game as a DirectInput joystick: axes X, Y, Z
+ // (triggers), Rx, Ry, Rz in -1..1; buttons A B X Y LB RB Back Start LS RS as bits.
+ void setGuestPad(const float axes[6],uint32_t buttons,int hatX,int hatY);
+--- a/runtime/host/main.cpp
++++ b/runtime/host/main.cpp
+@@ -5,6 +5,7 @@
+ extern "C" void __gcov_dump(void) __attribute__((weak));  // libgcov, -fprofile-generate builds only
+ extern "C" int __llvm_profile_write_file(void) __attribute__((weak));  // clang profile runtime (pgo_clang_vm.sh gen)
+ #include <cstdlib>
++#include <cmath>
+ #include <cstring>
+ #include <string>
+ #include <vector>
+@@ -41,6 +42,26 @@
+ 
+ namespace {
+ 
++// The button icons of the game's help bars follow the input last used (setGuestButtonIcons): a key or a mouse
++// button gives the keyboard's, a pad button or a stick / trigger pushed well out the pad's (PlayStation for
++// DualShock / DualSense, Xbox for all others). FO2_BUTTON_ICONS=keyboard / xbox / playstation: always those.
++int g_buttonIcons = 0;
++int fixedButtonIcons() {
++    static const int fixed = [] {
++        const char* e = std::getenv("FO2_BUTTON_ICONS");
++        if (!e) return -1;
++        const std::string v = e;
++        return v == "keyboard" ? 0 : v == "xbox" ? 1 : v == "playstation" ? 2 : -1;
++    }();
++    return fixed;
++}
++int padIcons(SDL_Gamepad* pad) {
++    switch (pad ? SDL_GetGamepadType(pad) : SDL_GAMEPAD_TYPE_UNKNOWN) {
++        case SDL_GAMEPAD_TYPE_PS3: case SDL_GAMEPAD_TYPE_PS4: case SDL_GAMEPAD_TYPE_PS5: return 2;
++        default: return 1;
++    }
++}
++
+ constexpr uint32_t R36S_SCREEN_WIDTH = 640;   // fallback when the display mode can't be read
+ constexpr uint32_t R36S_SCREEN_HEIGHT = 480;
+ 
+@@ -587,6 +608,17 @@
+     }
+     nfsInstallCrashHandler();   // after SDL_Init: the report goes to the log
+     chooseResolution(config);
++    {   // the primary display's native size in pixels (a scaled desktop reports its size in points): the game's
++        // display mode on a first start (guest_runtime.cpp, "Display mode")
++        const SDL_DisplayMode* desktop = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
++        if (desktop && desktop->w > 0 && desktop->h > 0) {
++            const float density = desktop->pixel_density > 0 ? desktop->pixel_density : 1.0f;
++            const unsigned w = unsigned(std::lround(desktop->w * density)), h = unsigned(std::lround(desktop->h * density));
++            setGuestDesktopSize(w, h);
++            std::printf("[NFSU2] primary display %ux%u pixels\n", w, h);
++        }
++    }
++    if (const char* base = SDL_GetBasePath()) setGuestRecompData(std::string(base) + "fo2recomp");   // beside the executable: fo2recomp.bfs, the pad icons
+     g_nfsScreenRotation = config.rotation;
+     {
+         // set by ports/r36s/compat/glibc_compat.c (absent in builds linked without it)
+@@ -618,6 +650,7 @@
+         for (int i = 0; ids && i < count && !controller; ++i) controller = openPad(ids[i]);
+         SDL_free(ids);
+     }
++    if (controller) g_buttonIcons = padIcons(controller);   // a pad at start: it is what will be played with
+ 
+     setvbuf(stdout, nullptr, _IONBF, 0);
+     setvbuf(stderr, nullptr, _IONBF, 0);
+@@ -924,6 +957,8 @@
+                 SDL_SetWindowPosition(g_window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+             }
+         }
++        // (from the first frame on: before it, the game's image is not mapped yet)
++        if (getD3D9PresentCount()) setGuestButtonIcons(fixedButtonIcons() >= 0 ? fixedButtonIcons() : g_buttonIcons);
+         SDL_Event event;
+         while (SDL_PollEvent(&event)) {
+             switch (event.type) {
+@@ -951,6 +986,7 @@
+                     break;
+ 
+                 case SDL_EVENT_GAMEPAD_AXIS_MOTION:
++                    if (std::abs(int(event.gaxis.value)) > 20000) g_buttonIcons = padIcons(SDL_GetGamepadFromID(event.gaxis.which));
+                     if (vkbdHandleAxis(event.gaxis.axis, normalizeAxis(event.gaxis.value))) break;
+                     g_gamepad.axis(event.gaxis.axis, event.gaxis.value, fo2InRace(), padSetKey);
+                     publishGamepad();
+@@ -959,6 +995,7 @@
+                 case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+                 case SDL_EVENT_GAMEPAD_BUTTON_UP: {
+                     const bool down = (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN);
++                    if (down) g_buttonIcons = padIcons(SDL_GetGamepadFromID(event.gbutton.which));
+                     // FO2_SWAP_ABXY=1: this console's mapping reports A/B and X/Y the other way round (launcher, per console)
+                     if (swapAbxy()) {
+                         uint8_t& b = event.gbutton.button;
+@@ -985,9 +1022,14 @@
+                     break;
+                 }
+ 
++                case SDL_EVENT_MOUSE_BUTTON_DOWN:
++                    g_buttonIcons = 0;
++                    break;
++
+                 case SDL_EVENT_KEY_DOWN:
+                 case SDL_EVENT_KEY_UP: {
+                     bool down = (event.type == SDL_EVENT_KEY_DOWN);
++                    if (down) g_buttonIcons = 0;
+                     // F11 and Alt+Enter: window <-> borderless fullscreen (not for the game)
+                     // F3: performance overlay (off, frame rate, everything), F12: screenshot (screenshots/*.png)
+                     if (event.key.key == SDLK_F3 || event.key.key == SDLK_F12) {
+--- a/runtime/host/sdl_gamepad.h
++++ b/runtime/host/sdl_gamepad.h
+@@ -153,7 +153,8 @@
+     // laid out like an Xbox pad. The buttons are named by position (SDL): on the RG34XX-SP the bottom one (A
+     // here) is labelled B, the right one (B here) A, the left one (X) Y and the top one (Y) X. `driving` is
+     // fo2InRace() (the physics ran in the last 300 ms; a race's pause menu counts as a menu).
+-    //   menus: d-pad / left stick = arrows, bottom = Enter (select), right = Escape (back), Start = Escape
++    //   menus: d-pad / left stick = arrows, bottom = Enter (select), right = Escape (back), Start = Escape,
++    //          top = Delete (a profile, a saved game: the help bar shows Y / triangle for it)
+     //   race:  bottom = Up (accelerate) + Enter, left = Down (brake / reverse), right = Space (handbrake),
+     //          d-pad / stick left-right = steer, R1 = Left Ctrl (nitro), top = R (reset car),
+     //          Select = C (camera), Start = Escape (pause), R2 / L2 = A / Z (manual gearbox up / down)
+@@ -200,6 +201,7 @@
+                 want[0xd0] = buttons_[Down] || past(stickY_, 0xd0);
+                 want[0x1c] = buttons_[A];
+                 want[0x01] = want[0x01] || buttons_[B];
++                want[0xd3] = buttons_[Y];
+             }
+             driving_ = driving;
+             for (unsigned scan = 0; scan < 256; ++scan)

@@ -101,6 +101,7 @@ extern "C" bool nfsIsGameThread() {
     return tid == g_gameTid.load(std::memory_order_relaxed);
 }
 extern "C" void nfsWaitAdd(int kind, uint64_t ns) { g_waitNs[kind].fetch_add(ns, std::memory_order_relaxed); }
+extern "C" uint64_t nfsWaitTotal(int kind) { return g_waitNs[kind].load(std::memory_order_relaxed); }   // perf_overlay.cpp
 extern "C" void nfsCsWait(uint32_t address, uint64_t ns) {
     std::lock_guard<std::mutex> l(g_csWaitMutex);
     g_csWait[address] += ns;
@@ -108,11 +109,10 @@ extern "C" void nfsCsWait(uint32_t address, uint64_t ns) {
 extern "C" void nfsSetPaceOnGameThread(bool) {}
 extern "C" void nfsEmulatePace() {}   // the handheld speed model has no use here
 
-// The frame counter shows in the window title (main.cpp reads dxvkHostFpsCounterOn); a screenshot is a PNG of the
-// back buffer in screenshots/, written by the render thread at the next present (dxvkMaybeDumpFrame).
-namespace { std::atomic<bool> g_fpsCounter{false}, g_shotPending{false}; }
-bool toggleD3D9FpsCounter() { g_fpsCounter = !g_fpsCounter.load(); return g_fpsCounter; }
-extern "C" bool dxvkHostFpsCounterOn() { return g_fpsCounter.load(); }
+// The frame counter (F3) is the performance overlay (perf_overlay.cpp); a screenshot is a PNG of the back buffer in
+// screenshots/, written by the render thread at the next present (dxvkMaybeDumpFrame).
+namespace { std::atomic<bool> g_shotPending{false}; }
+extern "C" void fo2PerfBeforePresent(IDirect3DDevice9* device);   // perf_overlay.cpp
 void requestD3D9Screenshot() { g_shotPending = true; }
 extern "C" void d3d9AddNotice(const char* text, uint32_t, int) { if (text) std::printf("[FO2] %s\n", text); }
 
@@ -151,6 +151,7 @@ static void makeDir(const char* name) {
 }
 
 void dxvkMaybeDumpFrame(IDirect3DDevice9* device, uint32_t frame) {
+    fo2PerfBeforePresent(device);   // the overlay first: screenshots and dumps show it when it is on
     if (g_shotPending.exchange(false)) {
         readBackBuffer(device, [&](const D3DSURFACE_DESC& desc, const D3DLOCKED_RECT& lr) {
             makeDir("screenshots");
