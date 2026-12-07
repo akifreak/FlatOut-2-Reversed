@@ -1,13 +1,13 @@
 --- a/runtime/guest/guest_runtime.cpp
 +++ b/runtime/guest/guest_runtime.cpp
-@@ -1654,6 +1654,61 @@
+@@ -1654,6 +1654,65 @@
          else wf(o+at,0.0f);
      }
  }
 +// Widescreen. 0x5A7130 (ecx = the screen, [esp+4] = frustum {left, right, bottom, top, near, far, ortho}) turns
 +// every projection of the game into its matrix, perspective (ortho 0) and orthographic (1) alike. The game
 +// knows only 4:3: the frustum keeps that shape whatever the back buffer is, so a wide screen got it stretched.
-+// A frustum of 4:3 shape (8:3 split screen) is widened about its centre by (screen aspect) / (4:3), on a copy
++// A frustum of 4:3 shape or a little wider (8:3 split screen) is widened about its centre by (screen aspect) / (4:3), on a copy
 +// the argument is pointed to (the caller's own frustum is not changed).
 +static uint32_t fo2Viewport2D=0;       // guest D3DVIEWPORT9 x2: the saved one, the 4:3 one
 +static bool fo2Viewport2DSet=false;
@@ -21,7 +21,11 @@
 +    for(int i=0;i<7;++i){const uint32_t raw=read32(frustum+4*i);std::memcpy(&f[i],&raw,4);}
 +    const uint32_t ortho=read32(frustum+24);   // 1: orthographic (the shadow maps)
 +    const float width=f[1]-f[0],height=f[3]-f[2],ratio=height!=0.0f?width/height:0.0f;
-+    const bool base=std::fabs(std::fabs(ratio)-4.0f/3.0f)<0.002f||std::fabs(std::fabs(ratio)-8.0f/3.0f)<0.004f;
++    // The race camera's nitro effect widens its view more across than up (seen up to 1.43 instead of 1.333), so
++    // a shape from 4:3 to 1.75 counts (8:3 to 3.5 split screen); square ones (environment maps) and the
++    // orthographic shadow maps (about 0.7) stay as they are.
++    const float shape=std::fabs(ratio);
++    const bool base=(shape>4.0f/3.0f-0.002f&&shape<1.75f)||(shape>8.0f/3.0f-0.004f&&shape<3.5f);
 +    if(!base||std::fabs(k-1.0f)<0.001f)return;
 +    static uint32_t copy=0;
 +    if(!copy)copy=allocate(32);
@@ -62,7 +66,7 @@
  extern "C" void recomp_hook(uint32_t va){
      if(va==0x0056C850u){
          lastRacePhysics.store(std::chrono::steady_clock::now().time_since_epoch().count(),std::memory_order_relaxed);physicsSteps.fetch_add(1,std::memory_order_relaxed);
-@@ -1665,6 +1720,9 @@
+@@ -1665,6 +1724,9 @@
          if(!fo2_video_available())write32(0x8DA61Cu,0);
      }
      else if(va==0x0041A7F0u)fo2EngineSoundGuard();

@@ -568,8 +568,10 @@ The game knows 4:3 only (its own aspect setting in `device.cfg`, offset 0x88, of
 narrows the vertical view, Vert-). On a wide back buffer the 3D and all 2D came out stretched. Now:
 
 - **3D, Hor+.** Every projection passes `Screen::SetFrustum` (0x5A7130, frustum {left, right, bottom, top, near, far,
-  ortho}, built into the matrix for `SetTransform(PROJECTION)`). A perspective frustum of 4:3 shape (8:3 for split
-  screen) is widened about its centre by (render aspect) / (4:3), on a copy the argument is pointed to. Seen in a
+  ortho}, built into the matrix for `SetTransform(PROJECTION)`). A frustum of 4:3 shape up to 1.75 (8:3 to 3.5 for
+  split screen) is widened about its centre by (render aspect) / (4:3), on a copy the argument is pointed to. The
+  range is needed for the nitro effect, which widens the race camera's view more across than up (seen up to 1.43):
+  an exact 4:3 test left those frames unwidened, stretched until the effect faded. Seen in a
   race: three such frustums (race camera n 1 f 55000, n 0.5 f 450, n 0.1 f 20); the square ones (env maps) and the
   orthographic ones (shadow maps) are left alone.
 - **2D (HUD, menus, texts, videos) in the 4:3 middle.** `Begin2D` (0x5AB2F0) gives the device a pixel matrix of the
@@ -583,5 +585,5 @@ narrows the vertical view, Vert-). On a wide back buffer the 3D and all 2D came 
 Checked headless at 1920x1080, 2560x1080 and 3840x1080 (frame dumps): race with the road to the screen edges and
 the HUD round and centred, menus, intro video and car selection undistorted in the middle with black sides, the car
 in the showroom the same shape as at 4:3. 4:3 is unchanged (factor 1). Known: full-screen 2D overlays (the
-darkening behind the "start race" box, fades) cover only the 4:3 middle; at 32:9 the HUD is small in the middle
+darkening behind the "start race" box, "out of track", fades) cover only the 4:3 middle; at 32:9 the HUD is small in the middle
 (no anchoring to the screen edges). The Windows exe is built, not run.
