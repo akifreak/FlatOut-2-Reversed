@@ -697,3 +697,26 @@ The game's own. Its main loop (0x57E760) waits on QueryPerformanceCounter for th
 simulation is a fixed 100 Hz step (0.01 s hard-wired at dozens of places in the cars' logic, upstream NOTES.md): one
 picture per tick. More frames would need the renderer to interpolate between two ticks (car and camera transforms),
 or the physics at another rate (all those constants); a higher cap alone only shows each tick twice.
+
+## Force feedback on the pad's rumble motors (patch 0018)
+
+The game drives force feedback through DirectInput effects, made for the wheels and rumble pads of 2006, and only
+for a device whose axes it counted as force-feedback actuators (EnumObjects, DIDOI_FFACTUATOR, 0x5614E0); the
+runtime's DirectInput pad had none, and CreateEffect answered E_NOTIMPL, so there was none. Now, when SDL reports
+rumble for the pad (`SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN`), the pad's X and Y axes are actuators, the device has
+DIDC_FORCEFEEDBACK, and guest_input.inc implements CreateEffect, EnumEffects, GetEffectInfo, GetForceFeedbackState,
+SendForceFeedbackCommand, DIPROP_FFGAIN and the IDirectInputEffect methods (kind 5).
+
+What the game makes per race (traced with `FO2_FF_TRACE`): a constant force (the wheel's steering force, updated each
+tick: 1-2 % while driving, up to 100 % in collisions), a square wave of 75 ms for 150 ms with a fade (the crash jolt,
+its magnitude the impact's), and a spring and a damper (a wheel's centring and weight). The mixer (`ffMix`) puts
+constant and ramp forces and slow periodic ones (period >= 80 ms, along the wave) on the low-frequency motor, fast
+periodic ones on both, envelopes and gains applied; conditions give nothing. The host's main loop sends the levels
+with `SDL_RumbleGamepad` on a change and every 500 ms while running, each for 1 s (a hung game stops within a second).
+
+- `FO2_RUMBLE=0`: no force feedback (the game sees a pad without it, as before).
+- `FO2_FF_TRACE=1` logs the effects; `2` also keeps the motors still (headless tests); `3` then logs the motor levels.
+  The game's own setting (Options, Controls: Force Feedback, Force Magnitude) applies as the device gain.
+
+Checked headless (Linux, and the Windows build under Wine) with `FO2_FF_TRACE=3`: crash jolts at 27-100 % on both
+motors fading over 150 ms, collision forces on the low-frequency motor, quiet while driving.
