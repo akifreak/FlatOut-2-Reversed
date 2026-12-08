@@ -394,7 +394,9 @@ for no gain (`plan.md`, Phase 3).
 
 Two Phase-1 leftovers that turned out not to be problems:
 - DXT textures go to DXVK as they are (the CPU decode in the bridge only runs when the launcher setting
-  `forceCpuTextures` is on; the log shows no "CPU DXT fallback").
+  `forceCpuTextures` is on; the log shows no "CPU DXT fallback"). Wrong, found with the texture pack (patch
+  0020): upstream's main.cpp turned `forceCpuTextures` on, and the render thread's asynchronous CreateTexture
+  decoded every DXT texture on the CPU to RGBA8 without that log line. Fixed there.
 - `Unhandled render state 26` is `D3DRS_DITHERENABLE`, which DXVK ignores on purpose. Harmless.
 
 ## Decompiler export (first step toward readable source)
@@ -826,3 +828,45 @@ No crash and no peer dropped in any of them, the end included (the host is kille
 the 16-player run was with a build that still had trace output, before the registry fix. Not checked: a results
 screen after a race of more than 8 (the test player never finishes), derby and stunt arenas with more than 8, LAN
 under Wine or between two machines, online.
+
+## HD texture pack at run time (patch 0020-texture-pack, tools/recomp/dxvk/texture_pack.cpp, tools/recomp/dxvk-patches)
+
+The pack of tools/recomp/upscale (`pack_textures.py`: BC7 DDS files with full mip chains and `index.txt`, xxh64 of
+the originals' mip levels 0-2) is swapped in at draw time; the game keeps its own textures and memory.
+
+- **BC7 in DXVK's d3d9** (`dxvk-patches/0001-bc7-format.patch`): D3D9 has no BC7 format, so a FOURCC `BC7U` maps to
+  `VK_FORMAT_BC7_UNORM_BLOCK` (`BC7_SRGB` for the game's sRGB sampling), 4x4 blocks. `build-dxvk.sh` now builds from
+  a patched copy in `build/dxvk/src` (rsync of the submodule, refreshed when the submodule or a patch changes); the
+  submodule stays clean. Build directories set up from `external/dxvk` start over once (`.source` marker).
+- **Finding the textures**: when the game fills a whole level 0 of a DXT texture (the render thread's queued
+  upload, or the synchronous UnlockRect), the bytes are hashed and looked up; the size must match too. The
+  menu's textures, seen in the trace: MANAGED pool, one level, LockRect of the whole level 0.
+- **The link** is a small COM object in the game texture's private data (`D3DSPD_IUNKNOWN`), so it ends when DXVK
+  destroys the texture, whatever path released it. Game textures linked to one file share one replacement.
+- **Loading**: a loader thread reads the files (up to 256 MB waiting); the render thread makes the BC7 textures
+  (MANAGED, so Reset keeps them) after each Present (up to 96 MB a frame) and while the game is uploading (64 MB a
+  call). Until then the original is drawn.
+- **Binding**: SetTexture (queued and synchronous) binds the replacement; GetTexture gives the original back.
+- **Filtering**: `dxvk_host.cpp` puts `d3d9.samplerAnisotropy = 16; d3d9.samplerLodBias = -0.5` in front of the
+  user's own `DXVK_CONFIG` (theirs wins), on Linux and Windows. DXVK applies the anisotropy to every sampler with a
+  linear minification filter, the bias to all.
+- Pack folder: `texturepack/` in the game's folder, or `FO2_TEXTURE_PACK=<folder>` (`0` = off). `run.sh` sets
+  `build/upscale/pack` when it has an `index.txt`. `FO2_TEXTURE_PACK_LOG=1` logs every level 0 hashed (hit or
+  miss) and every replacement made.
+
+Found on the way: the render thread's asynchronous CreateTexture (upstream, for the handheld's Mali without BC)
+created every DXT texture as A8B8G8R8 and decoded it on the CPU, on the desktop too: upstream's `main.cpp` sets
+`forceCpuTextures`, and the async path ignored the setting anyway. With DXVK the DXT formats now stay as they are
+(4-8x less texture memory, no CPU decode); `forceCpuTextures` is off on the desktop.
+
+Checked headless (1280x720), Linux and the Windows build under Wine: a test pack of the 58 menu, HUD and car textures
+upscaled so far (172 keys): 298 levels hashed, 84 hits, 41 replacements made through the menus into a race; menus and
+race draw correctly. A pack with one replacement tinted magenta (`pc_buttons`, the key icons) shows magenta icons
+in the menu on both builds: the replacement is bound, with the original's UVs and alpha. DXVK logs both filter
+settings.
+
+The full pack (2728 textures, 8135 keys, 21 GB of BC7) played at 3840x2160 on Linux: menus and a race of about
+110 s at a steady 100 FPS (up to 8000 queued D3D9 calls a frame); the only dips are the track load (74 FPS over
+the 120 frames around it) and the return to the menu (81 FPS). Not measured yet: how many textures a track
+replaces and the video memory that takes; cube maps are not replaced (the pack has only 2D textures, the
+cube faces are TGA).

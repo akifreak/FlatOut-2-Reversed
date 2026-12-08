@@ -32,11 +32,21 @@ thread_local bool g_glesDeferTextureGL = false;
 
 namespace {
 // DXVK native needs to be told which window system it sits on; this build only has the SDL3 one.
-#if !defined(_WIN32)
+// The texture filtering: 16x anisotropic on every linearly filtered sampler and a mip LOD bias of -0.5 (the
+// game's 2006 settings have neither; with the HD texture pack they keep the 4x textures sharp at a distance).
+// Put in front of a DXVK_CONFIG of the user's own, whose settings then win.
 struct DxvkEnvironment {
-    DxvkEnvironment() { setenv("DXVK_WSI_DRIVER", "SDL3", 0); }
-} g_dxvkEnvironment;
+    DxvkEnvironment() {
+        std::string config = "d3d9.samplerAnisotropy = 16; d3d9.samplerLodBias = -0.5";
+        if (const char* own = std::getenv("DXVK_CONFIG"); own && *own) config += std::string("; ") + own;
+#if defined(_WIN32)
+        _putenv_s("DXVK_CONFIG", config.c_str());   // the process environment, where DXVK's d3d9.dll reads it
+#else
+        setenv("DXVK_CONFIG", config.c_str(), 1);
+        setenv("DXVK_WSI_DRIVER", "SDL3", 0);
 #endif
+    }
+} g_dxvkEnvironment;
 std::atomic<void*> g_window{nullptr};
 std::atomic<long> g_gameTid{0};
 std::atomic<uint64_t> g_waitNs[14];

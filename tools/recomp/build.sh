@@ -81,7 +81,8 @@ build_guest() {
 }
 
 build_host() {
-    [[ -f $dxvkdir/lib/libdxvk_d3d9.so ]] || "$root/tools/recomp/build-dxvk.sh" linux
+    [[ -f $dxvkdir/lib/libdxvk_d3d9.so && -z $(find "$root/tools/recomp/dxvk-patches" -newer "$dxvkdir/lib/libdxvk_d3d9.so" -print -quit) ]] ||
+        "$root/tools/recomp/build-dxvk.sh" linux
     [[ -f $ffdir/lib/libavcodec.so ]] || "$root/tools/recomp/build-ffmpeg.sh" linux
     rm -rf "$hobj"; mkdir -p "$hobj"   # the whole host side every time: seconds, and no stale objects
     local opt=(-O2 -g -DNDEBUG -fno-strict-aliasing -ffp-contract=off -ffunction-sections $ARCH_FLAGS)
@@ -108,6 +109,8 @@ build_host() {
     unit "$CXX" "$root/tools/recomp/dxvk/dxvk_host.cpp" -std=c++17 "${opt[@]}" "${appdef[@]}" "-I$rt/d3d9_gles" "${sdlinc[@]}" -isystem "$dx" -isystem "$dx/windows" -isystem "$dx/directx"
     # the performance overlay; its font is DXVK's HUD font (dxvk_hud_font.cpp)
     unit "$CXX" "$root/tools/recomp/dxvk/perf_overlay.cpp" -std=c++17 "${opt[@]}" "${appdef[@]}" "-I$root/external/dxvk/src/dxvk/hud" "${sdlinc[@]}" -isystem "$dx" -isystem "$dx/windows" -isystem "$dx/directx"
+    # the HD texture pack (tools/recomp/upscale makes it)
+    unit "$CXX" "$root/tools/recomp/dxvk/texture_pack.cpp" -std=c++17 "${opt[@]}" "${appdef[@]}" "${sdlinc[@]}" -isystem "$dx" -isystem "$dx/windows" -isystem "$dx/directx"
     for s in host/main.cpp guest/guest_runtime.cpp guest/d3d9_bridge.cpp; do
         unit "$CXX" "$rt/$s" -std=c++17 "${opt[@]}" "${appdef[@]}" "${appinc[@]}"
     done

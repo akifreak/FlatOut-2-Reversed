@@ -115,6 +115,8 @@ build_host() {
     unit "$CXX" "$root/tools/recomp/dxvk/dxvk_host.cpp" -std=c++17 "${opt[@]}" "${compat[@]}" "${appdef[@]}" "-I$rt/d3d9_gles" "${sdlinc[@]}"
     # the performance overlay; its font is DXVK's HUD font (dxvk_hud_font.cpp)
     unit "$CXX" "$root/tools/recomp/dxvk/perf_overlay.cpp" -std=c++17 "${opt[@]}" "${compat[@]}" "${appdef[@]}" "-I$root/external/dxvk/src/dxvk/hud" "${sdlinc[@]}"
+    # the HD texture pack (tools/recomp/upscale makes it)
+    unit "$CXX" "$root/tools/recomp/dxvk/texture_pack.cpp" -std=c++17 "${opt[@]}" "${compat[@]}" "${appdef[@]}" "${sdlinc[@]}"
     for s in host/main.cpp guest/guest_runtime.cpp guest/d3d9_bridge.cpp; do
         unit "$CXX" "$rt/$s" -std=c++17 "${opt[@]}" "${compat[@]}" "${appdef[@]}" "${appinc[@]}"
     done

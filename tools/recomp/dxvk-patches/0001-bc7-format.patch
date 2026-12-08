@@ -1,0 +1,43 @@
+--- a/src/d3d9/d3d9_format.cpp
++++ b/src/d3d9/d3d9_format.cpp
+@@ -365,6 +365,11 @@
+         { VK_COMPONENT_SWIZZLE_G,   VK_COMPONENT_SWIZZLE_R,
+           VK_COMPONENT_SWIZZLE_ONE, VK_COMPONENT_SWIZZLE_ONE }};
+ 
++      case D3D9Format::BC7U: return {
++        VK_FORMAT_BC7_UNORM_BLOCK,
++        VK_FORMAT_BC7_SRGB_BLOCK,
++        VK_IMAGE_ASPECT_COLOR_BIT };
++
+       case D3D9Format::INST: return {}; // Driver hack, handled elsewhere
+ 
+       case D3D9Format::DF24: return {
+@@ -463,6 +468,7 @@
+       case D3D9Format::DXT5:
+       case D3D9Format::ATI1:
+       case D3D9Format::ATI2:
++      case D3D9Format::BC7U:
+         return { 4, 4, 1 };
+ 
+       case D3D9Format::YUY2:
+--- a/src/d3d9/d3d9_format.h
++++ b/src/d3d9/d3d9_format.h
+@@ -93,6 +93,8 @@
+     A2M0 = MAKEFOURCC('A', '2', 'M', '0'),
+     ATOC = MAKEFOURCC('A', 'T', 'O', 'C'),
+     INTZ = MAKEFOURCC('I', 'N', 'T', 'Z'),
++    // FlatOut 2 recomp: BC7 for the HD texture pack (no D3D9 driver has a BC7 format)
++    BC7U = MAKEFOURCC('B', 'C', '7', 'U'),
+     RAWZ = MAKEFOURCC('R', 'A', 'W', 'Z'),
+     RESZ = MAKEFOURCC('R', 'E', 'S', 'Z'),
+ 
+--- a/src/d3d9/d3d9_names.cpp
++++ b/src/d3d9/d3d9_names.cpp
+@@ -75,6 +75,7 @@
+       // Driver Hacks / Unofficial Formats
+       ENUM_NAME(D3D9Format::ATI1);
+       ENUM_NAME(D3D9Format::ATI2);
++      ENUM_NAME(D3D9Format::BC7U);
+       ENUM_NAME(D3D9Format::INST);
+       ENUM_NAME(D3D9Format::DF24);
+       ENUM_NAME(D3D9Format::DF16);

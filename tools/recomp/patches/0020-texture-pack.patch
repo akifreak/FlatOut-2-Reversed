@@ -1,0 +1,110 @@
+--- a/runtime/guest/d3d9_bridge.cpp
++++ b/runtime/guest/d3d9_bridge.cpp
+@@ -40,6 +40,17 @@
+ #if defined(NFS_DXVK)
+ void dxvkMaybeDumpFrame(IDirect3DDevice9* device,uint32_t frame);   // tools/recomp/dxvk/dxvk_host.cpp (FO2_DUMP_FRAMES)
+ extern "C" void fo2PerfAfterPresent();                              // tools/recomp/dxvk/perf_overlay.cpp
++// tools/recomp/dxvk/texture_pack.cpp: the HD texture pack (level 0 hashed when filled, the replacement bound at
++// SetTexture, given back as the original at GetTexture, made after Present)
++void fo2TexturePackUpload(IDirect3DTexture9* texture,uint32_t level,const void* bytes,uint32_t pitch,uint32_t rows,uint32_t rowBytes);
++void fo2TexturePackFrame(IDirect3DDevice9* device);
++IDirect3DBaseTexture9* fo2TexturePackBind(DWORD stage,IDirect3DBaseTexture9* texture);
++IDirect3DBaseTexture9* fo2TexturePackOriginal(DWORD stage,IDirect3DBaseTexture9* texture);
++#else
++inline void fo2TexturePackUpload(IDirect3DTexture9*,uint32_t,const void*,uint32_t,uint32_t,uint32_t){}
++inline void fo2TexturePackFrame(IDirect3DDevice9*){}
++inline IDirect3DBaseTexture9* fo2TexturePackBind(DWORD,IDirect3DBaseTexture9* texture){return texture;}
++inline IDirect3DBaseTexture9* fo2TexturePackOriginal(DWORD,IDirect3DBaseTexture9* texture){return texture;}
+ #endif
+ static bool s_useGles = false;
+ void setD3D9Renderer(const char* renderer) {
+@@ -383,7 +394,8 @@
+ #endif
+ #if defined(NFS_DXVK)
+         if(kind==2)dxvkMaybeDumpFrame(static_cast<IDirect3DDevice9*>(object),s_presentCount.load(std::memory_order_relaxed));
+-        if(kind==2){const HRESULT presented=static_cast<IDirect3DDevice9*>(object)->Present(source,destination,window,dirty);fo2PerfAfterPresent();return presented;}
++        if(kind==2){const HRESULT presented=static_cast<IDirect3DDevice9*>(object)->Present(source,destination,window,dirty);fo2PerfAfterPresent();
++            fo2TexturePackFrame(static_cast<IDirect3DDevice9*>(object));return presented;}
+ #endif
+         return kind==2?static_cast<IDirect3DDevice9*>(object)->Present(source,destination,window,dirty):
+             static_cast<IDirect3DSwapChain9*>(object)->Present(source,destination,window,dirty,args[5]);
+@@ -515,7 +527,11 @@
+         if(method==17){*argumentCount=3;auto desc=static_cast<D3DSURFACE_DESC*>(pointer(args[2]));HRESULT status=texture->GetLevelDesc(args[1],desc);if(SUCCEEDED(status))describeOriginal(args[0],desc);return status;}
+         if(method==18){*argumentCount=3;IDirect3DSurface9* surface=nullptr;HRESULT status=texture->GetSurfaceLevel(args[1],&surface);uint32_t address=SUCCEEDED(status)?wrap(surface,Kind::Surface):0;if(address){attachTextureSurface(args[0],address);auto view=compressionView(args[0]);view.level=args[1];objects.at(address).compressed=view;}write(args[2],address);return status;}
+         if(method==19){*argumentCount=5;return lockTexture(args[0],args[1],args[2],static_cast<const RECT*>(pointer(args[3])),args[4]);}
+-        if(method==20){*argumentCount=2;copyLockBack(args[0],args[1]);HRESULT status=texture->UnlockRect(args[1]);releaseLock(args[0],args[1]);return status;}}
++        if(method==20){*argumentCount=2;copyLockBack(args[0],args[1]);HRESULT status=texture->UnlockRect(args[1]);
++            auto lock=resourceLocks.find(lockKey(args[0],args[1]));   // the texture pack hashes a whole level 0 written
++            if(SUCCEEDED(status)&&lock!=resourceLocks.end()&&!(lock->second.flags&D3DLOCK_READONLY)&&!lock->second.compressed.texture)
++                fo2TexturePackUpload(texture,args[1],pointer(lock->second.guest),lock->second.pitch,lock->second.rows,lock->second.rowBytes);
++            releaseLock(args[0],args[1]);return status;}}
+     if(kind==4){auto texture=static_cast<IDirect3DCubeTexture9*>(object);
+         if(method==17){*argumentCount=3;auto desc=static_cast<D3DSURFACE_DESC*>(pointer(args[2]));HRESULT status=texture->GetLevelDesc(args[1],desc);if(SUCCEEDED(status))describeOriginal(args[0],desc);return status;}
+         if(method==18){*argumentCount=4;IDirect3DSurface9* surface=nullptr;HRESULT status=texture->GetCubeMapSurface(static_cast<D3DCUBEMAP_FACES>(args[1]),args[2],&surface);uint32_t address=SUCCEEDED(status)?wrap(surface,Kind::Surface):0;if(address){attachTextureSurface(args[0],address);auto view=compressionView(args[0]);view.face=args[1];view.level=args[2];objects.at(address).compressed=view;}write(args[3],address);return status;}
+--- a/runtime/guest/d3d9_device_methods.inc
++++ b/runtime/guest/d3d9_device_methods.inc
+@@ -55,8 +55,8 @@
+ case 61:{*argumentCount=2;IDirect3DStateBlock9* object1=nullptr;HRESULT status=device->EndStateBlock(args[1]?&object1:nullptr);if(args[1])write(args[1],SUCCEEDED(status)?wrap(object1,Kind::StateBlock):0);return status;}
+ case 62:{*argumentCount=2;return device->SetClipStatus(static_cast<const D3DCLIPSTATUS9*>(pointer(args[1])));}
+ case 63:{*argumentCount=2;return device->GetClipStatus(static_cast<D3DCLIPSTATUS9*>(pointer(args[1])));}
+-case 64:{*argumentCount=3;IDirect3DBaseTexture9* object2=nullptr;HRESULT status=device->GetTexture(static_cast<DWORD>(args[1]),args[2]?&object2:nullptr);if(args[2])write(args[2],SUCCEEDED(status)?wrapTexture(object2):0);return status;}
+-case 65:{*argumentCount=3;return device->SetTexture(static_cast<DWORD>(args[1]),nativeObject<IDirect3DBaseTexture9>(args[2]));}
++case 64:{*argumentCount=3;IDirect3DBaseTexture9* object2=nullptr;HRESULT status=device->GetTexture(static_cast<DWORD>(args[1]),args[2]?&object2:nullptr);if(SUCCEEDED(status))object2=fo2TexturePackOriginal(args[1],object2);if(args[2])write(args[2],SUCCEEDED(status)?wrapTexture(object2):0);return status;}
++case 65:{*argumentCount=3;return device->SetTexture(static_cast<DWORD>(args[1]),fo2TexturePackBind(args[1],nativeObject<IDirect3DBaseTexture9>(args[2])));}
+ case 66:{*argumentCount=4;return device->GetTextureStageState(static_cast<DWORD>(args[1]),static_cast<D3DTEXTURESTAGESTATETYPE>(args[2]),static_cast<DWORD*>(pointer(args[3])));}
+ case 67:{*argumentCount=4;return device->SetTextureStageState(static_cast<DWORD>(args[1]),static_cast<D3DTEXTURESTAGESTATETYPE>(args[2]),static_cast<DWORD>(args[3]));}
+ case 68:{*argumentCount=4;return device->GetSamplerState(static_cast<DWORD>(args[1]),static_cast<D3DSAMPLERSTATETYPE>(args[2]),static_cast<DWORD*>(pointer(args[3])));}
+--- a/runtime/guest/d3d9_render_thread.inc
++++ b/runtime/guest/d3d9_render_thread.inc
+@@ -258,6 +258,7 @@
+         d->Present(static_cast<const RECT*>(c.p0),static_cast<const RECT*>(c.p1),reinterpret_cast<HWND>(c.obj2),nullptr);
+ #if defined(NFS_DXVK)
+         fo2PerfAfterPresent();
++        fo2TexturePackFrame(d);
+ #endif
+         presentsDone.fetch_add(1,std::memory_order_release);{std::lock_guard<std::mutex> l(doneMutex);}doneCv.notify_all();break;
+     case 30:{POINT p{LONG(int32_t(a[6])),LONG(int32_t(a[7]))};   // UpdateSurface (tryDeferImpl): obj2 source, p1 destination
+@@ -278,7 +279,7 @@
+     case 53:d->LightEnable(a[1],a[2]);break;
+     case 55:d->SetClipPlane(a[1],static_cast<const float*>(c.p0));break;
+     case 57:d->SetRenderState(static_cast<D3DRENDERSTATETYPE>(a[1]),a[2]);break;
+-    case 65:d->SetTexture(a[1],static_cast<IDirect3DBaseTexture9*>(c.obj2));break;
++    case 65:d->SetTexture(a[1],fo2TexturePackBind(a[1],static_cast<IDirect3DBaseTexture9*>(c.obj2)));break;   // the HD texture pack
+     case 67:d->SetTextureStageState(a[1],static_cast<D3DTEXTURESTAGESTATETYPE>(a[2]),a[3]);break;
+     case 69:d->SetSamplerState(a[1],static_cast<D3DSAMPLERSTATETYPE>(a[2]),a[3]);break;
+     case 75:d->SetScissorRect(static_cast<const RECT*>(c.p0));break;
+@@ -336,6 +337,7 @@
+         }else if(SUCCEEDED(tex->LockRect(level,&lr,nullptr,0))&&lr.pBits){
+             for(uint32_t row=0;row<c.a[3];++row)std::memcpy(static_cast<uint8_t*>(lr.pBits)+size_t(row)*lr.Pitch,static_cast<const uint8_t*>(c.p0)+size_t(row)*c.a[2],c.a[4]);
+             tex->UnlockRect(level);
++            fo2TexturePackUpload(tex,level,c.p0,c.a[2],c.a[3],c.a[4]);   // the HD texture pack: hash a level 0
+         }
+         break;}
+     case OpSurfaceUpload:{  // a[0] pitch, a[1] rows, a[2] row bytes; p0 the whole surface (surfaceLockAsync)
+@@ -768,8 +770,14 @@
+     const uint32_t width=args[1],height=args[2],levels=args[3],usage=args[4],outTexture=args[7],sharedHandle=args[8];
+     const auto requestedFormat=static_cast<D3DFORMAT>(args[5]);const auto pool=static_cast<D3DPOOL>(args[6]);
+     if(!asyncTexturesOn()||sharedHandle||!outTexture||!width||!height||(usage&(D3DUSAGE_RENDERTARGET|D3DUSAGE_DEPTHSTENCIL)))return false;
++#if defined(NFS_DXVK)
++    // DXVK samples the DXT formats on every desktop GPU: they stay as they are (the CPU decode to RGBA, 4-8x the
++    // memory, only with the launcher's forceCpuTextures). The HD texture pack also finds them only this way.
++    const D3DFORMAT nativeFormat=compressedFormat(requestedFormat)&&forceCpuTextures.load()?D3DFMT_A8B8G8R8:requestedFormat;
++#else
+     // nativeTextureFormat() without its device queries: the GLES device samples no DXT format (CPU decode to RGBA)
+     const D3DFORMAT nativeFormat=compressedFormat(requestedFormat)?D3DFMT_A8B8G8R8:requestedFormat;
++#endif
+     auto device=static_cast<IDirect3DDevice9*>(deviceObject);IDirect3DTexture9* texture=nullptr;
+     g_glesDeferTextureGL=true;
+     const HRESULT status=device->CreateTexture(width,height,levels,usage,nativeFormat,pool,&texture,nullptr);
+--- a/runtime/host/main.cpp
++++ b/runtime/host/main.cpp
+@@ -683,7 +683,8 @@
+ 
+     // Alien Shooter 2 presents with D3DSWAPEFFECT_COPY and draws over its previous frame: one back buffer,
+     // as it asks for (two in rotation made every other frame start from another picture: black flicker).
+-    setD3D9Compatibility(true, 1);
++    // DXT textures go to DXVK as they are: the CPU decode to RGBA was the handheld's (its Mali has no BC formats).
++    setD3D9Compatibility(false, 1);
+ 
+ #if defined(__linux__) && defined(__aarch64__)   // the handheld only: a desktop keeps all its cores
+     // Rockchip RK3326 4x Cortex-A35 optimization:

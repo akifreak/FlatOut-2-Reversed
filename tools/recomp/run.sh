@@ -8,6 +8,7 @@
 # so the install under assets/ is never written. Log: build/run/log.txt.
 # Env: FO2_RENDER (forces the render size; default: the game's setting), and any FO2_* / NFSU2_* variable of
 #      upstream's README.
+#      FO2_TEXTURE_PACK (default: build/upscale/pack when it has an index.txt; 0 = without).
 #      FO2_WINE=1: run the Windows build (build/win64/FlatOut2/FlatOut2.exe) under Wine instead, in the same
 #      build/run/ directory (WINEPREFIX default build/wineprefix).
 set -euo pipefail
@@ -48,6 +49,9 @@ link_tree "$game" "$run/gamedata"
 
 # The display mode is the game's own (Savegame/device.cfg, its graphics options); a first start takes the primary
 # display's native size. FO2_RENDER=WxH (environment or flatout2.cfg) forces a size at every start.
+
+# The HD texture pack of tools/recomp/upscale (pack_textures.py) when there is one; FO2_TEXTURE_PACK=0 turns it off
+[[ -z ${FO2_TEXTURE_PACK+set} && -f $root/build/upscale/pack/index.txt ]] && export FO2_TEXTURE_PACK=$root/build/upscale/pack
 
 cd "$run"
 [[ -f log.txt ]] && mv -f log.txt log.prev.txt
