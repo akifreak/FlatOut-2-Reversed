@@ -968,3 +968,15 @@ the page shows and changes its values, leaving the menu writes the five lines to
 the device at the saved mode with the saved sample count and shows the overlay; switching Fullscreen off makes the
 window leave fullscreen right away; the multiplayer menu has party mode and LAN; the controller page says Vibration.
 Not checked: the German captions on screen (the test profile runs in English), HD textures off with the pack.
+
+## Leftovers of the handheld port taken out (patch 0023-polish)
+
+What a player could see of the ARM64 / handheld port this runtime comes from, and of the Spanish launcher it had:
+the "FlatOut 2 ARM64 port v..." notice in the first seconds and the "Update available ... github.com/badcats72"
+notice (there is no launcher that checks; the version stays in the log); the bug-report link in the notice for an
+unknown FlatOut2.exe; the Spanish CreateDevice error that pointed to the launcher's "Probar driver" (English now);
+the DirectInput device names "Android Gamepad" / "Android keyboard" / "Android pointer" (Gamepad, Keyboard, Mouse:
+the game remembers a controller by its GUID, not its name); the host name "nfsu2-android" and "WinSock 2.0
+(Android)" (flatout2-pc, WinSock 2.0); "Android" in internal error texts; the PortMaster folders searched for
+gamecontrollerdb.txt; the "Alien Shooter 2" banner at the top of the log. Comments and the R36S code paths that the
+x86-64 builds do not compile stay as upstream has them.

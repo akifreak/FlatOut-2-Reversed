@@ -1,0 +1,145 @@
+--- a/runtime/guest/d3d9_bridge.cpp
++++ b/runtime/guest/d3d9_bridge.cpp
+@@ -463,11 +463,11 @@
+         case 15:*argumentCount=2;return d3d->GetAdapterMonitor(args[1])?0xf0000300:0;
+         case 16:{
+             *argumentCount=7;auto p=static_cast<const uint32_t*>(pointer(args[5]));if(!p||!args[6])return D3DERR_INVALIDCALL;
+-            if(!hostWindow.load())throw std::runtime_error("D3D9 CreateDevice requires Android surface");
++            if(!hostWindow.load())throw std::runtime_error("D3D9 CreateDevice requires a window surface");
+ #if !defined(NFS_R36S)
+             if(!s_useGles){
+                 surfaceRequested=true;auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(10);
+-                while(!surfaceAvailable){if(std::chrono::steady_clock::now()>deadline)throw std::runtime_error("Android surface handover timed out");std::this_thread::sleep_for(std::chrono::milliseconds(1));}
++                while(!surfaceAvailable){if(std::chrono::steady_clock::now()>deadline)throw std::runtime_error("window surface handover timed out");std::this_thread::sleep_for(std::chrono::milliseconds(1));}
+             }
+             auto window=s_useGles ? glesAndroidGetWindowHandle() : dxvkAndroidGetWindowHandle();
+ #else
+@@ -485,10 +485,10 @@
+             static unsigned failures=0;failures=FAILED(status)?failures+1:0;
+             if(FAILED(status)&&failures<2)return status;
+             if(FAILED(status)){
+-                if(s_useGles)throw std::runtime_error("La GPU no pudo crear el dispositivo grafico (OpenGL ES, CreateDevice "+
++                if(s_useGles)throw std::runtime_error("The graphics card could not create the game's device (OpenGL ES, CreateDevice "+
+                     std::to_string(uint32_t(status))+").");
+-                else throw std::runtime_error("La GPU no pudo crear el dispositivo grafico (Vulkan, CreateDevice "+
+-                    std::to_string(uint32_t(status))+"). Usa \"Probar driver\" en el launcher para ver que le falta.");
++                else throw std::runtime_error("The graphics card could not create the game's device (Vulkan, CreateDevice "+
++                    std::to_string(uint32_t(status))+"). Is the graphics driver up to date and does it support Vulkan 1.3?");
+             }
+             write(args[6],wrap(device,Kind::Device));return status;
+         }
+--- a/runtime/guest/guest_input.inc
++++ b/runtime/guest/guest_input.inc
+@@ -26,7 +26,7 @@
+     std::array<uint32_t,6> deadZone{},saturation{{10000,10000,10000,10000,10000,10000}};
+     std::vector<uint32_t> lastValues;
+ };
+-// The Android gamepad as a DirectInput joystick (kind 4), laid out like an Xbox
++// The SDL gamepad as a DirectInput joystick (kind 4), laid out like an Xbox
+ // pad under DirectInput: X/Y left stick, Z triggers (LT up, RT down), Rx/Ry right
+ // stick, Rz centred; buttons A B X Y LB RB Back Start LS RS; one POV hat.
+ struct InputPad {float axis[6]{};uint32_t buttons=0;int hatX=0,hatY=0;};
+@@ -211,7 +211,7 @@
+     if(kind==4){
+         std::memcpy(ptr(address+4,16),padGuid.data(),16);std::memcpy(ptr(address+20,16),padProductGuid.data(),16);
+         write32(address+36,0x10215);  // DI8DEVTYPE_GAMEPAD, standard subtype, HID
+-        const char* name="Android Gamepad";
++        const char* name="Gamepad";
+         std::memcpy(ptr(address+40,std::strlen(name)+1),name,std::strlen(name)+1);
+         std::memcpy(ptr(address+300,std::strlen(name)+1),name,std::strlen(name)+1);
+         if(bytes>=580){*static_cast<uint16_t*>(ptr(address+576,2))=1;*static_cast<uint16_t*>(ptr(address+578,2))=5;}
+@@ -220,7 +220,7 @@
+     auto& guid=kind==2?keyboardGuid:mouseGuid;
+     std::memcpy(ptr(address+4,16),guid.data(),16);std::memcpy(ptr(address+20,16),guid.data(),16);
+     write32(address+36,kind==2?0x413:0x212);
+-    const char* name=kind==2?"Android keyboard":"Android pointer";
++    const char* name=kind==2?"Keyboard":"Mouse";
+     std::memcpy(ptr(address+40,std::strlen(name)+1),name,std::strlen(name)+1);
+     std::memcpy(ptr(address+300,std::strlen(name)+1),name,std::strlen(name)+1);
+ }
+--- a/runtime/guest/guest_network.inc
++++ b/runtime/guest/guest_network.inc
+@@ -21,7 +21,7 @@
+ constexpr uint32_t socketError=0xffffffffu,invalidSocket=0xffffffffu;
+ constexpr uint32_t wsaEinval=10022,wsaEwouldblock=10035,wsaEnotsock=10038,wsaEfault=10014,wsaEmsgsize=10040,
+     wsaEtimedout=10060,wsaEafnosupport=10047,wsaNotinitialised=10093,wsaHostNotFound=11001,wsaNoData=11004;
+-constexpr char localHostName[]="nfsu2-android";
++constexpr char localHostName[]="flatout2-pc";
+ // icmp: a Windows raw ICMP socket (ping) on an unprivileged Linux ping socket; see icmpReceive.
+ struct Socket{int fd;bool guestNonBlocking=false,connecting=false,icmp=false;int connectError=0;uint16_t icmpId=0;uint32_t recvTimeout=0,sendTimeout=0;std::set<std::string> peersLogged;
+     struct Counter{uint32_t sentPackets=0,sentBytes=0,receivedPackets=0,receivedBytes=0;};
+@@ -221,7 +221,7 @@
+     std::memset(ptr(data,400),0,400);
+     uint16_t version=uint16_t((requested&0xff)>=2?0x0202:requested),high=0x0202;
+     std::memcpy(ptr(data,2),&version,2);std::memcpy(ptr(data+2,2),&high,2);
+-    std::strcpy(static_cast<char*>(ptr(data+4,32)),"WinSock 2.0 (Android)");
++    std::strcpy(static_cast<char*>(ptr(data+4,32)),"WinSock 2.0");
+     std::strcpy(static_cast<char*>(ptr(data+261,8)),"Running");
+     uint16_t maxSockets=1024,maxDatagram=65467;std::memcpy(ptr(data+390,2),&maxSockets,2);std::memcpy(ptr(data+392,2),&maxDatagram,2);
+     ++net::startups;
+--- a/runtime/guest/guest_runtime.cpp
++++ b/runtime/guest/guest_runtime.cpp
+@@ -871,8 +871,7 @@
+         for (const auto& import:fo2exe::kImports) bindImportSlot(import.slot,import.dll,import.name);
+         NFS_RUNTIME_LOG(ANDROID_LOG_WARN,"NFSU2","[FO2 EXE] not the exe the port was made from (%s): imports bound from its profile",NFS_EXE_ID);
+         d3d9AddNotice("This FlatOut2.exe is not the tested version (GOG / Zoom v2.1.0.9).\n"
+-                      "The game should work. If you meet a bug, please open an issue:\n"
+-                      "github.com/badcats72/flatout2-portmaster/issues (with log.txt)",0xFFD060FFu,25);
++                      "The game should work. If something goes wrong, keep log.txt.",0xFFD060FFu,25);
+     }
+     NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","Guest PE mapped: base=%08x size=%08x entry=%08x; %zu imports bound; %u lifted functions",
+         imageBase,imageSize,entry,imports.size(),recomp_dispatch_count);
+@@ -1321,7 +1320,7 @@
+ #else
+     uint32_t width=renderWidth.load(),height=renderHeight.load();if(!width||!height)return 0;
+     if(firstGameResolution){write32(0x870d1c,5);firstGameResolution=false;}
+-    uint32_t index=read32(0x870d1c);if(index>=guestRenderModes.size())throw GuestStop("Invalid Android resolution index");
++    uint32_t index=read32(0x870d1c);if(index>=guestRenderModes.size())throw GuestStop("Invalid display mode index");
+     width=guestRenderModes[index].width;height=guestRenderModes[index].height;
+     if(!memory->writable(arg(0),4)||!memory->writable(arg(1),4)){
+         NFS_RUNTIME_LOG(ANDROID_LOG_WARN,"NFSU2","nfs_android_resolution: non-writable outputs (arg0=0x%08x, arg1=0x%08x)",arg(0),arg(1));
+--- a/runtime/guest/guest_window.inc
++++ b/runtime/guest/guest_window.inc
+@@ -46,7 +46,7 @@
+     if(!field){lastError=1413;ret(0,set?3:2);return;}uint32_t old=*field;if(set)*field=arg(2);lastError=0;ret(old,set?3:2);
+ }
+ void getWindowLong(){windowLong(false);}void setWindowLong(){windowLong(true);}
+-void adjustWindowRect(){if(!arg(0)){lastError=87;ret(0,3);return;}if(arg(2))throw GuestStop("Android guest window menu sizing pending");ret(1,3);}
++void adjustWindowRect(){if(!arg(0)){lastError=87;ret(0,3);return;}if(arg(2))throw GuestStop("guest window menu sizing pending");ret(1,3);}
+ uint32_t activeWindow{};
+ void showWindow(){
+     auto window=windows.find(arg(0));if(window==windows.end()){lastError=1400;ret(0,2);return;}
+--- a/runtime/host/main.cpp
++++ b/runtime/host/main.cpp
+@@ -600,10 +600,8 @@
+     const char* versionTest = std::getenv("FO2_PORT_VERSION_TEST");
+     const std::string version = versionTest && *versionTest ? versionTest : FO2_PORT_VERSION;
+     if (argc > 1 && std::string(argv[1]) == "--version") { std::printf("%s\n", version.c_str()); return 0; }
+-    std::printf("[NFSU2] FlatOut 2 ARM64 port v%s\n", version.c_str());
+-    d3d9AddNotice(("FlatOut 2 ARM64 port v" + version).c_str(), 0xE8E8E8FFu, 10);
+-    if (const char* update = std::getenv("FO2_UPDATE_AVAILABLE"); update && *update)
+-        d3d9AddNotice((std::string("Update available: ") + update + " - github.com/badcats72/flatout2-portmaster/releases").c_str(), 0x70F070FFu, 15);
++    // (log only: no version or update notice on screen, there is no launcher that checks for updates)
++    std::printf("[NFSU2] FlatOut 2 recompiled (upstream runtime v%s)\n", version.c_str());
+     // Line-buffered logs: the launcher pipes them to log.txt, and a hang must not swallow the last lines.
+     std::setvbuf(stdout, nullptr, _IOLBF, 0);
+     std::setvbuf(stderr, nullptr, _IOLBF, 0);
+@@ -636,7 +634,7 @@
+     std::signal(SIGINT, signalHandler);
+ 
+     std::printf("====================================================\n");
+-    std::printf(" Alien Shooter 2 Reloaded - recompiled, Linux ARM64 \n");
++    std::printf(" FlatOut 2 - recompiled, x86-64                     \n");
+     std::printf(" Game Directory: %s                                \n", config.gameDir.c_str());
+     std::printf(" Frame Rate Cap: %u FPS                            \n", config.frameLimit);
+     std::printf(" Language:       %s                                \n", config.language.c_str());
+@@ -674,8 +672,7 @@
+                 config.widescreen ? "widescreen" : "4:3");
+ 
+     // Load gamecontrollerdb if present in local directory or PortMaster path
+-    const char* dbPaths[] = {"gamecontrollerdb.txt", "gamedata/gamecontrollerdb.txt", "/roms/ports/PortMaster/gamecontrollerdb.txt",
+-                             "/userdata/system/.local/share/PortMaster/gamecontrollerdb.txt"};
++    const char* dbPaths[] = {"gamecontrollerdb.txt", "gamedata/gamecontrollerdb.txt"};
+     for (const char* db : dbPaths) {
+         if (std::filesystem::exists(db)) {
+             SDL_AddGamepadMappingsFromFile(db);
