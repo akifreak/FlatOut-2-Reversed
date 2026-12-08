@@ -781,12 +781,23 @@ disassembly. What is where (VAs of FlatOut2.exe):
   unrolled functions are replaced (`tools/recomp/skippable.txt` + hook): GetNumPlayersOfType 0x45DC80 and the
   crash-bonus reset 0x46E260; the nitro-from-crashes sum (0x46E920, unrolled for 8) gets the other opponents added
   (`fo2_players_crash_nitro`).
-- **Start positions.** Every race track has 8 (`startpoints`, track + 0x2EC0, 0x50 each, count at + 0x4E00, room for
-  100); car n takes entry (n - 1) % count, so cars 9.. would sit inside cars 1... After a track's points are read
-  (0x4B482A from Lua, 0x4B4A91 from the binary track data) a regular grid (each point's step from the one two before
-  it the same) is continued backwards to 24 points (Timberlands 1: rows of 7.2 m, the last 83 m behind the first).
-  Arenas (derby, stunt) are no grid: the cars past their points start ghosted (the game's event 6036, as after a
-  reset, from hook 0x427636). `FO2_GRID=0`: never extended.
+- **Start positions** (patch 0025-grid-along-the-road). Every race track has 8 (`startpoints`, track + 0x2EC0,
+  0x50 each: position, orientation rows x / y / z at + 0x10 / 0x20 / 0x30; count at + 0x4E00, room for 100); car n
+  takes entry (n - 1) % count, so cars 9.. would sit inside cars 1... Both readers (0x4B42C0 for startpoints.bed,
+  hook 0x4B482A; 0x4B4910 for the binary data, hook 0x4B4A91) run inside the loader of trackai.bin (0x404870), after
+  the AI paths are in memory: the AI object at [0x6B21C0], paths at + 0xB4 (0x34 each, count + 0x3F4), a path's
+  sector count + 0x10 and sectors + 0x14 (0xC4 each, read by 0x40E590 as the file's record from + 0x14 on: left road
+  edge + 0x2C, right edge + 0x38). The grid is continued along the road: every start position is put on the path's
+  middle line (distance along, place between the edges, height above them); the positions at the same place between
+  the edges form a column (the order within a row may change from row to row, Timberlands 2 does); each column goes
+  on backwards, against the way the cars face, with its own row step, turned with the road. The path is the loop under
+  all positions, none more than 15 m off its middle. The first version continued the grid in a straight line, which put
+  the back rows in the terrain where the road bends behind the start (Desert, seen by the user), and found no grid on
+  Timberlands 2 at all. Checked from the files for all tracks (a Python model of the matching): every race track but
+  racing2/c gets its loop; racing2/c (its grid lies right of the AI corridor), the derby and stunt arenas and the
+  garage test keep their 8: the cars past them start ghosted (the game's event 6036, as after a reset, from hook
+  0x427636). In the game: Timberlands 2 (forest2/a), 24 cars, two columns 6.7 m a row, the last car 55 m back on the
+  road. `FO2_GRID=0`: never extended; `FO2_GRID_LOG=1` logs every new position.
 - `FO2_AI=N` (environment or flatout2.cfg): AI cars in a single race, 0..23, default 7. Career cups keep 7.
 - The results, derby and stunt tables (GameSettings + 0x544..0x5D4, 8 entries each in the Lua database) are written
   for the first 8 of a race only (clamped at 0x47D738, 0x47B702, 0x484AF0).

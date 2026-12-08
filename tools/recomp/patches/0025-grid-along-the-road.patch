@@ -1,0 +1,235 @@
+--- a/runtime/guest/guest_players.inc
++++ b/runtime/guest/guest_players.inc
+@@ -82,13 +82,117 @@
+     return sum;
+ }
+ 
+-// Start positions. A track has its own (data/tracks/.../startpoints: 8 on every race track; track + 0x2EC0, 0x50 each
+-// (position, then orientation), room for 100, count at + 0x4E00), and a car's start position n takes entry
+-// (n - 1) % count: past 8 the cars would share positions. 0x4B482A, the startpoints just read (ebp = frame, [ebp+8] =
+-// the track), and 0x4B4A91 for the binary track data (ebx = the track): a regular grid (each entry's step from the one
+-// two before it alike) is continued backwards to FO2P_MAXP entries with that step. A track whose points are no such grid (derby arenas) keeps them; the cars that share a position
+-// start ghosted (0x427636, below). FO2_GRID=0: never extended.
++// Start positions. A track has its own (data/tracks/.../startpoints: 8 on every race track; track + 0x2EC0, 0x50 each:
++// position at +0, the orientation's x, y, z rows at +0x10, +0x20, +0x30, z the way the car faces; room for 100, count at
++// + 0x4E00), and a car's start position n takes entry (n - 1) % count: past 8 the cars would share positions. Both
++// readers run inside the loader of the track's AI data (trackai.bin, 0x404870), after its paths are read: 0x4B482A
++// for startpoints.bed (ebp = frame, [ebp+8] = the track), 0x4B4A91 for the binary track data (ebx = the track).
++// The grid is continued backwards to FO2P_MAXP entries along the road: the AI object ([0x6B21C0]) has its paths at + 0xB4 (0x34 each, count at + 0x3F4; a path's sector
++// count at + 0x10, its sectors at + 0x14, 0xC4 each, left edge at + 0x2C, right edge at + 0x38, read by 0x40E590).
++// The path is the loop under all entries (else an open one), none of them more than 15 m off its middle line.
++// Every entry is put on the path's middle line: how far along, where between the edges, how high above them. Entries
++// at the same place between the edges are a column (the order of the entries within a row may change from row to
++// row); each column goes on backwards, against the way the cars face, with its own row step, at its place between the
++// edges and its height above them, the column's last entry turned with the road. Without a path under all entries,
++// with columns that are no regular rows (derby arenas) or past the start of a path that is no loop the count stays:
++// the cars that share a position start ghosted (0x427636, below). FO2_GRID=0: never extended.
+ static uint32_t fo2GridCount=8;
++namespace {
++struct Fo2Vec{float x,y,z;};
++Fo2Vec fo2Vec(uint32_t va){return {fo2PlayersFloat(va),fo2PlayersFloat(va+4),fo2PlayersFloat(va+8)};}
++Fo2Vec fo2Lerp(const Fo2Vec& a,const Fo2Vec& b,float t){return {a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,a.z+(b.z-a.z)*t};}
++// An AI path as its sectors' edges, with the distance along its middle line at each sector.
++struct Fo2Path{
++    std::vector<Fo2Vec> left,right;
++    std::vector<float> at;   // distance along the middle line at sector i
++    float length=0;          // a loop's full length (the last sector back to the first), else at.back()
++    bool loop=false;
++    Fo2Vec middle(size_t i)const{return fo2Lerp(left[i],right[i],0.5f);}
++    size_t count()const{return left.size();}
++    // the sector a distance falls into and how far into it; false off an open path
++    bool find(float s,size_t& i,float& t)const{
++        if(loop){s=std::fmod(s,length);if(s<0)s+=length;}
++        else if(s<0||s>at.back())return false;
++        size_t lo=0,hi=count()-1;
++        if(loop&&s>=at.back()){i=count()-1;}
++        else{while(hi-lo>1){const size_t m=(lo+hi)/2;if(at[m]<=s)lo=m;else hi=m;}i=lo;}
++        const float span=(i+1<count()?at[i+1]:length)-at[i];
++        t=span>1e-3f?(s-at[i])/span:0.0f;
++        return true;
++    }
++    size_t next(size_t i)const{return i+1<count()?i+1:0;}
++    Fo2Vec edge(bool right_,float s,bool& ok)const{
++        size_t i;float t;ok=find(s,i,t);if(!ok)return {};
++        const auto& e=right_?right:left;return fo2Lerp(e[i],e[next(i)],t);
++    }
++    // the way along the path at s (flat, unit)
++    bool heading(float s,float& hx,float& hz)const{
++        bool a,b,c,d;
++        const Fo2Vec p0=fo2Lerp(edge(false,s-3.0f,a),edge(true,s-3.0f,b),0.5f),p1=fo2Lerp(edge(false,s+3.0f,c),edge(true,s+3.0f,d),0.5f);
++        if(!(a&&b&&c&&d))return false;
++        hx=p1.x-p0.x;hz=p1.z-p0.z;const float l=std::sqrt(hx*hx+hz*hz);
++        if(l<1e-3f)return false;
++        hx/=l;hz/=l;return true;
++    }
++    // a point's place: distance along, fraction between the edges (0 left, 1 right), height above them; the squared
++    // flat distance from the middle line
++    float place(const Fo2Vec& p,float& s,float& u,float& h)const{
++        float best=1e30f;
++        const size_t segments=loop?count():count()-1;
++        for(size_t i=0;i<segments;++i){
++            const Fo2Vec a=middle(i),b=middle(next(i));
++            const float dx=b.x-a.x,dz=b.z-a.z,l2=dx*dx+dz*dz;
++            float t=l2>1e-6f?((p.x-a.x)*dx+(p.z-a.z)*dz)/l2:0.0f;
++            t=std::min(1.0f,std::max(0.0f,t));
++            const float ex=a.x+dx*t-p.x,ez=a.z+dz*t-p.z,d2=ex*ex+ez*ez;
++            if(d2>=best)continue;
++            best=d2;
++            const float span=(i+1<count()?at[i+1]:length)-at[i];
++            s=at[i]+span*t;
++            const Fo2Vec l=fo2Lerp(left[i],left[next(i)],t),r=fo2Lerp(right[i],right[next(i)],t);
++            const float wx=r.x-l.x,wz=r.z-l.z,w2=wx*wx+wz*wz;
++            u=w2>1e-6f?((p.x-l.x)*wx+(p.z-l.z)*wz)/w2:0.5f;
++            h=p.y-(l.y+(r.y-l.y)*u);
++        }
++        return best;
++    }
++};
++// The AI paths of the track being loaded; one that does not look like a road is left out.
++std::vector<Fo2Path> fo2AiPaths(){
++    std::vector<Fo2Path> paths;
++    const uint32_t ai=read32(0x006B21C0u);
++    if(!ai)return paths;
++    const uint32_t n=read32(ai+0x3F4u);
++    if(n<1||n>16)return paths;
++    for(uint32_t k=0;k<n;++k){
++        const uint32_t path=ai+0xB4u+k*0x34u,count=read32(path+0x10u),sectors=read32(path+0x14u);
++        if(count<8||count>4096||!sectors)continue;
++        Fo2Path p;bool good=true;
++        for(uint32_t i=0;i<count&&good;++i){
++            const uint32_t sector=sectors+i*0xC4u;
++            const Fo2Vec l=fo2Vec(sector+0x2Cu),r=fo2Vec(sector+0x38u);
++            const float wx=r.x-l.x,wz=r.z-l.z,w=std::sqrt(wx*wx+wz*wz);
++            good=std::isfinite(l.x)&&std::isfinite(l.y)&&std::isfinite(l.z)&&std::isfinite(r.x)&&std::isfinite(r.y)&&std::isfinite(r.z)&&w>2.0f&&w<80.0f;
++            p.left.push_back(l);p.right.push_back(r);
++        }
++        if(!good)continue;
++        p.at.push_back(0);
++        for(size_t i=1;i<p.count()&&good;++i){
++            const Fo2Vec a=p.middle(i-1),b=p.middle(i);
++            const float d=std::sqrt((b.x-a.x)*(b.x-a.x)+(b.z-a.z)*(b.z-a.z));
++            good=d<150.0f;
++            p.at.push_back(p.at.back()+d);
++        }
++        if(!good)continue;
++        const Fo2Vec a=p.middle(p.count()-1),b=p.middle(0);
++        const float close=std::sqrt((b.x-a.x)*(b.x-a.x)+(b.z-a.z)*(b.z-a.z));
++        p.loop=close<150.0f;
++        p.length=p.at.back()+(p.loop?close:0.0f);
++        paths.push_back(std::move(p));
++    }
++    return paths;
++}
++}
+ static void fo2PlayersStartGrid(uint32_t track){
+     if(!track)return;
+     const uint32_t n=read32(track+0x4E00u);
+@@ -96,28 +200,86 @@
+     static const bool on=[]{const char* e=std::getenv("FO2_GRID");return !e||e[0]!='0';}();
+     if(!on||n<4||n>=FO2P_MAXP||FO2P_MAXP>100)return;
+     const auto at=[&](uint32_t i,uint32_t c){return track+0x2EC0u+i*0x50u+c*4u;};
+-    const auto step=[&](uint32_t i,uint32_t c){return fo2PlayersFloat(at(i,c))-fo2PlayersFloat(at(i-2,c));};
+-    float d[3]={step(2,0),step(2,1),step(2,2)};
+-    const float length=std::sqrt(d[0]*d[0]+d[1]*d[1]+d[2]*d[2]);
+-    bool grid=length>2.0f&&length<30.0f;
+-    for(uint32_t i=3;grid&&i<n;++i){
+-        float off=0;
+-        for(uint32_t c=0;c<3;++c){const float x=step(i,c)-d[c];off+=x*x;}
+-        grid=std::sqrt(off)<0.5f+0.25f*length;
+-    }
+-    if(!grid){
+-        NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","[FO2 PLAYERS] %u start positions, not a regular grid: kept (cars past them start ghosted)",n);
+-        return;
+-    }
+-    for(uint32_t i=n;i<FO2P_MAXP;++i){
+-        std::memcpy(ptr(at(i,0),0x50),ptr(at(i-2,0),0x50),0x50);
+-        for(uint32_t c=0;c<3;++c)fo2PlayersSetFloat(at(i,c),fo2PlayersFloat(at(i-2,c))+step(i-2,c));
+-    }
+-    write32(track+0x4E00u,FO2P_MAXP);
+-    fo2GridCount=FO2P_MAXP;
+-    NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","[FO2 PLAYERS] start grid of %u extended to %u (row step %.2f m; first (%.1f %.1f %.1f), last (%.1f %.1f %.1f))",
+-                    n,FO2P_MAXP,double(length),double(fo2PlayersFloat(at(0,0))),double(fo2PlayersFloat(at(0,1))),double(fo2PlayersFloat(at(0,2))),
+-                    double(fo2PlayersFloat(at(FO2P_MAXP-1,0))),double(fo2PlayersFloat(at(FO2P_MAXP-1,1))),double(fo2PlayersFloat(at(FO2P_MAXP-1,2))));
++    const auto kept=[&](const char* why){
++        std::string list;char b[64];
++        for(uint32_t i=0;i<n&&i<12;++i){std::snprintf(b,sizeof b," (%.1f %.1f %.1f)",double(fo2PlayersFloat(at(i,0))),double(fo2PlayersFloat(at(i,1))),double(fo2PlayersFloat(at(i,2))));list+=b;}
++        NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","[FO2 PLAYERS] %u start positions kept, %s (cars past them start ghosted):%s",n,why,list.c_str());
++    };
++    // the path the start positions lie on: every one near its middle line, between its edges
++    const std::vector<Fo2Path> paths=fo2AiPaths();
++    const Fo2Path* road=nullptr;
++    std::vector<float> s(n),u(n),h(n);
++    float bestWorst=1e30f;bool bestLoop=false;
++    for(const Fo2Path& p:paths){   // the loop (the race's own path) before a short cut that also passes the grid
++        std::vector<float> ps(n),pu(n),ph(n);float worst=0;
++        for(uint32_t i=0;i<n;++i){
++            const float d2=p.place(fo2Vec(at(i,0)),ps[i],pu[i],ph[i]);
++            worst=std::max(worst,d2);
++            if(pu[i]<-0.2f||pu[i]>1.2f||std::fabs(ph[i])>15.0f)worst=1e30f;
++        }
++        if(worst>=15.0f*15.0f||(bestLoop&&!p.loop)||(bestLoop==p.loop&&worst>=bestWorst))continue;
++        bestWorst=worst;bestLoop=p.loop;road=&p;s=ps;u=pu;h=ph;
++    }
++    if(!road){kept(paths.empty()?"no AI path":"not on an AI path");return;}
++    // backwards along the path: against the way the cars face (the orientation's z row)
++    float hx,hz;
++    if(!road->heading(s[0],hx,hz)){kept("no way along the path");return;}
++    const float back=(fo2PlayersFloat(at(0,0)+0x30u)*hx+fo2PlayersFloat(at(0,0)+0x38u)*hz)>0?-1.0f:1.0f;
++    const auto wrap=[&](float x){if(road->loop){x=std::fmod(x,road->length);if(x>road->length*0.5f)x-=road->length;if(x<-road->length*0.5f)x+=road->length;}return x;};
++    // columns: the positions at the same place between the edges, front to back; each a regular row step
++    std::vector<uint32_t> order(n);for(uint32_t i=0;i<n;++i)order[i]=i;
++    std::sort(order.begin(),order.end(),[&](uint32_t a,uint32_t b){return u[a]<u[b];});
++    std::vector<std::vector<uint32_t>> columns;
++    for(uint32_t i:order){
++        if(columns.empty()||std::fabs(u[i]-u[columns.back().back()])>0.12f)columns.push_back({});
++        columns.back().push_back(i);
++    }
++    const auto behind=[&](uint32_t i){return wrap((s[i]-s[0])*back);};   // metres behind position 1
++    std::vector<float> step(columns.size());
++    for(size_t c=0;c<columns.size();++c){
++        auto& col=columns[c];
++        std::sort(col.begin(),col.end(),[&](uint32_t a,uint32_t b){return behind(a)<behind(b);});
++        if(col.size()<2){kept("a column of one");return;}
++        float lo=1e30f,hi=0,sum=0;
++        for(size_t k=1;k<col.size();++k){const float d=behind(col[k])-behind(col[k-1]);lo=std::min(lo,d);hi=std::max(hi,d);sum+=d;}
++        if(lo<2.0f||hi>30.0f||hi>lo*1.6f){kept("no regular rows (an arena?)");return;}
++        step[c]=sum/float(col.size()-1);
++    }
++    // new rows behind every column, the last position of the column turned with the road
++    uint32_t made=n;
++    for(uint32_t row=1;made<FO2P_MAXP;++row){
++        bool any=false;
++        for(size_t c=0;c<columns.size()&&made<FO2P_MAXP;++c){
++            const uint32_t last=columns[c].back();
++            const float sNew=s[last]+back*step[c]*float(row);
++            bool okL,okR;
++            const Fo2Vec l=road->edge(false,sNew,okL),r=road->edge(true,sNew,okR);
++            float hx0,hz0,hx1,hz1;
++            if(!okL||!okR||!road->heading(s[last],hx0,hz0)||!road->heading(sNew,hx1,hz1))continue;
++            const uint32_t i=made++;any=true;
++            std::memcpy(ptr(at(i,0),0x50),ptr(at(last,0),0x50),0x50);
++            const Fo2Vec p=fo2Lerp(l,r,u[last]);
++            fo2PlayersSetFloat(at(i,0),p.x);fo2PlayersSetFloat(at(i,1),p.y+h[last]);fo2PlayersSetFloat(at(i,2),p.z);
++            // the orientation's rows turned about the vertical by the road's turn between the two places
++            const float cs=hx0*hx1+hz0*hz1,sn=hz0*hx1-hx0*hz1;
++            for(uint32_t v3=0;v3<3;++v3){
++                const uint32_t v=at(i,0)+0x10u+v3*0x10u;
++                const float x=fo2PlayersFloat(v),z=fo2PlayersFloat(v+8);
++                fo2PlayersSetFloat(v,cs*x+sn*z);fo2PlayersSetFloat(v+8,-sn*x+cs*z);
++            }
++            static const bool dump=std::getenv("FO2_GRID_LOG")!=nullptr;
++            if(dump)NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","[FO2 PLAYERS] start %2u (%.1f %.1f %.1f): %.1f m behind start %u, across %.2f, facing (%.2f %.2f)",
++                i+1,double(p.x),double(p.y+h[last]),double(p.z),double(step[c]*float(row)),last+1,double(u[last]),
++                double(fo2PlayersFloat(at(i,0)+0x30u)),double(fo2PlayersFloat(at(i,0)+0x38u)));
++        }
++        if(!any)break;   // the end of a path that is no loop
++    }
++    if(made<=n){kept("no road behind them");return;}
++    write32(track+0x4E00u,made);
++    fo2GridCount=made;
++    NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","[FO2 PLAYERS] start grid of %u extended to %u along the AI path (%u sectors, %.0f m%s; %zu columns, rows %.1f m apart; last (%.1f %.1f %.1f))",
++                    n,made,unsigned(road->count()),double(road->length),road->loop?", a loop":"",columns.size(),double(step[0]),
++                    double(fo2PlayersFloat(at(made-1,0))),double(fo2PlayersFloat(at(made-1,1))),double(fo2PlayersFloat(at(made-1,2))));
+ }
+ 
+ // 0x427636 (edi = car): a car put on its start position. One whose position is shared (past the track's count) gets the
