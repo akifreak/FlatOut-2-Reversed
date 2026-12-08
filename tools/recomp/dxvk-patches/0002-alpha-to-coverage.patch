@@ -1,11 +1,24 @@
 --- a/src/d3d9/d3d9_device.cpp
 +++ b/src/d3d9/d3d9_device.cpp
-@@ -6874,7 +6874,8 @@
+@@ -2356,6 +2356,9 @@
+       switch (State) {
+         case D3DRS_SEPARATEALPHABLENDENABLE:
+         case D3DRS_ALPHABLENDENABLE:
++          if (m_d3d9Options.alphaToCoverage)
++            UpdateAlphaToCoverangeAndAlphaTest();
++          [[fallthrough]];
+         case D3DRS_BLENDOP:
+         case D3DRS_BLENDOPALPHA:
+         case D3DRS_DESTBLEND:
+@@ -6874,7 +6877,11 @@
        const bool isNVATOCEnabled  = m_state.renderStates[D3DRS_ADAPTIVETESS_Y] == uint32_t(D3D9Format::ATOC)
                                        && m_state.renderStates[D3DRS_ALPHATESTENABLE] != 0;
        const bool isAMD = m_adapter->GetVendorId() == uint32_t(DxvkGpuVendor::Amd);
 -      alphaToCoverageEnabled &= (isAMD && isAMDATOCEnabled) || (!isAMD && isNVATOCEnabled);
-+      const bool isForced = m_d3d9Options.alphaToCoverage && m_state.renderStates[D3DRS_ALPHATESTENABLE] != 0;
++      // Forced: only where the alpha test stands alone (foliage, fences). Blended draws (the HUD, particles) keep the
++      // test: their faint edges, cut off by it, would show as a dither pattern.
++      const bool isForced = m_d3d9Options.alphaToCoverage && m_state.renderStates[D3DRS_ALPHATESTENABLE] != 0
++                         && m_state.renderStates[D3DRS_ALPHABLENDENABLE] == 0;
 +      alphaToCoverageEnabled &= isForced || (isAMD && isAMDATOCEnabled) || (!isAMD && isNVATOCEnabled);
  
        // Check sample count of RT 0
@@ -26,8 +39,8 @@
      /// Forces sample rate shading
      bool forceSampleRateShading;
  
-+    /// Alpha to coverage instead of the alpha test on multisampled render targets, on every vendor (what the
-+    /// AMD and Nvidia driver hacks A2M1 / ATOC ask for, here without the game asking)
++    /// Alpha to coverage instead of the alpha test of unblended draws on multisampled render targets, on every
++    /// vendor (what the AMD and Nvidia driver hacks A2M1 / ATOC ask for, here without the game asking)
 +    bool alphaToCoverage;
 +
      /// Allow D3DLOCK_DISCARD

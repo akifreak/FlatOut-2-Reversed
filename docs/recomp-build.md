@@ -884,9 +884,11 @@ logged at start or at each track load.
   `FO2_MSAA=<samples>` forces a count without touching the file. Frame dumps and screenshots resolve a multisampled
   back buffer first (`dxvk_host.cpp`).
 - **Alpha to coverage** (dxvk-patches/0002, `d3d9.alphaToCoverage = True` in the runtime's DXVK_CONFIG): on a
-  multisampled target, DXVK turns the alpha test into coverage, as the AMD (A2M1) and Nvidia (ATOC) driver hacks
-  would if the game asked for them. Foliage, fences and grids get soft edges instead of stair steps. DXVK's own
-  hacks depend on the vendor (on AMD through `D3DRS_POINTSIZE`, which particles use), so the option is ours.
+  multisampled target, DXVK turns the alpha test of an unblended draw into coverage, as the AMD (A2M1) and Nvidia
+  (ATOC) driver hacks would if the game asked for them. Foliage, fences and grids get soft edges instead of stair
+  steps. Blended draws keep the alpha test: the HUD's faint panels and the speedometer's glow, which the test cuts
+  off, showed as a dither pattern with coverage (seen at 4K). DXVK's own hacks depend on the vendor (on AMD through
+  `D3DRS_POINTSIZE`, which particles use), so the option is ours.
 - **Car reflections at 512 texels.** CreateCubemap (0x578910) makes a track's three cube maps (sky, sun highlight,
   an alpha map) from 512x512 TGA faces (`data/tracks/shared/cubemaps`), but with an edge of 128. At 0x57897D the
   edge becomes 512 (the work per texel at load is a few dot products). The bridge gives a managed one-level cube of
