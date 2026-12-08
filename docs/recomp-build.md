@@ -879,10 +879,11 @@ Limits of the 2006 engine raised for today's PCs. Each is the game's own mechani
 logged at start or at each track load.
 
 - **Antialiasing: 8x MSAA by default.** device.cfg holds the sample count (0x6D68FC, 0 = none, else 2..16) that the
-  game puts into its present parameters; only the setup dialog set it. A first start takes 8; a device.cfg of an
-  earlier build that has 0 gets 8 once (written back right away; `Savegame/device.cfg.msaa` marks it done).
-  `FO2_MSAA=<samples>` forces a count without touching the file. Frame dumps and screenshots resolve a multisampled
-  back buffer first (`dxvk_host.cpp`).
+  game puts into its present parameters; only the setup dialog set it. The count comes from the graphics options
+  instead (Settings.Visual.Antialiasing: off, 2x, 4x, 8x; 8x until chosen otherwise, see "In-game settings" below).
+  `FO2_MSAA=<samples>` forces a count without touching the files. Frame dumps and screenshots resolve a multisampled
+  back buffer first (`dxvk_host.cpp`). (A `Savegame/device.cfg.msaa` of the first version of this patch is no
+  longer used.)
 - **Alpha to coverage** (dxvk-patches/0002, `d3d9.alphaToCoverage = True` in the runtime's DXVK_CONFIG): on a
   multisampled target, DXVK turns the alpha test of an unblended draw into coverage, as the AMD (A2M1) and Nvidia
   (ATOC) driver hacks would if the game asked for them. Foliage, fences and grids get soft edges instead of stair
@@ -906,3 +907,64 @@ Checked headless at 1920x1080 on Linux (8 samples and 0) and the Windows build u
 above, 512 cube maps and the 8-sample device; foliage edges are smooth with 8 samples; a race at a steady 100 FPS
 (the dips are the start, the menus and the load, the same as without). Not looked at yet: the reflections side by
 side with 128, the view distance side by side (headless runs are not frame-identical), split screen.
+
+## In-game settings (patch 0022-settings-menu, tools/recomp/data/make_recomp_archive.py, tools/recomp/lift-patches.txt)
+
+The setup dialog of the original release (display mode, antialiasing) does not exist here, and a launcher of our own
+would be one more program to start. The settings are in the game's own options menu instead: a page "Graphics
+options", second after "Game options" on PC.
+
+| Item | Setting (options.cfg) | Values | Takes effect |
+|---|---|---|---|
+| Resolution * | Settings.Visual.Resolution | Desktop, 1280x720 ... 5120x2160 (12 modes) | next start |
+| Fullscreen | Settings.Visual.Fullscreen | on, off | at once (F11 / Alt+Enter change it too) |
+| Antialiasing * | Settings.Visual.Antialiasing | off, 2x, 4x, 8x | next start |
+| HD textures | Settings.Visual.HDTextures | on, off | at once (the pack stays loaded) |
+| Texture quality | Settings.Visual.TextureQuality | the game's own, moved here from "Game options" | as before |
+| View distance | Settings.Visual.Visibility | the game's own, moved here from "Game options" | as before |
+| Performance overlay | Settings.Visual.PerformanceOverlay | off, frame rate, detailed | at once (F3 cycles it too) |
+
+A note under the page says that the items marked * take effect after a restart. The display mode and the sample
+count are part of the device, which the game creates once: options.cfg is read before that, so a start picks them up.
+Changing them live would need the game's device reset path (0x5A6210) and the screen and mode structures that also
+hold the size; not done.
+
+**The settings table.** The game keeps its settings in one table at 0x69D900, {category, name, value pointer, type
+(0 integer, 1 bool, 2 float, 3 string), min, max} per 0x18 bytes and ended by a null category, filled by the CRT
+initializer 0x64F560. Everything goes through it: the menu scripts' `Settings.<category>.<name>` (look-up 0x452650,
+write 0x452830), options.cfg (writer 0x451D80), the range checks (0x452B50, 0x452C20). When the initializer is done
+(hook at 0x64FAA1) the runtime copies the game's 43 entries to `FO2P_SETTAB` in the runtime's own memory block, appends
+its five (values at `FO2P_SETVARS`, guest/guest_settings.inc), and the twelve references to the table in those
+functions point there (lift-patches.txt, "Settings of the runtime's own"). The game then saves, loads and checks them
+like its own: options.cfg gets lines such as `Settings.Visual.Resolution = 3 --[0 .. 12]`.
+
+Who reads them: the display mode (fo2WantedMode: `FO2_RENDER`, else Resolution, else the desktop), the sample count
+(fo2ChooseAntialiasing: `FO2_MSAA`, else Antialiasing), the texture pack's bind (`fo2SettingGet(3)`), the overlay
+(perf_overlay.cpp) and the host's window (main.cpp: before the game runs it reads Fullscreen from
+`Savegame/options.cfg`, afterwards it follows the setting). Environment variables and `flatout2.cfg` keys still win at
+the start: `FO2_RENDER`, `FO2_MSAA`, `FO2_FULLSCREEN` / `--fullscreen` / `--windowed`, `FO2_PERF`. With
+`FO2_RENDER` in flatout2.cfg the Resolution item has no effect.
+
+**The runtime's archive.** The menu is Lua in the game's archives (data/scripts/optionsmenu.bed), the captions are in
+data/language/languageN.dat. `make_recomp_archive.py <game folder> <out folder>` (run by build.sh and
+build-win64.sh, game folder `FO2_GAME_DIR`, default `assets/FlatOut2`) takes these files from the game
+(its `filesystem` and `patch` lists, the last archive that holds a file gives it; `bfstool extract --only`), edits
+them and packs them with the pad icons into `fo2recomp.bfs` beside the executable, which the runtime adds after the
+game's archives, so its files take the place of the game's. With no game folder there it packs the pad icons only.
+The edits check what they replace, so another version of the game fails loudly instead of getting a broken menu
+(the Steam and GoG files both work):
+
+- optionsmenu.bed: the graphics page and its note; on PC the menu is game, graphics, sound, controller, controls.
+- multiplayermenu.bed: the "Online" item (GameSpy) is taken out: party mode and LAN stay. profilesmenu.bed: `-host`
+  / `-join` on the command line always mean LAN (without `-lan` they meant GameSpy). The runtime no longer injects
+  upstream's OpenSpy entries "Online (PC)" / "Online (Zoom Platform)" and leaves its catalog switch out.
+- languageN.dat: the file is a count, {offset, length} per text and the UTF-16 texts; the game takes the count from
+  the file (0x452FC0), so new texts are appended (2224 on). languages.bed gives them their numbers
+  (`RECOMP_RESOLUTION = 2225`, ...). English and German texts, English in the other languages. "Force feedback"
+  becomes each language's own "Vibration" (UI_VIBRATION), "Force level" "Vibration strength" in English and German.
+
+Checked headless at 1280x720 on Linux (and the page under Wine with the Windows build), driven by `NFSU2_KEY_SCRIPT`:
+the page shows and changes its values, leaving the menu writes the five lines to options.cfg, the next start creates
+the device at the saved mode with the saved sample count and shows the overlay; switching Fullscreen off makes the
+window leave fullscreen right away; the multiplayer menu has party mode and LAN; the controller page says Vibration.
+Not checked: the German captions on screen (the test profile runs in English), HD textures off with the pack.

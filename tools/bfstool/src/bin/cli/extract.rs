@@ -25,13 +25,20 @@ pub struct Arguments {
     /// BFS archive format
     #[clap(short, long)]
     format: Format,
+    /// Extract only this file (its full name in the archive); may be given more than once
+    #[clap(long)]
+    only: Vec<String>,
 }
 
 pub fn run(arguments: Arguments) -> Result<(), Box<dyn Error>> {
     let mut archive =
         read_archive_file(&arguments.archive, arguments.format.into(), arguments.force)?;
 
-    let file_names = archive.file_names();
+    let file_names: Vec<String> = archive
+        .file_names()
+        .into_iter()
+        .filter(|name| arguments.only.is_empty() || arguments.only.contains(name))
+        .collect();
 
     let bar = ProgressBar::new(file_names.len() as u64);
 

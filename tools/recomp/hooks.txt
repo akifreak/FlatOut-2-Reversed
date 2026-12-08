@@ -18,3 +18,4 @@
 0x00594764 FadeInDynamicRanges[3] stored at [esp+0x98]: scaled (max detail)
 0x005947A6 FadeInDynamicRanges[4] stored at [esp+0x84]: scaled (max detail)
 0x0057618E track load: the environment (ebx) has read MaxVisibility (+0x1b00, +0x1b04) and MaxVisibilityDynamic (+0x1ac): logged, the dynamic limit scaled (max detail)
+0x0064FAA1 the settings table filled (CRT initializer 0x64F560): moved to FO2P_SETTAB with the runtime's own settings appended (settings menu)

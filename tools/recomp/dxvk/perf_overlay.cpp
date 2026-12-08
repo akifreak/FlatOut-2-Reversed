@@ -44,6 +44,13 @@ using fo2perf::dxvk::hud::g_hudFont;
 using fo2perf::dxvk::hud::HudGlyph;
 
 std::atomic<int> g_mode{-1};   // 0 off, 1 frame rate, 2 everything; -1: FO2_PERF not read yet
+std::atomic<int> g_settingSeen{-1};
+}  // namespace
+// Settings.Visual.PerformanceOverlay (the game's graphics options, guest_settings.inc: setting 4), -1 before the game's
+// settings are there. A change made in the menu becomes the mode; F3 sets the setting (saved with the game's options).
+extern "C" int fo2SettingGet(uint32_t setting);
+extern "C" void fo2SettingSet(uint32_t setting, int value);
+namespace {
 int perfMode() {
     int mode = g_mode.load();
     if (mode < 0) {
@@ -51,6 +58,12 @@ int perfMode() {
         int want = e ? std::clamp(std::atoi(e), 0, 2) : 0;
         g_mode.compare_exchange_strong(mode, want);
         mode = g_mode.load();
+    }
+    const int setting = fo2SettingGet(4);
+    if (setting >= 0 && setting != g_settingSeen.load()) {
+        if (g_settingSeen.load() < 0 && std::getenv("FO2_PERF")) fo2SettingSet(4, mode);   // FO2_PERF wins at the start
+        else g_mode = mode = std::clamp(setting, 0, 2);
+        g_settingSeen = fo2SettingGet(4);
     }
     return mode;
 }
@@ -367,6 +380,8 @@ void draw(IDirect3DDevice9* d, int mode) {
 bool toggleD3D9FpsCounter() {
     const int next = (perfMode() + 1) % 3;
     g_mode = next;
+    fo2SettingSet(4, next);
+    g_settingSeen = next;
     std::printf("[FO2] performance overlay %s\n", next == 0 ? "off" : next == 1 ? "frame rate" : "full");
     return next != 0;
 }

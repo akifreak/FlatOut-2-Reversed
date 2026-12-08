@@ -1,0 +1,386 @@
+--- a/runtime/guest/guest_runtime.cpp
++++ b/runtime/guest/guest_runtime.cpp
+@@ -776,6 +776,7 @@
+ extern "C" __attribute__((used)) const char nfs_exe_built_for[] = NFS_EXE_BUILT_FOR;
+ extern "C" void d3d9AddNotice(const char* text, uint32_t rgba, int seconds);   // d3d9_gles.cpp: a message over the first seconds
+ #include "guest_players.inc"
++#include "guest_settings.inc"
+ void loadImage(const char* path) {
+     std::ifstream stream(path,std::ios::binary);
+     if (!stream) throw GuestStop("Cannot open game PE");
+@@ -1512,110 +1513,9 @@
+     done+=count;g_eax=uint32_t(count);
+     static bool told=false;if(!told){told=true;std::printf("[FO2] camera 4 added to the cars' camera files\n");}
+ }
+-constexpr uint32_t openSpySelectPC = 4607880, openSpySelectZoom = 4607881;
+-constexpr char openSpyPC[] = "flatout2pc", openSpyZoom[] = "flatout2zp";
+-static_assert(sizeof openSpyPC == sizeof openSpyZoom);
+-
+-
+-// The game hashes its data at startup. Keep both of GameSpy's checksum
+-// representations when the menu recreates the instance to change catalogs.
+-static void fo2TransferOpenSpyChecksum(bool restore) {
+-    constexpr uint32_t digestSlot = 0x008D7800u, textSlot = 0x008D77FCu;
+-    static std::array<uint8_t, 20> digest{};
+-    static std::array<char, 41> text{};
+-    static bool saved = false;
+-    const uint32_t digestAddress = read32(digestSlot);
+-    const uint32_t textAddress = read32(textSlot);
+-    if (!digestAddress || !textAddress || (restore && !saved)) return;
+-    void* guestDigest = ptr(digestAddress, digest.size());
+-    void* guestText = ptr(textAddress, text.size());
+-    if (restore) {
+-        std::memcpy(guestDigest, digest.data(), digest.size());
+-        std::memcpy(guestText, text.data(), text.size());
+-    } else {
+-        std::memcpy(digest.data(), guestDigest, digest.size());
+-        std::memcpy(text.data(), guestText, text.size());
+-        saved = true;
+-    }
+-}
+-
+-static void* fo2OpenSpyGameId() {
+-    // All the guest's GameSpy services share this game name.
+-    constexpr uint32_t address = 0x00677530u;
+-    if (imageSize < address - imageBase + sizeof openSpyPC) return nullptr;
+-    void* id = ptr(address, sizeof openSpyPC);
+-    if (std::memcmp(id, openSpyPC, sizeof openSpyPC) == 0 ||
+-        std::memcmp(id, openSpyZoom, sizeof openSpyZoom) == 0)
+-        return id;
+-    return nullptr;
+-}
+-
+-static void fo2SelectOpenSpyCatalog() {
+-    if (g_eax != openSpySelectPC && g_eax != openSpySelectZoom) return;
+-    const char* selected = g_eax == openSpySelectPC ? openSpyPC : openSpyZoom;
+-    if (void* id = fo2OpenSpyGameId()) {
+-        std::memcpy(id, selected, sizeof openSpyPC);
+-        NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","OpenSpy catalog: %s",selected);
+-    }
+-    g_eax = 34; // A valid palette index for the unused return value.
+-}
+-
+-// FO2_ONLINE=0 (fo2.env): the multiplayer menu keeps LAN only, its online entry is taken out.
+-static bool fo2OnlineEnabled() {
+-    static const bool on = [] { const char* e = std::getenv("FO2_ONLINE"); return !e || e[0] != '0'; }();
+-    return on;
+-}
+-
+-static std::string fo2MultiplayerMenuScript() {
+-    if (!fo2OnlineEnabled()) {
+-        std::printf("[FO2] online play off (FO2_ONLINE=0)\n");
+-        return R"lua(
+-if PC and menu_multiplayer then
+-  local create = menu_multiplayer.create
+-  function menu_multiplayer.create(self)
+-    create(self)
+-    table.remove(self.items, 2)
+-  end
+-end
+-)lua";
+-    }
+-    // guestLanguage is not the language the game shows (it stays "Spanish" by default here while the menus are in
+-    // English), so the caption is the same for everyone.
+-    std::u16string_view label = u"Online";
+-
+-    // The guest uses a UTF-16 byte string for literal menu captions.
+-    std::string script = "\nlocal onlineLabel = \"";
+-    for (char16_t unit : label) {
+-        char escaped[9];
+-        std::snprintf(escaped, sizeof escaped, "\\%03u\\%03u", unsigned(unit & 0xff), unsigned(unit >> 8));
+-        script += escaped;
+-    }
+-    // Lua passes the catalog choice through GetPaletteColor. The online
+-    // instance must be recreated when switching catalogs in the same process.
+-    script += R"lua("
+-if PC and menu_multiplayer then
+-  local create = menu_multiplayer.create
+-  local activeCatalog
+-  local function enterOnline(catalog, original)
+-    if activeCatalog ~= catalog then
+-      if GameSpy.HasInstance() then GameSpy.DeleteInstance() end
+-      GetPaletteColor(catalog)
+-      activeCatalog = catalog
+-    end
+-    original()
+-  end
+-  function menu_multiplayer.create(self)
+-    create(self)
+-    local original = self.items[2][2]
+-    self.items[2][1] = onlineLabel .. ConvertToWString(" (PC)")
+-    self.items[2][2] = function() enterOnline(4607880, original) end
+-    table.insert(self.items, 3, MENUITEM(onlineLabel .. ConvertToWString(" (Zoom Platform)"),
+-      function() enterOnline(4607881, original) end, ICON(self,"icon_online")))
+-  end
+-end
+-)lua";
+-    return script;
+-}
++// GameSpy is gone (its servers shut down in 2014): no online entry in the multiplayer menu (the runtime's archive,
++// tools/recomp/data/make_recomp_archive.py, takes it out of multiplayermenu.bed), and upstream's OpenSpy catalog
++// switch, its menu entries and its checksum transfer (0x4622DA, 0x5021D8, 0x502185) are left out.
+ 
+ static void fo2MultiplayerMenuScriptRead() {
+     static thread_local uint32_t scriptBuffer = 0, scriptFile = 0;
+@@ -1629,7 +1529,7 @@
+         if (buffer != scriptBuffer || file != scriptFile) remaining = {};
+         const std::string_view chunk(static_cast<const char*>(ptr(buffer, count)), count);
+         // the scripts that get Lua appended, by the name in their header comment
+-        static const std::string menu = (fo2OpenSpyGameId() ? fo2MultiplayerMenuScript() : std::string()) + fo2PlayersMenuScript();
++        static const std::string menu = fo2PlayersMenuScript();
+         static const std::string lobby = fo2PlayersLobbyScript();
+         static const std::string options = fo2PlayersOptionsScript();
+         static const std::pair<const char*, const std::string*> appended[] = {
+@@ -1686,9 +1586,9 @@
+ // a file that fails gets the defaults again and is written back. With DXVK the check always failed (the adapter GUID
+ // and the refresh rate were never stored, see d3d9_bridge.cpp), so the game started at 1280x1024 on Windows and
+ // at whatever run.sh had written on Linux (320x200, the first mode, when the monitor did not list it).
+-// At 0x450DD4, between the defaults and the lookup: a first start (edi = 1) takes the primary display's native size;
+-// FO2_RENDER=WxH, when set, takes its place at every start. Otherwise the stored mode stays: what was chosen in the
+-// game's options.
++// At 0x450DD4, between the defaults and the lookup: the mode is Settings.Visual.Resolution (the game's graphics options,
++// guest_settings.inc; options.cfg is read before), the primary display's native size when that is "desktop" (the
++// default); FO2_RENDER=WxH takes its place at every start. device.cfg's own mode is not used any more.
+ void setGuestDesktopSize(unsigned width,unsigned height){desktopWidth=width;desktopHeight=height;}
+ void setGuestRecompData(const std::string& folder){hostRecompData=folder;}
+ // The runtime's own game files: fo2recomp.bfs beside the executable (tools/recomp/data/make_pad_icons.py), an archive
+@@ -1740,34 +1640,24 @@
+     if(!e||std::sscanf(e,"%ux%u",&w,&h)!=2||w<512||h<384||w>16384||h>16384)return false;
+     width=w;height=h;return true;
+ }
+-// The mode the game should find among the adapter's (d3d9_bridge.cpp adds it when the monitor does not list it).
++// The mode the game should find among the adapter's (d3d9_bridge.cpp adds it when the monitor does not list it):
++// FO2_RENDER, else Settings.Visual.Resolution (the game's options), else the desktop's own size.
+ bool fo2WantedMode(uint32_t& width,uint32_t& height){
+-    if(fo2ForcedMode(width,height))return true;
++    if(fo2ForcedMode(width,height)||fo2SettingResolution(width,height))return true;
+     width=desktopWidth;height=desktopHeight;return width&&height;
+ }
+ // Antialiasing: device.cfg's sample count (0x6D68FC: the setup dialog's "Antialiasing", 0 = none, else 2..16), which
+-// the game puts into its present parameters. Its defaults have none, and the setup dialog never runs here. A first start
+-// takes 8 samples; a device.cfg set up by an earlier build (Savegame/device.cfg.msaa missing) that has none gets 8 once,
+-// written back right away (the setup flag [esp+0x68]). FO2_MSAA=<samples> forces a count at every start and leaves the
+-// file's own setting alone.
+-static void fo2ChooseAntialiasing(bool defaults,bool atStart){
+-    constexpr uint32_t wanted=8;
+-    const char* why=nullptr;uint32_t samples=read32(0x006D68FCu);
++// the game puts into its present parameters; only the setup dialog set it, which never runs here. It comes from
++// Settings.Visual.Antialiasing now (the game's options; 8 samples unless chosen otherwise): options.cfg is read before.
++// FO2_MSAA=<samples> forces a count.
++static void fo2ChooseAntialiasing(){
++    const char* why="Settings.Visual.Antialiasing";uint32_t samples=fo2SettingSamples();
+     if(const char* e=std::getenv("FO2_MSAA");e&&*e){
+         const unsigned n=unsigned(std::strtoul(e,nullptr,10));
+         if(n==0||(n>=2&&n<=16)){samples=n;why="FO2_MSAA";}
+     }
+-    if(!why&&defaults){samples=wanted;why="first start";}
+-    if(atStart&&!why){
+-        std::error_code error;
+-        const auto marker=gamePath("Savegame/device.cfg.msaa");
+-        if(!std::filesystem::exists(marker,error)){
+-            if(samples==0){samples=wanted;why="device.cfg of an earlier build";write32(g_esp+0x68,1);}
+-            if(FILE* f=std::fopen(marker.string().c_str(),"w")){std::fputs("Savegame/device.cfg has had its antialiasing set up by the recompiled runtime (guest_runtime.cpp)\n",f);std::fclose(f);}
+-        }
+-    }
+-    if(why)write32(0x006D68FCu,samples);
+-    NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","Antialiasing %u samples (%s)",read32(0x006D68FCu),why?why:"Savegame/device.cfg");
++    write32(0x006D68FCu,samples);
++    NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","Antialiasing %u samples (%s)",samples,why);
+ }
+ // A device.cfg from before this fix holds the defaults the failed check wrote (1280x1024), which now pass the check:
+ // Savegame/device.cfg.recomp marks a file set up here. Without it, the file is taken as a first start once, and the
+@@ -1783,10 +1673,11 @@
+         }
+     }
+     if(fo2ForcedMode(w,h))why="FO2_RENDER";
+-    else if(defaults){w=desktopWidth;h=desktopHeight;why="the primary display (first start)";}
+-    if(why&&w&&h){write32(0x006D68E8u,w);write32(0x006D68ECu,h);write32(0x006D68F0u,32);}
+-    NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","Display mode %ux%u (%s)",read32(0x006D68E8u),read32(0x006D68ECu),why?why:"Savegame/device.cfg");
+-    fo2ChooseAntialiasing(defaults,atStart);
++    else if(fo2SettingResolution(w,h))why="Settings.Visual.Resolution";
++    else{w=desktopWidth;h=desktopHeight;why="the primary display";}
++    if(w&&h){write32(0x006D68E8u,w);write32(0x006D68ECu,h);write32(0x006D68F0u,32);}
++    NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","Display mode %ux%u (%s)",read32(0x006D68E8u),read32(0x006D68ECu),why);
++    fo2ChooseAntialiasing();
+ }
+ // Called by the bridge with every back buffer the game creates (CreateDevice, Reset): the size the widescreen
+ // code works with.
+@@ -1897,6 +1788,7 @@
+     else if(va==0x00520F7Eu)fo2AddRecompArchive();
+     // the file failed the game's check and got the defaults again (written back next): the wanted mode instead of 1280x1024
+     else if(va==0x00450F3Cu){NFS_RUNTIME_LOG(ANDROID_LOG_WARN,"NFSU2","Savegame/device.cfg rejected by the game's check: defaults");fo2ChooseDisplayMode(true);}
++    else if(va==0x0064FAA1u)fo2SettingsMove();
+     else if(va==0x0057897Du)g_eax=fo2CubemapEdge;
+     else if(va==0x005946E6u)fo2DynamicLodRange(0x84);   // FadeInDynamicRanges[1], stored at [esp+0x84]
+     else if(va==0x00594725u)fo2DynamicLodRange(0x6C);   // [2]
+@@ -1914,8 +1806,6 @@
+     else if(va==0x004B482Au)fo2PlayersStartGrid(read32(g_ebp+8u));
+     else if(va==0x004B4A91u)fo2PlayersStartGrid(g_ebx);
+     else if(va==0x00427636u)fo2PlayersStartGhost();
+-    else if(va==0x004622DAu)fo2SelectOpenSpyCatalog();
+-    else if(va==0x005021D8u||va==0x00502185u)fo2TransferOpenSpyChecksum(va==0x00502185u);
+     // 0x4C8F00 (player*, file name, flags): the Zoom release's logo takes the place of the first boot movie.
+     else if(va==0x004C8F00u){
+         static const bool skip=[]{const char* e=std::getenv("FO2_SKIP_LOGO");return !e||e[0]!='0';}();
+--- a/runtime/guest/guest_settings.inc
++++ b/runtime/guest/guest_settings.inc
+@@ -0,0 +1,73 @@
++// The runtime's own settings, kept by the game itself: Settings.Visual.<name> in the menu scripts (the "Graphics" page
++// of tools/recomp/data/make_recomp_archive.py) and lines of Savegame/options.cfg, like the game's own.
++//
++// The game's table of settings ({category, name, value*, type, min, max} per 0x18 bytes, ended by a null category) is
++// filled at 0x69D900 by the CRT initializer 0x64F560. When it is done (0x64FAA1) the table is copied to FO2P_SETTAB
++// with ours appended; the five functions that walk it read it there (lift-patches.txt, "Settings of the runtime's
++// own"). Values: dwords at FO2P_SETVARS. Types: 0 integer, 1 bool, 2 float, 3 string; min and max are floats. The
++// game writes a value when the menu changes it and reads options.cfg before the device is made (0x450DD4).
++#include "fo2_lift_patches.h"
++
++enum Fo2Setting : uint32_t { FO2_SETTING_RESOLUTION, FO2_SETTING_FULLSCREEN, FO2_SETTING_ANTIALIASING, FO2_SETTING_HDTEXTURES,
++                             FO2_SETTING_OVERLAY, FO2_SETTING_COUNT };
++namespace {
++struct Fo2SettingInfo { const char* name; uint32_t type; float max; uint32_t initial; };
++// The display modes of Settings.Visual.Resolution, 0 = the desktop's own. The menu lists the same, in this order
++// (make_recomp_archive.py, RESOLUTIONS).
++constexpr uint16_t fo2Resolutions[][2]={{0,0},{1280,720},{1600,900},{1920,1080},{1920,1200},{2560,1080},{2560,1440},{2560,1600},
++                                        {3440,1440},{3840,1600},{3840,2160},{5120,1440},{5120,2160}};
++constexpr uint32_t fo2ResolutionCount=sizeof fo2Resolutions/sizeof *fo2Resolutions;
++// The sample counts of Settings.Visual.Antialiasing (menu: off, 2x, 4x, 8x).
++constexpr uint32_t fo2AntialiasingSamples[]={0,2,4,8};
++constexpr Fo2SettingInfo fo2SettingInfo[FO2_SETTING_COUNT]={
++    {"Resolution",0,float(fo2ResolutionCount-1),0},
++    {"Fullscreen",1,0.0f,1},
++    {"Antialiasing",0,3.0f,3},
++    {"HDTextures",1,0.0f,1},
++    {"PerformanceOverlay",0,2.0f,0},
++};
++std::atomic<bool> fo2SettingsMoved{false};
++}
++
++static void fo2SettingsMove(){
++    static_assert(FO2P_SETVARS>=FO2P_SETTAB+0x800&&FO2P_SETVARS+0x400<=FO2P_EXT+FO2P_EXTSIZE&&FO2P_SETTAB>=FO2P_RECROOM+FO2P_RECROOMS*0x20*FO2P_MAXP,
++                  "settings table and values (lift-patches.txt, SETTAB / SETVARS)");
++    uint32_t count=0;
++    while(read32(0x0069D900u+0x18u*count))++count;
++    if((count+FO2_SETTING_COUNT+1)*0x18u>FO2P_SETVARS-FO2P_SETTAB)throw GuestStop("[FO2 SETTINGS] the settings table does not fit");
++    std::memcpy(ptr(FO2P_SETTAB,count*0x18u),ptr(0x0069D900u,count*0x18u),count*0x18u);
++    const uint32_t visual=read32(0x0069DB10u);   // "Visual", the category of the game's AlphaBlend
++    uint32_t text=FO2P_SETVARS+0x100u;            // the names, after the values
++    for(uint32_t i=0;i<FO2_SETTING_COUNT;++i){
++        const auto& info=fo2SettingInfo[i];
++        const uint32_t length=uint32_t(std::strlen(info.name))+1,entry=FO2P_SETTAB+0x18u*(count+i),value=FO2P_SETVARS+4u*i;
++        std::memcpy(ptr(text,length),info.name,length);
++        uint32_t max;std::memcpy(&max,&info.max,4);
++        write32(entry,visual);write32(entry+4,text);write32(entry+8,value);write32(entry+12,info.type);write32(entry+16,0);write32(entry+20,max);
++        write32(value,info.initial);
++        text+=length;
++    }
++    std::memset(ptr(FO2P_SETTAB+0x18u*(count+FO2_SETTING_COUNT),0x18),0,0x18);
++    fo2SettingsMoved=true;
++    NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","[FO2 SETTINGS] %u settings of the game, %u of the runtime's",count,uint32_t(FO2_SETTING_COUNT));
++}
++// A setting's value, or -1 before the table is there (the host asks from its own threads: a dword read is atomic).
++extern "C" int fo2SettingGet(uint32_t setting){
++    if(setting>=FO2_SETTING_COUNT||!fo2SettingsMoved.load(std::memory_order_acquire))return -1;
++    return int(read32(FO2P_SETVARS+4u*setting));
++}
++// Set by the host (F11, F3): the game saves it with the other settings when its options are saved next.
++extern "C" void fo2SettingSet(uint32_t setting,int value){
++    if(setting>=FO2_SETTING_COUNT||!fo2SettingsMoved.load(std::memory_order_acquire))return;
++    write32(FO2P_SETVARS+4u*setting,uint32_t(value));
++}
++// The display mode Settings.Visual.Resolution asks for: false for the desktop's own.
++static bool fo2SettingResolution(uint32_t& width,uint32_t& height){
++    const int index=fo2SettingGet(FO2_SETTING_RESOLUTION);
++    if(index<=0||uint32_t(index)>=fo2ResolutionCount)return false;
++    width=fo2Resolutions[index][0];height=fo2Resolutions[index][1];return true;
++}
++static uint32_t fo2SettingSamples(){
++    const int index=fo2SettingGet(FO2_SETTING_ANTIALIASING);
++    return index>=0&&index<4?fo2AntialiasingSamples[index]:8u;
++}
+--- a/runtime/host/main.cpp
++++ b/runtime/host/main.cpp
+@@ -440,6 +440,43 @@
+ extern "C" void nfsInstallCrashHandler();   // guest_runtime.cpp
+ extern "C" bool dxvkHostTakeBackBufferSize(unsigned* w, unsigned* h);   // dxvk_host.cpp: the game's back buffer size, once changed
+ 
++// Settings.Visual.Fullscreen, the game's graphics option (guest_settings.inc: setting 1), -1 before the game's settings
++// are there. The window follows a change made in the menu; F11 / Alt+Enter set it (saved with the game's options).
++// FO2_FULLSCREEN or --fullscreen / --windowed win at the start. Before the game runs, Savegame/options.cfg tells the
++// window it starts with (TRUE when the line is not there).
++extern "C" int fo2SettingGet(uint32_t setting);
++extern "C" void fo2SettingSet(uint32_t setting, int value);
++static constexpr uint32_t kSettingFullscreen = 1;
++static int g_fullscreenForced = -1, g_fullscreenSeen = -1;
++static bool savedFullscreen(const std::string& gameDir) {
++    FILE* f = std::fopen((gameDir + "/Savegame/options.cfg").c_str(), "r");
++    if (!f) return true;
++    bool on = true;
++    char line[256];
++    while (std::fgets(line, sizeof line, f)) {
++        const char* key = std::strstr(line, "Settings.Visual.Fullscreen");
++        if (!key) continue;
++        const char* eq = std::strchr(key, '=');
++        if (eq) on = std::strstr(eq, "FALSE") == nullptr;
++    }
++    std::fclose(f);
++    return on;
++}
++static void setWindowFullscreen(bool on) {
++    if (bool(SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN) != on) SDL_SetWindowFullscreen(g_window, on);
++}
++// Main loop, once the game presents (options.cfg is read before its device is made).
++static void syncFullscreenSetting() {
++    const int setting = fo2SettingGet(kSettingFullscreen);
++    if (setting < 0 || setting == g_fullscreenSeen) return;
++    if (g_fullscreenSeen < 0 && g_fullscreenForced >= 0) fo2SettingSet(kSettingFullscreen, g_fullscreenForced);
++    else {
++        setWindowFullscreen(setting != 0);
++        std::printf("[FO2] %s (Settings.Visual.Fullscreen)\n", setting ? "fullscreen" : "windowed");
++    }
++    g_fullscreenSeen = fo2SettingGet(kSettingFullscreen);
++}
++
+ // flatout2.cfg (the working directory or gamedata/): "KEY=value" lines, '#' starts a comment. The keys are the
+ // FO2_* / NFSU2_* environment variables (FO2_FULLSCREEN, FO2_RENDER, FO2_VIDEO, FO2_AUDIO_SAMPLES, ...); an
+ // environment variable that is already set wins over the file.
+@@ -581,13 +618,13 @@
+     }
+ 
+ #if !(defined(__linux__) && defined(__aarch64__))
+-    config.fullscreen = false;   // a desktop starts in a window (F11 / Alt+Enter, FO2_FULLSCREEN=1 or --fullscreen)
++    config.fullscreen = savedFullscreen(config.gameDir);   // the game's option (F11 / Alt+Enter, FO2_FULLSCREEN or --fullscreen force it)
+ #endif
+-    if (const char* fs = std::getenv("FO2_FULLSCREEN")) config.fullscreen = fs[0] == '1';
++    if (const char* fs = std::getenv("FO2_FULLSCREEN"); fs && *fs) g_fullscreenForced = config.fullscreen = fs[0] == '1';
+     for (int i = 1; i < argc; ++i) {
+         std::string arg = argv[i];
+-        if (arg == "--windowed") config.fullscreen = false;
+-        else if (arg == "--fullscreen") config.fullscreen = true;
++        if (arg == "--windowed") g_fullscreenForced = config.fullscreen = false;
++        else if (arg == "--fullscreen") g_fullscreenForced = config.fullscreen = true;
+         else if (arg == "--cap30") config.frameLimit = 30;
+         else if (arg == "--cap60") config.frameLimit = 60;
+         else if (arg.rfind("--cap=", 0) == 0) config.frameLimit = static_cast<uint32_t>(std::atoi(arg.c_str() + 6));
+@@ -965,6 +1002,7 @@
+         }
+         // (from the first frame on: before it, the game's image is not mapped yet)
+         if (getD3D9PresentCount()) setGuestButtonIcons(fixedButtonIcons() >= 0 ? fixedButtonIcons() : g_buttonIcons);
++        if (getD3D9PresentCount()) syncFullscreenSetting();
+         SDL_Event event;
+         while (SDL_PollEvent(&event)) {
+             switch (event.type) {
+@@ -1043,7 +1081,12 @@
+                         break;
+                     }
+                     if (event.key.key == SDLK_F11 || (event.key.key == SDLK_RETURN && (event.key.mod & SDL_KMOD_ALT))) {
+-                        if (down && !event.key.repeat) SDL_SetWindowFullscreen(g_window, !(SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN));
++                        if (down && !event.key.repeat) {
++                            const bool on = !(SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN);
++                            SDL_SetWindowFullscreen(g_window, on);
++                            fo2SettingSet(kSettingFullscreen, on);
++                            if (g_fullscreenSeen >= 0) g_fullscreenSeen = on;
++                        }
+                         break;
+                     }
+                     unsigned scan = scanFromKeycode(event.key.key);

@@ -278,9 +278,11 @@ void fo2TexturePackFrame(IDirect3DDevice9* device){
 }
 
 // SetTexture: what to bind in place of the game's texture.
+extern "C" int fo2SettingGet(uint32_t setting);   // guest_settings.inc: Settings.Visual.HDTextures is 3, -1 before the game's settings
 IDirect3DBaseTexture9* fo2TexturePackBind(DWORD stage,IDirect3DBaseTexture9* texture){
     StageBinding* slot=stageSlot(stage);
-    if(!anyLinks.load(std::memory_order_relaxed)||!texture){if(slot)*slot={};return texture;}
+    // "HD textures" off in the game's graphics options: the originals are bound, the replacements stay loaded
+    if(!anyLinks.load(std::memory_order_relaxed)||!texture||fo2SettingGet(3)==0){if(slot)*slot={};return texture;}
     std::lock_guard<std::recursive_mutex> lock(mutex);
     IDirect3DBaseTexture9* bound=texture;
     auto found=links.find(texture);

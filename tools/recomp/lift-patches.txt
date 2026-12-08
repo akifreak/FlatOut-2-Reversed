@@ -526,3 +526,22 @@ at | 0x004EABBF | MEM8(esi) = (uint8_t)(1) | {{ extern void fo2_peer_flag_set_re
 
 # The Lua panic function (an error outside any pcall: the game exits) logs the error first (fo2_lua_panic)
 add | 0x00525880 | {{ extern void fo2_lua_panic(uint32_t); uint32_t _fo2_l = eax; fo2_lua_panic(_fo2_l); eax = _fo2_l; }}
+
+# Settings of the runtime's own (patch 0022-settings-menu, guest/guest_settings.inc). The game's table of settings
+# (0x69D900: {category, name, value*, type, min, max} per 0x18 bytes, ended by a null category; filled by the CRT
+# initializer 0x64F560) is what the menu scripts' Settings.<category>.<name> and options.cfg go through. It moves to
+# SETTAB, where the runtime appends its own after the game's 43; the five functions that walk it read it there.
+set | SETTAB | EXT + 0x1C000
+set | SETVARS | EXT + 0x1E000
+at | 0x00451E8B | MEM32(0x69D900) | MEM32({SETTAB}) | the writer of options.cfg (0x451D80)
+at | 0x00451E98 | 0x0069D914u | {SETTAB + 0x14}
+at | 0x00452697 | MEM32(0x69D900) | MEM32({SETTAB}) | look-up by category and name (0x452650)
+at | 0x004526AE | 0x0069D904u | {SETTAB + 4}
+at | 0x0045275D | 0x69D900 | {SETTAB}
+at | 0x00452877 | MEM32(0x69D900) | MEM32({SETTAB}) | the same, for writing (0x452830)
+at | 0x0045288E | 0x0069D904u | {SETTAB + 4}
+at | 0x00452946 | 0x69D900 | {SETTAB}
+at | 0x00452B71 | MEM32(0x69D900) | MEM32({SETTAB}) | Settings_GetValueMin (0x452B50)
+at | 0x00452B7A | 0x0069D900u | {SETTAB}
+at | 0x00452C41 | MEM32(0x69D900) | MEM32({SETTAB}) | Settings_GetValueMax (0x452C20)
+at | 0x00452C4A | 0x0069D900u | {SETTAB}

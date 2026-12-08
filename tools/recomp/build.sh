@@ -128,8 +128,10 @@ build_host() {
     "$CXX" -o "$out" $ARCH_FLAGS "$hobj"/*.o "$gobj"/*.o \
         $(pkg-config --libs sdl3) "-L$dxvkdir/lib" -ldxvk_d3d9 "-Wl,-rpath,$dxvkdir/lib" \
         -lpthread -ldl -lm -rdynamic -no-pie
-    # the runtime's own game files: fo2recomp.bfs, an archive the runtime adds to the game's (pad icons, tools/recomp/data/make_pad_icons.py)
-    rm -rf "$(dirname "$out")/fo2recomp"; cp -r "$root/tools/recomp/data/fo2recomp" "$(dirname "$out")/fo2recomp"
+    # the runtime's own game files: fo2recomp.bfs, an archive the runtime adds to the game's (pad icons, graphics
+    # options, the game's menus and texts edited: tools/recomp/data/make_recomp_archive.py, from FO2_GAME_DIR)
+    rm -rf "$(dirname "$out")/fo2recomp"
+    python3 -I "$root/tools/recomp/data/make_recomp_archive.py" "${FO2_GAME_DIR:-$root/assets/FlatOut2}" "$(dirname "$out")/fo2recomp"
     echo "built $out ($(stat -c %s "$out") bytes)"
 }
 
