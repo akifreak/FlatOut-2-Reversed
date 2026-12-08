@@ -34,10 +34,12 @@ namespace {
 // DXVK native needs to be told which window system it sits on; this build only has the SDL3 one.
 // The texture filtering: 16x anisotropic on every linearly filtered sampler and a mip LOD bias of -0.5 (the
 // game's 2006 settings have neither; with the HD texture pack they keep the 4x textures sharp at a distance).
+// Alpha to coverage (tools/recomp/dxvk-patches/0002) in place of the alpha test when the game draws multisampled
+// (8 samples by default, guest_runtime.cpp): fences, foliage and grids get smooth edges instead of stair steps.
 // Put in front of a DXVK_CONFIG of the user's own, whose settings then win.
 struct DxvkEnvironment {
     DxvkEnvironment() {
-        std::string config = "d3d9.samplerAnisotropy = 16; d3d9.samplerLodBias = -0.5";
+        std::string config = "d3d9.samplerAnisotropy = 16; d3d9.samplerLodBias = -0.5; d3d9.alphaToCoverage = True";
         if (const char* own = std::getenv("DXVK_CONFIG"); own && *own) config += std::string("; ") + own;
 #if defined(_WIN32)
         _putenv_s("DXVK_CONFIG", config.c_str());   // the process environment, where DXVK's d3d9.dll reads it
@@ -132,15 +134,27 @@ bool glesDrawIndexedInstanced(IDirect3DDevice9*, const uint32_t*, const uint16_t
 // FO2_DUMP_FRAMES=<first>[,<every>[,<count>]]: from present <first> on, write the back buffer as
 // frames/frame_<n>.ppm every <every> presents (default 600), <count> times (default 8). Diagnostics for
 // comparing renderers: the compositor cannot be screenshotted reliably, this reads what the game drew.
-// The back buffer, read back into system memory: <fn> gets the locked X8R8G8B8 rows.
+// The back buffer, read back into system memory: <fn> gets the locked X8R8G8B8 rows. A multisampled one is
+// resolved into a plain render target first (GetRenderTargetData takes no multisampled source).
 template <class Fn> static void readBackBuffer(IDirect3DDevice9* device, Fn fn) {
     IDirect3DSurface9* back = nullptr;
+    IDirect3DSurface9* resolved = nullptr;
     IDirect3DSurface9* sys = nullptr;
     D3DSURFACE_DESC desc{};
     if (FAILED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back)) || !back) return;
     back->GetDesc(&desc);
+    IDirect3DSurface9* source = back;
+    if (desc.MultiSampleType != D3DMULTISAMPLE_NONE) {
+        if (FAILED(device->CreateRenderTarget(desc.Width, desc.Height, desc.Format, D3DMULTISAMPLE_NONE, 0, FALSE, &resolved, nullptr)) ||
+            FAILED(device->StretchRect(back, nullptr, resolved, nullptr, D3DTEXF_NONE))) {
+            if (resolved) resolved->Release();
+            back->Release();
+            return;
+        }
+        source = resolved;
+    }
     if (SUCCEEDED(device->CreateOffscreenPlainSurface(desc.Width, desc.Height, desc.Format, D3DPOOL_SYSTEMMEM, &sys, nullptr)) &&
-        SUCCEEDED(device->GetRenderTargetData(back, sys))) {
+        SUCCEEDED(device->GetRenderTargetData(source, sys))) {
         D3DLOCKED_RECT lr{};
         if (SUCCEEDED(sys->LockRect(&lr, nullptr, D3DLOCK_READONLY))) {
             fn(desc, lr);
@@ -148,6 +162,7 @@ template <class Fn> static void readBackBuffer(IDirect3DDevice9* device, Fn fn) 
         }
     }
     if (sys) sys->Release();
+    if (resolved) resolved->Release();
     back->Release();
 }
 

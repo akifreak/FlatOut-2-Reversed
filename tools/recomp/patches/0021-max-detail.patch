@@ -1,0 +1,120 @@
+--- a/runtime/guest/d3d9_bridge.cpp
++++ b/runtime/guest/d3d9_bridge.cpp
+@@ -478,7 +478,7 @@
+             parameters.MultiSampleType=static_cast<D3DMULTISAMPLE_TYPE>(p[4]);parameters.MultiSampleQuality=p[5];parameters.SwapEffect=static_cast<D3DSWAPEFFECT>(p[6]);parameters.hDeviceWindow=window;
+             parameters.Windowed=TRUE;dxvkHostBackBufferSize(p[0],p[1]);fo2NoteBackBuffer(p[0],p[1]);parameters.EnableAutoDepthStencil=p[9];parameters.AutoDepthStencilFormat=static_cast<D3DFORMAT>(p[10]);parameters.Flags=p[11];parameters.FullScreen_RefreshRateInHz=0;parameters.PresentationInterval=D3DPRESENT_INTERVAL_IMMEDIATE;
+             IDirect3DDevice9* device=nullptr;HRESULT status=d3d->CreateDevice(args[1],static_cast<D3DDEVTYPE>(args[2]),window,args[4],&parameters,&device);
+-            NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","D3D9 backbuffer %ux%u CreateDevice result=%08x",parameters.BackBufferWidth,parameters.BackBufferHeight,uint32_t(status));
++            NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","D3D9 backbuffer %ux%u, %u samples, CreateDevice result=%08x",parameters.BackBufferWidth,parameters.BackBufferHeight,unsigned(parameters.MultiSampleType),uint32_t(status));
+             // Without a device the game carries on and faults later in its own
+             // code (PowerVR GE8322 reports): after its retry also fails, stop
+             // here with the reason instead.
+@@ -516,7 +516,15 @@
+             write(args[7],address);return status;}
+         case 25:{*argumentCount=8;if(args[7])throw std::runtime_error("Shared cube handle pending");if(!args[6])return D3DERR_INVALIDCALL;
+             auto original=static_cast<D3DFORMAT>(args[4]),format=nativeTextureFormat(device,original,args[3],D3DRTYPE_CUBETEXTURE);IDirect3DCubeTexture9* texture=nullptr;
+-            HRESULT status=device->CreateCubeTexture(args[1],args[2],args[3],format,static_cast<D3DPOOL>(args[5]),&texture,nullptr);
++            HRESULT status=D3DERR_INVALIDCALL;
++#if defined(NFS_DXVK)
++            // The cars' reflection maps (CreateCubemap, 512 on an edge since patch 0021) have one level, written by the
++            // game: a mip chain generated from it keeps them from shimmering on a distant car. The game still sees one level.
++            if(args[1]>=256&&args[2]==1&&args[3]==0&&args[5]==D3DPOOL_MANAGED&&format==original)
++                status=device->CreateCubeTexture(args[1],0,D3DUSAGE_AUTOGENMIPMAP,format,D3DPOOL_MANAGED,&texture,nullptr);
++            if(FAILED(status))
++#endif
++            status=device->CreateCubeTexture(args[1],args[2],args[3],format,static_cast<D3DPOOL>(args[5]),&texture,nullptr);
+             NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","D3D9 CreateCubeTexture edge=%u levels=%u usage=%08x format=%u nativeFormat=%u pool=%u status=%08x output=%08x",args[1],args[2],args[3],unsigned(original),unsigned(format),args[5],uint32_t(status),args[6]);
+             uint32_t address=SUCCEEDED(status)?wrap(texture,Kind::Cube):0;
+             if(address&&format!=original)objects.at(address).compressed.texture=std::make_shared<CompressedTexture>(original,args[1],args[1],texture->GetLevelCount(),6);
+--- a/runtime/guest/guest_runtime.cpp
++++ b/runtime/guest/guest_runtime.cpp
+@@ -1745,6 +1745,30 @@
+     if(fo2ForcedMode(width,height))return true;
+     width=desktopWidth;height=desktopHeight;return width&&height;
+ }
++// Antialiasing: device.cfg's sample count (0x6D68FC: the setup dialog's "Antialiasing", 0 = none, else 2..16), which
++// the game puts into its present parameters. Its defaults have none, and the setup dialog never runs here. A first start
++// takes 8 samples; a device.cfg set up by an earlier build (Savegame/device.cfg.msaa missing) that has none gets 8 once,
++// written back right away (the setup flag [esp+0x68]). FO2_MSAA=<samples> forces a count at every start and leaves the
++// file's own setting alone.
++static void fo2ChooseAntialiasing(bool defaults,bool atStart){
++    constexpr uint32_t wanted=8;
++    const char* why=nullptr;uint32_t samples=read32(0x006D68FCu);
++    if(const char* e=std::getenv("FO2_MSAA");e&&*e){
++        const unsigned n=unsigned(std::strtoul(e,nullptr,10));
++        if(n==0||(n>=2&&n<=16)){samples=n;why="FO2_MSAA";}
++    }
++    if(!why&&defaults){samples=wanted;why="first start";}
++    if(atStart&&!why){
++        std::error_code error;
++        const auto marker=gamePath("Savegame/device.cfg.msaa");
++        if(!std::filesystem::exists(marker,error)){
++            if(samples==0){samples=wanted;why="device.cfg of an earlier build";write32(g_esp+0x68,1);}
++            if(FILE* f=std::fopen(marker.string().c_str(),"w")){std::fputs("Savegame/device.cfg has had its antialiasing set up by the recompiled runtime (guest_runtime.cpp)\n",f);std::fclose(f);}
++        }
++    }
++    if(why)write32(0x006D68FCu,samples);
++    NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","Antialiasing %u samples (%s)",read32(0x006D68FCu),why?why:"Savegame/device.cfg");
++}
+ // A device.cfg from before this fix holds the defaults the failed check wrote (1280x1024), which now pass the check:
+ // Savegame/device.cfg.recomp marks a file set up here. Without it, the file is taken as a first start once, and the
+ // setup flag ([esp+0x68], the "-setup" path) makes the game write the new mode back right away.
+@@ -1762,6 +1786,7 @@
+     else if(defaults){w=desktopWidth;h=desktopHeight;why="the primary display (first start)";}
+     if(why&&w&&h){write32(0x006D68E8u,w);write32(0x006D68ECu,h);write32(0x006D68F0u,32);}
+     NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","Display mode %ux%u (%s)",read32(0x006D68E8u),read32(0x006D68ECu),why?why:"Savegame/device.cfg");
++    fo2ChooseAntialiasing(defaults,atStart);
+ }
+ // Called by the bridge with every back buffer the game creates (CreateDevice, Reset): the size the widescreen
+ // code works with.
+@@ -1825,6 +1850,37 @@
+     const uint32_t device=read32(0x008DA788u);
+     if(device)callGuest(read32(read32(device)+0xBC),{device,fo2Viewport2D});
+ }
++// Details beyond the game's 2006 limits (patch 0021-max-detail).
++// Car reflections: CreateCubemap (0x578910) makes a track's three cube maps (the sky, the sun's highlight, an alpha
++// map) from 512x512 TGA faces (data/tracks/shared/cubemaps), but only 128 texels on an edge. At 0x57897D eax holds that
++// edge: it becomes the faces' own 512 (the per-texel work at load is a few dot products: 16x of very little). The bridge
++// gives a cube of that size a mip chain (d3d9_bridge.cpp), so the sharper map does not shimmer on a distant car.
++constexpr uint32_t fo2CubemapEdge=512;
++// Dynamic objects (tyres, cones, boxes, fences that fly): data/settings/lods.ini's FadeInDynamicRanges {0, 35, 60, 100}
++// (metres from the camera to each lower LOD) are read at every track load, 0x5946A2 on, as four floats; each is scaled
++// at the instruction after its store. The environment's limit for dynamic objects (MaxVisibilityDynamic, default 300 m)
++// scales with them.
++constexpr float fo2DynamicLodScale=3.0f;
++static float fo2ScaleFloat(uint32_t at,float k){
++    uint32_t raw=read32(at);float v;std::memcpy(&v,&raw,4);const float old=v;v*=k;std::memcpy(&raw,&v,4);write32(at,raw);return old;
++}
++static void fo2DynamicLodRange(uint32_t offset){
++    const float old=fo2ScaleFloat(g_esp+offset,fo2DynamicLodScale);
++    static int logged=0;
++    if(logged<4){++logged;NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","Dynamic object LOD range %.0f m -> %.0f m",old,old*fo2DynamicLodScale);}
++}
++// 0x57618E: the environment (ebx) has read its visibility from the track's settings: +0x1B00 MaxVisibility, +0x1B04 the
++// same for split screen, +0x1AC MaxVisibilityDynamic. The far plane is MaxVisibility times (view distance % / 100 + 0.5)
++// (0x478FC0, every frame): 1.5 times it at the game's 100 %. Tracks have 300 m (forest): a far plane at 450 m.
++// It is scaled by fo2ViewScale: 900 m on a forest track (checked at 100 FPS, 1080p, 8x MSAA).
++constexpr float fo2ViewScale=2.0f;
++static void fo2EnvironmentVisibility(){
++    const uint32_t env=g_ebx;
++    const float dynamicOld=fo2ScaleFloat(env+0x1ACu,fo2DynamicLodScale);
++    const float visibility=fo2ScaleFloat(env+0x1B00u,fo2ViewScale),split=fo2ScaleFloat(env+0x1B04u,fo2ViewScale);   // not "far": a Windows macro
++    NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","Track visibility: far %.0f m -> %.0f m (split screen %.0f m -> %.0f m), dynamic objects %.0f m -> %.0f m",
++                    visibility,visibility*fo2ViewScale,split,split*fo2ViewScale,dynamicOld,dynamicOld*fo2DynamicLodScale);
++}
+ extern "C" void recomp_hook(uint32_t va){
+     if(va==0x0056C850u){
+         lastRacePhysics.store(std::chrono::steady_clock::now().time_since_epoch().count(),std::memory_order_relaxed);physicsSteps.fetch_add(1,std::memory_order_relaxed);
+@@ -1841,6 +1897,12 @@
+     else if(va==0x00520F7Eu)fo2AddRecompArchive();
+     // the file failed the game's check and got the defaults again (written back next): the wanted mode instead of 1280x1024
+     else if(va==0x00450F3Cu){NFS_RUNTIME_LOG(ANDROID_LOG_WARN,"NFSU2","Savegame/device.cfg rejected by the game's check: defaults");fo2ChooseDisplayMode(true);}
++    else if(va==0x0057897Du)g_eax=fo2CubemapEdge;
++    else if(va==0x005946E6u)fo2DynamicLodRange(0x84);   // FadeInDynamicRanges[1], stored at [esp+0x84]
++    else if(va==0x00594725u)fo2DynamicLodRange(0x6C);   // [2]
++    else if(va==0x00594764u)fo2DynamicLodRange(0x98);   // [3]
++    else if(va==0x005947A6u)fo2DynamicLodRange(0x84);   // [4]
++    else if(va==0x0057618Eu)fo2EnvironmentVisibility();
+     else if(va==0x005A7130u)fo2WidescreenFrustum();
+     else if(va==0x005AB445u)fo2Widescreen2DBegin();
+     else if(va==0x005AB49Au)fo2Widescreen2DEnd();

@@ -690,8 +690,9 @@ start "Display mode 2560x1440 (Savegame/device.cfg)", no rejection. Icons checke
 Windows build under Wine.
 
 Why the picture still looked soft at 4K: it is 4K (one-pixel steps on the geometry), but the defaults have no
-anti-aliasing (MSAA 0 in device.cfg) and the 2006 textures are filtered without anisotropy. MSAA can now be chosen in
-the game and stays.
+anti-aliasing (MSAA 0 in device.cfg) and the 2006 textures are filtered without anisotropy. The game's own menus
+offer no antialiasing (only the setup dialog did, which does not run here): 8 samples are the default now, and 16x
+anisotropic filtering is always on (see "Max detail" and "HD texture pack").
 
 ## The 100 FPS cap
 
@@ -869,4 +870,37 @@ The full pack (2728 textures, 8135 keys, 21 GB of BC7) played at 3840x2160 on Li
 110 s at a steady 100 FPS (up to 8000 queued D3D9 calls a frame); the only dips are the track load (74 FPS over
 the 120 frames around it) and the return to the menu (81 FPS). Not measured yet: how many textures a track
 replaces and the video memory that takes; cube maps are not replaced (the pack has only 2D textures, the
-cube faces are TGA).
+cube faces are TGA). Measured since (1920x1080 headless, forest track, menus and a race start): 258 top levels
+hashed, 231 found in the pack, 222 replacements made, 1406 MB of BC7.
+
+## Max detail (patch 0021-max-detail, tools/recomp/hooks.txt, tools/recomp/dxvk-patches/0002)
+
+Limits of the 2006 engine raised for today's PCs. Each is the game's own mechanism with a larger number; all are
+logged at start or at each track load.
+
+- **Antialiasing: 8x MSAA by default.** device.cfg holds the sample count (0x6D68FC, 0 = none, else 2..16) that the
+  game puts into its present parameters; only the setup dialog set it. A first start takes 8; a device.cfg of an
+  earlier build that has 0 gets 8 once (written back right away; `Savegame/device.cfg.msaa` marks it done).
+  `FO2_MSAA=<samples>` forces a count without touching the file. Frame dumps and screenshots resolve a multisampled
+  back buffer first (`dxvk_host.cpp`).
+- **Alpha to coverage** (dxvk-patches/0002, `d3d9.alphaToCoverage = True` in the runtime's DXVK_CONFIG): on a
+  multisampled target, DXVK turns the alpha test into coverage, as the AMD (A2M1) and Nvidia (ATOC) driver hacks
+  would if the game asked for them. Foliage, fences and grids get soft edges instead of stair steps. DXVK's own
+  hacks depend on the vendor (on AMD through `D3DRS_POINTSIZE`, which particles use), so the option is ours.
+- **Car reflections at 512 texels.** CreateCubemap (0x578910) makes a track's three cube maps (sky, sun highlight,
+  an alpha map) from 512x512 TGA faces (`data/tracks/shared/cubemaps`), but with an edge of 128. At 0x57897D the
+  edge becomes 512 (the work per texel at load is a few dot products). The bridge gives a managed one-level cube of
+  256 or more a generated mip chain (`D3DUSAGE_AUTOGENMIPMAP`, level count still 1 for the game): the sharper map
+  does not shimmer on a distant car.
+- **Dynamic objects** (tyres, cones, boxes): `data/settings/lods.ini` FadeInDynamicRanges {0, 35, 60, 100} m, read at
+  each track load from 0x5946A2, are scaled x3 where each is stored (0x5946E6, 0x594725, 0x594764, 0x5947A6), and the
+  environment's MaxVisibilityDynamic (+0x1AC: 150 m on the forest track, 300 m in the menu) with them. The
+  `FadeInStaticRanges` of that file are not read by the game.
+- **View distance x2.** The environment reads MaxVisibility (+0x1B00, split screen +0x1B04) from the track's settings
+  (0x576120-0x57618E); the far plane is MaxVisibility x (view distance % / 100 + 0.5) (0x478FC0, every frame), 1.5x
+  at the game's 100 %. The forest track has 300 m: a far plane at 450 m. At 0x57618E both become twice as far.
+
+Checked headless at 1920x1080 on Linux (8 samples and 0) and the Windows build under Wine: the log shows the values
+above, 512 cube maps and the 8-sample device; foliage edges are smooth with 8 samples; a race at a steady 100 FPS
+(the dips are the start, the menus and the load, the same as without). Not looked at yet: the reflections side by
+side with 128, the view distance side by side (headless runs are not frame-identical), split screen.

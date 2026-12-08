@@ -12,3 +12,9 @@
 0x004B482A a track's start positions read: a regular grid is continued to FO2P_MAXP positions
 0x00427636 a car put on its start position: one sharing a position (past the track's count) starts ghosted
 0x004B4A91 a track's start positions read from its binary track data (ebx = track): a regular grid is continued to FO2P_MAXP positions
+0x0057897D CreateCubemap, eax = the cube maps' edge (128): 512, the size of the TGA faces they are made from (max detail)
+0x005946E6 track load: lods.ini FadeInDynamicRanges[1] stored at [esp+0x84]: scaled (max detail)
+0x00594725 FadeInDynamicRanges[2] stored at [esp+0x6c]: scaled (max detail)
+0x00594764 FadeInDynamicRanges[3] stored at [esp+0x98]: scaled (max detail)
+0x005947A6 FadeInDynamicRanges[4] stored at [esp+0x84]: scaled (max detail)
+0x0057618E track load: the environment (ebx) has read MaxVisibility (+0x1b00, +0x1b04) and MaxVisibilityDynamic (+0x1ac): logged, the dynamic limit scaled (max detail)
