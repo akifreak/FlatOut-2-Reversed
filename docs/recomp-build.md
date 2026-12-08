@@ -588,7 +588,7 @@ Checked headless at 1920x1080, 2560x1080 and 3840x1080 (frame dumps): race with 
 the HUD round and centred, menus, intro video and car selection undistorted in the middle with black sides, the car
 in the showroom the same shape as at 4:3. 4:3 is unchanged (factor 1). Known: full-screen 2D overlays (the
 darkening behind the "start race" box, "out of track", fades) cover only the 4:3 middle; at 32:9 the HUD is small in the middle
-(no anchoring to the screen edges). The Windows exe is built, not run.
+(the race HUD goes to the edges since patch 0024, see "Race HUD to the screen edges"). The Windows exe is built, not run.
 
 ## Performance overlay (patch 0016, tools/recomp/dxvk/perf_overlay.cpp)
 
@@ -980,3 +980,44 @@ the game remembers a controller by its GUID, not its name); the host name "nfsu2
 (Android)" (flatout2-pc, WinSock 2.0); "Android" in internal error texts; the PortMaster folders searched for
 gamecontrollerdb.txt; the "Alien Shooter 2" banner at the top of the log. Comments and the R36S code paths that the
 x86-64 builds do not compile stay as upstream has them.
+
+## Race HUD to the screen edges (patch 0024-hud-anchoring, tools/recomp/hooks.txt)
+
+Rule agreed with the user: on a wide screen the race HUD goes to the screen edges up to 16:9; wider screens keep a
+16:9 frame in their middle. Everything else in 2D (menus, videos, notices) stays in the 4:3 middle as before.
+
+**How the HUD draws.** The race HUD is one function, 0x4B88D0, called once per player from 0x477EE5. It lays itself
+out on the game's 4:3 screen and draws nothing itself: its quads go into the 2D batch (0x5AB4C0 copies a quad,
+0x5AB510 builds one; the batch pointer is 0x8DA450, 0x60 bytes a quad, x first in each 0x18 byte vertex), which is
+flushed (0x5AB5D0) when the texture changes and at End2D. Texts all end in 0x54F050 (font in ecx, x and y on the
+stack); a font then puts its glyphs into the same batch (0x552B90 .. 0x552E1A). The speedometer (0x4BDEA0, its
+scale 0x4BE2C0) draws its needle as a rotated sprite (0x4B4D90, x on a 640 wide screen), which also ends in the
+batch. The one element with geometry of its own is the minimap (0x4C5AE0, called at 0x4B9BEB): the track piece is a
+textured mesh turned with the car's heading, the cars on it are quads in the batch. What looked like a "progress
+line" with arrows on the left is this minimap.
+
+**What the runtime does.** In a frame with one HUD call (split screen keeps the 4:3 middle) Begin2D (0x5AB445) makes
+the 2D frame 16:9 at most instead of 4:3 and scales the 2D matrix's c0.x / c0.w into it, so the 2D keeps its shape
+and its place in the middle. While the HUD runs (0x477EE5 .. 0x477EEA):
+
+- a quad put into the batch moves by where its middle is: left third of the game's screen to the frame's left edge,
+  right third to the right edge, the middle third stays;
+- a text moves as a whole by where it starts (0x54F050, before the glyphs exist); its glyph quads are not moved again;
+- the minimap's position ({x, y} at [esp], size at [esp+4], 640 wide) moves for the call by where its middle is and
+  is put back at 0x4B9BF0; its blips follow by themselves, so the quad and text hooks leave them alone meanwhile.
+
+The shift is (frame width - 4:3 width) / 2 in the game's 2D pixels: 213 px at 1280x720, 427 px at 2560x1080 (frame
+1920). `FO2_HUD_ANCHOR=0` keeps the HUD in the 4:3 middle as before.
+
+**Dead ends, for the record.** 0x4BB330 / 0x4BB500 / 0x4BB400 are the grey bars behind POSITION and LAP, not markers
+of a progress line; keeping them in place left the bars behind. A hook on 0x4B4D90 moved the speedometer needle twice
+(the batch hook moves it already) and it vanished. Finding the minimap: with DXVK the device calls do not pass the
+bridge's generic dispatcher (`NFSU2_COM_SEQ` sees almost nothing); draws go through the per-method shortcuts
+(`d3dDeviceCallShortcut` in guest_runtime.cpp) and the render thread's queue. The lifted code calls functions
+natively, so the guest stack holds no return addresses to find a caller by; tagging the calls made between the HUD
+hooks showed one draw with its own vertex buffer and two textures, the minimap.
+
+Checked headless on Linux at 1280x720 and 2560x1080 (frame dumps in a race): POSITION and its bar, the driver's
+portrait and name, the minimap with its cars at the left edge; LAP and the speedometer with its needle at the right;
+messages in the middle ("out of track") stay; the music notice is drawn outside the HUD and stays where it was. Not
+checked: split screen, the stunt and derby HUD variants, under Wine.

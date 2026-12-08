@@ -1,0 +1,122 @@
+--- a/runtime/guest/guest_runtime.cpp
++++ b/runtime/guest/guest_runtime.cpp
+@@ -1688,6 +1688,75 @@
+ // the argument is pointed to (the caller's own frustum is not changed).
+ static uint32_t fo2Viewport2D=0;       // guest D3DVIEWPORT9 x2: the saved one, the 4:3 one
+ static bool fo2Viewport2DSet=false;
++extern "C" uint32_t getD3D9PresentCount();
++// The race HUD on a wide screen (patch 0024-hud-anchoring). The HUD (0x4B88D0, called once per player at 0x477EE5)
++// lays itself out on the game's 4:3 screen. In a frame that has a HUD, the 2D gets a frame of up to 16:9 instead of
++// the 4:3 middle (fo2Widescreen2DBegin): the 2D keeps its shape and its place in the middle, and what the HUD puts in
++// the left third of its screen moves to the frame's left edge, the right third to its right edge. Wider screens keep
++// the 16:9 frame in their middle. Split screen (more than one HUD a frame) keeps the 4:3 middle.
++namespace {
++bool fo2HudActive=false;          // between 0x477EE5 and 0x477EEA: the HUD is drawing
++bool fo2HudInFont=false;          // a font puts its glyphs into the 2D batch (0x552B90 to 0x552E1A): moved with their text
++bool fo2HudInMap=false;           // the minimap (0x4C5AE0) draws: moved as a whole by its position, its blips with it
++uint32_t fo2HudMapX=0,fo2HudMapXRaw=0;   // where the minimap's x is and what it was
++bool fo2HudWide=false;            // the 2D of this frame has the wide frame
++float fo2HudShift=0.0f;           // how far an element moves to its edge, in the game's 2D pixels
++float fo2HudWidth=0.0f;           // the width of the game's 2D, in its pixels
++uint32_t fo2HudFrame=UINT32_MAX;  // the present count of the last frame with one HUD
++uint32_t fo2HudCallsFrame=UINT32_MAX,fo2HudCalls=0;
++}
++// The shift for something whose middle is at x (the game's 2D pixels): the thirds of the screen decide.
++static float fo2HudShiftFor(float x){
++    if(!fo2HudActive||!fo2HudWide)return 0.0f;
++    if(x<fo2HudWidth/3.0f)return -fo2HudShift;
++    if(x>fo2HudWidth*2.0f/3.0f)return fo2HudShift;
++    return 0.0f;
++}
++static void fo2HudBegin(){
++    const uint32_t frame=getD3D9PresentCount();
++    if(frame!=fo2HudCallsFrame){fo2HudCallsFrame=frame;fo2HudCalls=0;}
++    static const bool off=[]{const char* e=std::getenv("FO2_HUD_ANCHOR");return e&&e[0]=='0';}();   // 0: the 4:3 middle as before
++    if(++fo2HudCalls==1&&!off)fo2HudFrame=frame;else fo2HudFrame=UINT32_MAX;   // split screen: no wide frame
++    fo2HudActive=true;
++}
++static void fo2HudEnd(){fo2HudActive=false;}
++static float fo2HudFloat(uint32_t at){const uint32_t raw=read32(at);float f;std::memcpy(&f,&raw,4);return f;}
++static void fo2HudSetFloat(uint32_t at,float f){uint32_t raw;std::memcpy(&raw,&f,4);write32(at,raw);}
++// Text (0x54F050, the end of every print: x at [esp+4]) moves as a whole, by where it starts.
++static void fo2HudText(){
++    if(!fo2HudActive||!fo2HudWide||fo2HudInMap)return;
++    const float x=fo2HudFloat(g_esp+4);
++    fo2HudSetFloat(g_esp+4,x+fo2HudShiftFor(x));
++}
++// A quad just put into the 2D batch (0x5AB4C0 / 0x5AB510, before their ret): 4 vertices of 0x18 bytes, x first.
++static void fo2HudQuad(){
++    if(!fo2HudActive||!fo2HudWide||fo2HudInFont||fo2HudInMap)return;
++    const uint32_t quad=read32(0x008DA450u)-0x60u;
++    float x[4],lo=1e30f,hi=-1e30f;
++    for(int i=0;i<4;++i){x[i]=fo2HudFloat(quad+0x18u*i);lo=std::min(lo,x[i]);hi=std::max(hi,x[i]);}
++    const float shift=fo2HudShiftFor((lo+hi)*0.5f);
++    if(shift==0.0f)return;
++    for(int i=0;i<4;++i)fo2HudSetFloat(quad+0x18u*i,x[i]+shift);
++}
++// The minimap (0x4C5AE0, called at 0x4B9BEB): its track is drawn with its own vertices, its blips are quads in the
++// batch, all placed from its position {x, y} ([esp]) and size {w, h} ([esp+4]) on a 640 wide screen. The position moves
++// for the call (by where its middle is) and is put back at 0x4B9BF0; the quad and text hooks leave it alone meanwhile.
++static void fo2HudMapBegin(){
++    if(!fo2HudActive||!fo2HudWide)return;
++    const uint32_t screen=read32(0x008DA718u);
++    const int32_t width=screen?int32_t(read32(screen+8)):0;
++    if(width<=0)return;
++    const float k=float(width)/640.0f;
++    const uint32_t pos=read32(g_esp),size=read32(g_esp+4);
++    const float x=fo2HudFloat(pos),middle=x+fo2HudFloat(size)*0.5f;
++    const float shift=fo2HudShiftFor(middle*k);
++    fo2HudInMap=true;fo2HudMapX=pos;fo2HudMapXRaw=read32(pos);
++    fo2HudSetFloat(pos,x+shift/k);
++}
++static void fo2HudMapEnd(){
++    if(!fo2HudInMap)return;
++    fo2HudInMap=false;write32(fo2HudMapX,fo2HudMapXRaw);
++}
+ static void fo2WidescreenFrustum(){
+     const uint32_t w=renderWidth,h=renderHeight;
+     if(!w||!h)return;
+@@ -1726,9 +1795,28 @@
+     callGuest(read32(vtable+0xC0),{device,fo2Viewport2D});   // GetViewport
+     const uint32_t x=read32(fo2Viewport2D),y=read32(fo2Viewport2D+4),w=read32(fo2Viewport2D+8),h=read32(fo2Viewport2D+12);
+     const uint32_t narrow=uint32_t(double(h)*4.0/3.0+0.5);
++    fo2HudWide=false;
+     if(!h||narrow+1>=w)return;   // 4:3 or narrower already
+     for(uint32_t i=0;i<24;i+=4)write32(fo2Viewport2D+24+i,read32(fo2Viewport2D+i));
+     write32(fo2Viewport2D+24,x+(w-narrow)/2);write32(fo2Viewport2D+32,narrow);
++    // A frame with a HUD (the last one had one): the frame of up to 16:9, the 2D's matrix (c0, the constants at
++    // [esp+8] of this SetVertexShaderConstantF: x' = c0.x * x + c0.w) scaled into it so its shape stays.
++    const uint32_t frameWidth=std::min(w,uint32_t(double(h)*16.0/9.0+0.5));
++    const uint32_t constants=read32(g_esp+8);
++    if(constants&&frameWidth>narrow+1&&fo2HudFrame!=UINT32_MAX&&getD3D9PresentCount()-fo2HudFrame<=2){
++        float c0x,c0w;uint32_t raw=read32(constants);std::memcpy(&c0x,&raw,4);raw=read32(constants+12);std::memcpy(&c0w,&raw,4);
++        const float k=float(narrow)/float(frameWidth);
++        if(c0x>0.0f&&std::fabs(c0w+1.0f)<0.001f){
++            c0x*=k;c0w=-k;
++            std::memcpy(&raw,&c0x,4);write32(constants,raw);std::memcpy(&raw,&c0w,4);write32(constants+12,raw);
++            write32(fo2Viewport2D+24,x+(w-frameWidth)/2);write32(fo2Viewport2D+32,frameWidth);
++            fo2HudWidth=2.0f/(c0x/k);                                    // the game's 2D width (c0.x was 2/width)
++            fo2HudShift=float(frameWidth-narrow)*0.5f*fo2HudWidth/float(narrow);
++            fo2HudWide=true;
++            static bool told=false;
++            if(!told){told=true;NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","[FO2 HUD] race HUD in %ux%u, elements to its edges by %.0f px",frameWidth,h,double(fo2HudShift));}
++        }
++    }
+     callGuest(read32(vtable+0xBC),{device,fo2Viewport2D+24});   // SetViewport
+     fo2Viewport2DSet=true;
+     static bool logged=false;
+@@ -1796,6 +1884,14 @@
+     else if(va==0x0057618Eu)fo2EnvironmentVisibility();
+     else if(va==0x005A7130u)fo2WidescreenFrustum();
+     else if(va==0x005AB445u)fo2Widescreen2DBegin();
++    else if(va==0x00477EE5u)fo2HudBegin();
++    else if(va==0x00477EEAu)fo2HudEnd();
++    else if(va==0x0054F050u)fo2HudText();
++    else if(va==0x005AB506u||va==0x005AB5C0u)fo2HudQuad();
++    else if(va==0x00552B90u)fo2HudInFont=true;
++    else if(va==0x00552E1Au)fo2HudInFont=false;
++    else if(va==0x004B9BEBu)fo2HudMapBegin();
++    else if(va==0x004B9BF0u)fo2HudMapEnd();
+     else if(va==0x005AB49Au)fo2Widescreen2DEnd();
+     else if(va==0x004C8320u)fo2_video_close(g_esi);   // the player (esi) closes its streams
+     else if(va==0x00524276u)fo2CameraScriptRead();
