@@ -547,8 +547,8 @@ What the port does now:
   `WSASendTo`). A datagram to 255.255.255.255 goes instead to the directed broadcast of every IPv4 network that is up
   (192.168.1.255, 10.255.255.255, ...), each leaving on its own interface. Loopback and point-to-point links (/31,
   /32) are left out; without any network left the datagram goes to 255.255.255.255 as before. The list is read
-  again after 3 s. The original game on the other side receives these like the limited broadcast, so the two still
-  play together (but an original exe keeps its own problem on its machine). Linux and Windows alike.
+  again after 3 s. An original game on the other side would see these like the limited broadcast, but it cannot
+  play with this build: the network wire format changed for games of up to 24 (patch 0019). Linux and Windows alike.
 - **Firewall rule at the first start** (Windows, `win64_compat.c`, `fo2FirewallFirstStart`, called in `main.cpp`
   before SDL starts): one UAC prompt, then an elevated `netsh` deletes this exe's inbound rules (Windows' own, block
   rules included) and adds `FlatOut 2`: inbound, allow, this program, UDP, every profile. `fo2-firewall.txt` in the game
@@ -723,12 +723,13 @@ motors fading over 150 ms, collision forces on the low-frequency motor, quiet wh
 
 ## More than 8 players (patch 0019-more-players, tools/recomp/lift-patches.txt)
 
-Up to 24 cars in a single race (Quick Race / Single Race: you and up to 23 AI, `FO2_AI`). Network games stay at 8
-people, as in the original game (below: why). The limit is the game's, not the engine's: physics, AI and rendering
-run per car, but the tables with one entry per player are fixed arrays of 8, in a dozen places. The address map is
-Chloe's [FlatOut2AILimitAdjuster](https://github.com/gaycoderprincess/FlatOut2AILimitAdjuster) (MPL-2.0, an ASI
-plugin for the same exe), each site checked here against the lifted code; the sites it does not have were found from
-crashes and the disassembly. What is where (VAs of FlatOut2.exe):
+Up to 24 cars in a single race (Quick Race / Single Race: you and up to 23 AI, `FO2_AI`), and up to 24 people in a
+network game (below; games with the original FlatOut 2 are not supported). The limit is the game's, not the engine's:
+physics, AI and rendering run per car, but the tables with one entry per player are fixed arrays of 8, in a dozen
+places. The address map is Chloe's
+[FlatOut2AILimitAdjuster](https://github.com/gaycoderprincess/FlatOut2AILimitAdjuster) (MPL-2.0, an ASI plugin for the
+same exe), each site checked here against the lifted code; the sites it does not have were found from crashes and the
+disassembly. What is where (VAs of FlatOut2.exe):
 
 | Table | Where | 8 x | Now |
 |---|---|---|---|
@@ -744,14 +745,34 @@ crashes and the disassembly. What is where (VAs of FlatOut2.exe):
 | render list, vectors, InitCar, texture and list-node pools | 0x4C9C41, 0x42E1D2.., 0x49180A, 0x69D304, 0x6502C0.. | | sized for 24 |
 | AI count of a single race | InitAI 0x45CD01: 7 | | `FO2_AI` |
 | network routes to the peers | 0x508160 stack (13), 0x508080 stack (8) | 0xC | EXT + 0x3200 / 0x3400 |
-| network pools: ReplicatedPlayer (0x278, 0x78), connections (0x6FEC) | .data 0x69C508, 0x69C520 (static 8), 0x69C598 (static 12) | | grow |
+| network pools: ReplicatedPlayer (0x278, 0x78), connections (0x6FEC), packet entries (0x24) | .data 0x69C508, 0x69C520 (static 8), 0x69C598 (static 12), 0x69C5B0 (static 2048) | | grow |
+| session size, filled slots (replicated 4-bit ints, vtable 0x675560) | write 0x4F4EC0, read 0x4F4EF0, Lua 0x4F4F30 | 4 bits | 8 bits |
+| mesh "*!" (each peer's message count) | 0x4E7ED0, stack | 4 x 8 | EXT + 0x4000, 4 x 24 |
+| mesh "+a" (counts, 7 x 8 matrix, 8 bytes) | 0x4E7ED0 (built), 0x4E79E0 (read), stack | 0x61 bytes | EXT + 0x4100, 675 bytes, sent in 4 parts |
+| message records: sent / received flags per peer | link + 0x184, ring of 17 x 0x20C, + 0x1F3 / + 0x1FF | 12 bytes | 96 bits in the same 12 bytes |
+| voice codec heap (a Speex state per peer) | 0x4E1DC0, .bss 0x83ED00 | 256 KiB | 2 MiB from the game's heap |
+| network heap (the mesh's peers and channels) | 0x4E1CFF, .bss 0x892510 | 277 KiB | 2 MiB from the game's heap |
+| mesh session: its peers | 0x4E40EB (0x68 bytes), + 0x04, inline room for 12 | 4 | room for 24 at the end of a bigger session |
+| mesh channel: a count per peer | 0x4E797F (0x54 bytes), + 0x10, inline room for 12 | 4 | room for 24 at the end of a bigger channel |
+| mesh: message entries, "'" senders, messages sent / received while it waits for "+a" | 0x4E4167 (0x14C8 bytes), + 0xC / + 0x418 / + 0x4A4 / + 0xCB0 | 256 / 16 / 256 / 256 | 4096 / 512 / 2048 / 2048 at the end of a bigger mesh |
+| "/" (the host announces a joiner): a count per peer already there | 0x4EA568, stack, length fixed at 0x50 | 12 x 4 | EXT + 0x4A00, room for 24 |
+| link message records: the peers' ids and addresses | 0x4EABD0 / 0x4E5B80, + 0x04 / + 0x40, inline room for 12 | 4 / 0x1C | EXT + 0x8000, 96 blocks of 24 entries |
+| connection manager: three lists of connections | 0x505A10 (static 0x6D9C18), + 0x1C / + 0x58 / + 0x1380 | 12 x 4 | EXT + 0x4800, 24 each |
+| connection: a route byte per connection | 0x508E50, + 0x6DC0, inline room for 12 | 1 | 96 bytes from the game's heap per connection |
+| connection: fields the constructor does not write | 0x508E50 (pool 0x69C598) | | zeroed first (the pool's heap blocks are not) |
+| the player list of the object built by 0x50E1C0 | + 0x2488, inline room for 13 | 4 | room for 24 at the end of a bigger object |
+| "t" (0x74): each player's count of the others' "t", and its copy per player | builders 0x50E420, 0x50F330, 0x50FA10, 0x50FAF0 (stack, 16 bytes), entry + 0xFE8 (0x50F100) | 12 x 8 | EXT + 0x4B00, 2 + 24 + 3 bytes; 24 x 8 at the end of a bigger entry |
+| session: ready flags (a byte per player, IsReady 0x4FB590) | session + 0x1CF4, sized and cleared at 0x4EDC33 | 8 | 24 |
+| replicated-object registries: objects, handles | 0x4E3FB4 / 0x4E3FD4 (0x154 bytes), 0x50D250: + 0x0C / + 0x118 | 64 / 4 | 1024 / 256 at the end of a bigger registry |
+| lobby player list (8 rows shown) | `MultiplayerLobby.bed` onNeedData, update | | rows scroll |
+| players in the host's menus | `MultiplayerCreateGame.bed`, `LobbyChangeOptions.bed`, `LobbySessionDetails.bed` | 2..8 | 2..24 |
 
 - **Lift patches.** The fix is a change to the code that addresses those arrays, so it is made in the lifted C, at
   lift time: `tools/recomp/lift_patches.py` applies `tools/recomp/lift-patches.txt` (lift.sh runs it after the lift;
   a change to the list, like one to `hooks.txt`, relifts). A patch names an instruction by VA and replaces text in
   the C of every lifted copy of it (`at`, `re`), or adds C after it (`add`); one that does not find exactly what it
-  expects stops the lift. 162 patches, 819 instruction copies. The constants (`MAXP` = 24, `EXT` = 0x960000, ...) go
-  to `build/include/fo2_lift_patches.h` for the runtime. EXT is 16 KiB in the gap between the image (ends 0x941000)
+  expects stops the lift. 321 patches, 1204 instruction copies. The constants (`MAXP` = 24, `EXT` = 0x960000, ...) go
+  to `build/include/fo2_lift_patches.h` for the runtime. EXT is 128 KiB in the gap between the image (ends 0x941000)
   and d3dx9_30.dll (0xA00000), committed and cleared by the runtime at load.
 - **Runtime** (`guest/guest_players.inc`, a new file: `win64/regen-patch.sh` now takes new files into a patch): two
   unrolled functions are replaced (`tools/recomp/skippable.txt` + hook): GetNumPlayersOfType 0x45DC80 and the
@@ -767,23 +788,41 @@ crashes and the disassembly. What is where (VAs of FlatOut2.exe):
 - The results, derby and stunt tables (GameSettings + 0x544..0x5D4, 8 entries each in the Lua database) are written
   for the first 8 of a race only (clamped at 0x47D738, 0x47B702, 0x484AF0).
 
-**Network games: 8 people.** Tried with up to 12 instances on one machine (each in a network namespace on a bridge,
-inside an unprivileged user namespace; a local harness, not in the repository), hosting with the session's slots
-raised to 12 and its 4-bit player counts (replicated ints, vtable 0x675560) widened. What broke past 8, in order: the
-host's stack at the 9th player (0x508080 sorts its peers in 8 entries; fixed above), then "Out of poolmememory!" (the
-ReplicatedPlayer pool's static block of 8; fixed above), then the 9th and 10th clients: one read a per-peer entry
-that does not exist (0x4E63E0, `[player + 0x10][peer index]` null), the other died in the heap allocator (0x550760, a
-heap block already overwritten). The mesh layer (every peer keeps state for every other) has more per-peer limits
-than were found, so the session, its menus and the wire format stay the game's own (8, 4-bit counts; a game with an
-unmodified FlatOut 2 should therefore work, not tried), and the two fixes above only take effect past 8. The game's
-command line is `-key=value` (parser 0x551090); `FO2_ARGS` appends to it, e.g. `FO2_ARGS="-profilenr=1 -host -lan"` /
-`"-profilenr=1 -join=10.77.0.1 -lan"`. `FO2_TEST_LOBBY=N` (tests): every player in a lobby takes a car and gets
-ready, the host starts the race once N are in (the game's Lua is 5.1 without `print`).
+**Network games: up to 24 people.** The host chooses the number of players in its menus (Create Game, the lobby's
+Change Options and Session Details offer 2..24), or on the command line with `-num_players=N` (2..24; the game's
+command line is `-key=value`, parser 0x551090, and `FO2_ARGS` appends to it, e.g. `FO2_ARGS="-profilenr=1 -host -lan
+-num_players=16"` / `"-profilenr=1 -join=10.77.0.1 -lan"`). Every per-peer table in the table above that was sized
+for 8 or 12 has room for 24; where a message carried one field per peer, its format changed (the mesh's "*!", "+a"
+and "/", the session's player counts, the "t" message). Games with the original FlatOut 2 are not supported (nor
+with an older build of this port): every peer has to run this build.
+
+How it was found (one machine, each instance in its own network namespace on a bridge inside an unprivileged user
+namespace; a local harness, not in the repository): what broke past 8, in order, was the host's stack at the 9th
+player (0x508080), the ReplicatedPlayer pool, the mesh's per-peer arrays, the link message records, the connection
+manager's lists and the network heap (12th of 16), the connections from the pool's heap blocks (the 13th: fields the
+constructor does not write held garbage, so it never got an address), the 0x50E1C0 player list (14th), then two that
+only showed during a race: a joiner saw the players already in slots 9.. as not ready (the session's ready flags were
+8 long) and left them out of its race, and the "t" acknowledgements covered 12 players; either way the host dropped
+peers about a minute into the race (0x50FF40, a peer more than 0x30 "t" behind). At 24 the replicated-object registry
+(three objects per player, room for 64) overflowed into its next vector, and a client crashed when the host left.
+`FO2_NET_TRACE=1` logs the mesh messages and the network sockets. `FO2_TEST_LOBBY=N` (tests): every player in a lobby
+takes a car and gets ready, the host starts the race once N are in (the game's Lua is 5.1 without `print`).
 
 Checked headless (Timberlands 1, Quick Race, the test player not driving): `FO2_AI=23`, the grid extended to 24, 24
-cars on it ("9/24" at the start, "24/24" later), 64,560 frames (about 11 minutes) with no crash; `FO2_AI=15`, 16
-cars, 18,600 frames; the Windows build under Wine 11 with `FO2_AI=23`, 18,600 frames. LAN with 8 instances (`-host` /
-`-join`, `FO2_TEST_LOBBY=8`): lobby, race with all 8 ("4/8", "2/8"), 22,000 frames each, no crash; 2 instances up to
-the results screen (a build before the network changes were taken back). Not checked: a results screen after a race
-of more than 8 (the test player never finishes), derby and stunt arenas with more than 8, LAN between two machines,
-online.
+cars on it ("9/24" at the start, "24/24" later), 64,560 frames (about 11 minutes) with no crash, after the network
+changes again 31,560 frames; `FO2_AI=15`, 16 cars, 18,600 frames; the Windows build under Wine 11 with `FO2_AI=23`,
+18,600 frames, after the network changes 22,560 ("22/24"). LAN on one machine (16 threads, 60 GB; `-host
+-num_players=N` / `-join`, `FO2_TEST_LOBBY=N`; each instance at 1280x720 in a headless gamescope with dummy audio):
+
+| players | lobby | race: every peer in every 5 s statistics line | frames each | RAM (all instances) | load |
+|---|---|---|---|---|---|
+| 8 | all 8 on the grid | about 5 minutes, 7 peers each | 32,280 | 4.9 GB | 8 |
+| 12 | all 12 on the grid | about 5 minutes, 11 peers each | 32,280 | 7.4 GB | 6 |
+| 16 | all 16 on the grid | about 8 minutes, 15 peers each | 38,000 | 9.9 GB | 34 |
+| 24 | all 24 on the grid (joining takes about 20 s) | about 8 minutes, 23 peers each | 47,400 | 15.0 GB | 15-29 |
+
+No crash and no peer dropped in any of them, the end included (the host is killed first, the others after it). At
+24 an instance sends up to about 1,600 packets (165 KB) per 5 s. The load includes a GPU job that ran alongside;
+the 16-player run was with a build that still had trace output, before the registry fix. Not checked: a results
+screen after a race of more than 8 (the test player never finishes), derby and stunt arenas with more than 8, LAN
+under Wine or between two machines, online.

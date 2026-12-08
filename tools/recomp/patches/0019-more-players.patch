@@ -19,7 +19,7 @@
      auto chars=wideString(arg(0));std::string name;
 --- a/runtime/guest/guest_players.inc
 +++ b/runtime/guest/guest_players.inc
-@@ -0,0 +1,182 @@
+@@ -0,0 +1,412 @@
 +// More than 8 players per race (docs/recomp-build.md, "More than 8 players"). The lifted code itself is patched at
 +// lift time (tools/recomp/lift-patches.txt): the game's arrays of 8 per-player entries moved to a block of guest
 +// memory of their own (FO2P_EXT) and hold FO2P_MAXP. Here: that block, the AI count of a single race, the hooks
@@ -51,10 +51,11 @@
 +    // 0x54D2F0 give out entries, kind 1 adds a block of count entries when empty, kind 0 stops the game ("Out of
 +    // poolmemory!"), kind 3 gives none). The network start (0x4E1B20) hands them static blocks for 8 players:
 +    // ReplicatedPlayer 0x69C508 and 0x69C520 8 each (kind 0: the 9th player in a lobby ended the host), the
-+    // connections 0x69C598 12 (kind 3: no 13th peer). They grow now, by the count scaled like the player count; the
-+    // network's shutdown (0x54D3D0, 0x54D440) already tells static from heap blocks.
++    // connections 0x69C598 12 (kind 3: no 13th peer), the packet entries 0x69C5B0 2048 (kind 3; 0x508B60). They
++    // grow now, by the count scaled like the player count; the network's shutdown (0x54D3D0, 0x54D440) already tells
++    // static from heap blocks.
 +    static const struct{uint32_t va,size,count,kind;}pools[]={
-+        {0x0069C508u,0x278u,12u,0u},{0x0069C520u,0x78u,12u,0u},{0x0069C598u,0x6FECu,12u,3u},{0x0069C5FCu,0x28u,16u,0u},{0x0069C614u,0x3Cu,16u,0u}};
++        {0x0069C508u,0x278u,12u,0u},{0x0069C520u,0x78u,12u,0u},{0x0069C598u,0x6FECu,12u,3u},{0x0069C5B0u,0x24u,0x800u,3u},{0x0069C5FCu,0x28u,16u,0u},{0x0069C614u,0x3Cu,16u,0u}};
 +    for(const auto& p:pools)
 +        if(read32(p.va+4u)==p.size&&read32(p.va+8u)==p.count&&read32(p.va+0x14u)==p.kind){
 +            write32(p.va+8u,p.count*FO2P_MAXP/8u);
@@ -68,8 +69,15 @@
 +// moved slots instead.
 +static void fo2PlayersOfType(){
 +    uint32_t n=0;
-+    for(uint32_t i=0;i<FO2P_MAXP;++i)n+=read32(FO2P_SLOTS+i*0x44u+0x2Cu)==g_ecx;
++    uint32_t types[5]={};
++    for(uint32_t i=0;i<FO2P_MAXP;++i){const uint32_t t=read32(FO2P_SLOTS+i*0x44u+0x2Cu);n+=t==g_ecx;if(t<5)++types[t];}
 +    g_eax=n;g_recomp_skip_function=1;
++    // the slots by type (1..4) whenever they change: how many cars a race (or a network game) has
++    static uint32_t shown[5]={};
++    if(std::memcmp(shown,types,sizeof types)){
++        std::memcpy(shown,types,sizeof types);
++        NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","[FO2 PLAYERS] slots by type: 1: %u, 2: %u, 3: %u, 4: %u",types[1],types[2],types[3],types[4]);
++    }
 +}
 +
 +// 0x46E260 (eax = player): resets the crash bonus timers, unrolled for 8 opponents; done for all of them at their
@@ -152,10 +160,232 @@
 +    if(logged<4){++logged;NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","[FO2 PLAYERS] start position %u shares one of the track's %u: ghosted",position,fo2GridCount);}
 +}
 +
++// The mesh's "+a" message (0x4E7ED0: what every peer has received from every other, for a peer that joins) is
++// FO2P_MESHPLUSLEN bytes for FO2P_MAXP peers, more than one length byte holds. It goes in parts, each a message of the
++// same type: [0x2B][length][mesh id][part][parts][up to 200 bytes of the payload after the first three bytes]
++// (a part travels inside the mesh's message containers, which give it one length byte as well).
++static uint8_t read8(uint32_t va){return *static_cast<const uint8_t*>(ptr(va,1));}
++static void write8(uint32_t va,uint8_t v){*static_cast<uint8_t*>(ptr(va,1))=v;}
++static bool fo2NetTrace(){static const bool on=[]{const char* e=std::getenv("FO2_NET_TRACE");return e&&e[0]=='1';}();return on;}
++static void fo2NetDump(const char* what,uint32_t m,uint32_t len){
++    std::string t;char b[8];
++    for(uint32_t i=0;i<len&&i<64;++i){std::snprintf(b,sizeof b,"%02x",read8(m+i));t+=b;}
++    NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","[FO2 NET] %s %s",what,t.c_str());
++}
++static constexpr uint32_t fo2NetPartBytes=200;
++static constexpr uint32_t fo2NetParts=(FO2P_MESHPLUSLEN-3+fo2NetPartBytes-1)/fo2NetPartBytes;
++static_assert(FO2P_MESHPLUSLEN<=0x300&&FO2P_MESHFRAG+0x100<=FO2P_EXT+FO2P_EXTSIZE,"mesh message buffers");
++static_assert(4*FO2P_MAXP<=0x80&&FO2P_CONNV>=FO2P_MESHFRAG+0x100&&FO2P_CONNV+0x180<=FO2P_EXT+FO2P_EXTSIZE,"connection lists (lift-patches.txt, CONNV)");
++static_assert(FO2P_JOINMSG>=FO2P_CONNV+0x180&&0x22+4*FO2P_MAXP<=0xF0&&FO2P_JOINMSG+0x100<=FO2P_EXT+FO2P_EXTSIZE,"the \"/\" message (lift-patches.txt, JOINMSG)");
++// part (0..) of the message at full (built by 0x4E7ED0 at FO2P_MESHPLUS): its address (FO2P_MESHFRAG), 0 past the last
++extern "C" uint32_t fo2_net_fragment(uint32_t full,uint32_t part){
++    if(part>=fo2NetParts)return 0;
++    if(part==0&&fo2NetTrace()){fo2NetDump("+a ints (sent)",full,3+4*4);fo2NetDump("+a matrix (sent)",full+3+4*FO2P_MAXP,3*(FO2P_MAXP-1));fo2NetDump("+a bytes (sent)",full+3+4*FO2P_MAXP+FO2P_MAXP*(FO2P_MAXP-1),4);fo2NetDump("*! (sent)",FO2P_MESHSTAR,3+4*4);}
++    const uint32_t from=3+part*fo2NetPartBytes,count=std::min(fo2NetPartBytes,FO2P_MESHPLUSLEN-from);
++    write8(FO2P_MESHFRAG,read8(full));
++    write8(FO2P_MESHFRAG+1,uint8_t(3+count));
++    write8(FO2P_MESHFRAG+2,read8(full+2));
++    write8(FO2P_MESHFRAG+3,uint8_t(part));
++    write8(FO2P_MESHFRAG+4,uint8_t(fo2NetParts));
++    std::memcpy(ptr(FO2P_MESHFRAG+5,count),ptr(full+from,count),count);
++    if(fo2NetTrace())NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","[FO2 NET] +a part %u/%u sent",part+1,fo2NetParts);
++    return FO2P_MESHFRAG;
++}
++// 0x4E79E0 (mesh, message, sender*), before it reads the message: the message to read (the one given, or "+a" put
++// together from its parts at FO2P_MESHPLUSR), 0 when a part is kept and there is nothing to read yet. A message the
++// dispatcher queues instead (the mesh waits for "+a" and the sender is not the session's host) is passed on as it is:
++// it comes back here when the queue is replayed.
++extern "C" uint32_t fo2_net_mesh_message(uint32_t mesh,uint32_t message,uint32_t sender){
++    if(fo2NetTrace()&&message){char w[64];std::snprintf(w,sizeof w,"mesh %08x from %08x: %c (%u)",mesh,read32(sender),read8(message),read8(message+1));fo2NetDump(w,message,read8(message+1)+2u);}
++    if(!message||read8(message)!=0x2Bu)return message;
++    if(read8(mesh+0x14C4u)){
++        const uint32_t session=read32(mesh+4u),host=read32(session+0x5Cu);
++        const uint32_t peer=host==0xFFFFFFFFu?0u:read32(read32(session+4u)+host*4u);
++        const uint32_t channel=peer?read32(read32(peer+0x10u)+read32(mesh+8u)*4u):0u;
++        if(channel&&read32(read32(channel+4u)+8u)!=read32(sender))return message;
++    }
++    // every peer of the mesh sends its "+a" to the one that joins; their parts may arrive interleaved (the dispatcher
++    // replays the ones it queued in arrival order): one buffer per sender
++    struct Parts{uint32_t got=0;std::vector<uint8_t> bytes=std::vector<uint8_t>(FO2P_MESHPLUSLEN);};
++    static std::map<uint32_t,Parts> pending;
++    const uint32_t part=read8(message+3),parts=read8(message+4),count=read8(message+1)>=3?read8(message+1)-3u:0u;
++    const uint32_t sent=read32(sender);
++    if(parts!=fo2NetParts||part>=parts||3+part*fo2NetPartBytes+count>FO2P_MESHPLUSLEN){
++        NFS_RUNTIME_LOG(ANDROID_LOG_WARN,"NFSU2","[FO2 NET] mesh message +a from %08x: part %u of %u (%u bytes) does not fit, dropped",sent,part,parts,count);
++        return 0;
++    }
++    Parts& p=pending[sent];
++    if(part==0)p.got=0;
++    std::memcpy(p.bytes.data()+3+part*fo2NetPartBytes,ptr(message+5,count),count);
++    p.got|=1u<<part;
++    if(fo2NetTrace())NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","[FO2 NET] mesh %08x: +a part %u/%u from %08x",mesh,part+1,parts,sent);
++    if(p.got!=(1u<<parts)-1u)return 0;
++    p.got=0;
++    p.bytes[0]=0x2Bu;p.bytes[1]=0xFFu;p.bytes[2]=read8(message+2);
++    std::memcpy(ptr(FO2P_MESHPLUSR,FO2P_MESHPLUSLEN),p.bytes.data(),FO2P_MESHPLUSLEN);
++    if(fo2NetTrace()){fo2NetDump("+a ints",FO2P_MESHPLUSR,3+4*4);fo2NetDump("+a matrix",FO2P_MESHPLUSR+3+4*FO2P_MAXP,3*(FO2P_MAXP-1));fo2NetDump("+a bytes",FO2P_MESHPLUSR+3+4*FO2P_MAXP+FO2P_MAXP*(FO2P_MAXP-1),4);}
++    return FO2P_MESHPLUSR;
++}
++
++// A connection (lift-patches.txt, 0x508E50) starts from zeros, as the pool's first static block did.
++extern "C" void fo2_net_conn_clear(uint32_t connection){std::memset(ptr(connection,0x6FECu),0,0x6FECu);}
++// A connection's route bytes (lift-patches.txt, 0x508E50): the block of a connection address, 0 when it has none yet;
++// with block != 0 the block for the address from now on (FO2P_ROUTEBYTES bytes from operator new, never freed: the
++// pool hands the same addresses out again).
++extern "C" uint32_t fo2_net_routes(uint32_t connection,uint32_t block){
++    static std::map<uint32_t,uint32_t> blocks;
++    if(block){blocks[connection]=block;return block;}
++    const auto it=blocks.find(connection);
++    return it==blocks.end()?0u:it->second;
++}
++// A message record's two lists (lift-patches.txt, 0x4EABD0 / 0x4E5B80): the block of FO2P_RECROOM for a record
++// address, the one it had last time if it is still its own, else the least recently used one.
++static_assert(FO2P_TMSG>=FO2P_JOINMSG+0x100&&2+FO2P_TLEN<=0x40&&FO2P_TMSG+0x100<=FO2P_RECROOM&&FO2P_TACK+8*FO2P_MAXP<=0x1200,"the 't' messages (lift-patches.txt, TMSG)");
++static_assert(FO2P_RECROOM>=FO2P_JOINMSG+0x100&&FO2P_RECROOM+FO2P_RECROOMS*0x20*FO2P_MAXP<=FO2P_EXT+FO2P_EXTSIZE,"message record lists (lift-patches.txt, RECROOM)");
++extern "C" uint32_t fo2_net_record_room(uint32_t record){
++    static uint32_t owner[FO2P_RECROOMS];static uint64_t used[FO2P_RECROOMS],clock=0;
++    uint32_t pick=0;
++    for(uint32_t i=0;i<FO2P_RECROOMS;++i){
++        if(owner[i]==record){pick=i;break;}
++        if(used[i]<used[pick])pick=i;
++    }
++    owner[pick]=record;used[pick]=++clock;
++    return FO2P_RECROOM+pick*0x20u*FO2P_MAXP;
++}
++
++// The per-peer flags of the mesh's message records (+0x1F3 sent, +0x1FF received; 12 bytes each, one byte per peer
++// in the original) as bit sets: peer i is bit i&7 of byte i>>3. An index past the set (0x4E9562 writes index -1) is the
++// original byte write. ref/set_ref: the three sites that take the byte's address first and write it later.
++static constexpr uint32_t fo2PeerFlagBits=12*8;
++static_assert(FO2P_MAXP<=fo2PeerFlagBits,"per-peer flag bits");
++extern "C" uint32_t fo2_peer_flag(uint32_t array,uint32_t index){
++    if(index>=fo2PeerFlagBits)return read8(array+index);
++    return (read8(array+(index>>3))>>(index&7))&1u;
++}
++extern "C" void fo2_peer_flag_set(uint32_t array,uint32_t index){
++    if(index>=fo2PeerFlagBits){write8(array+index,1);return;}
++    write8(array+(index>>3),uint8_t(read8(array+(index>>3))|(1u<<(index&7))));
++}
++static std::map<uint32_t,uint8_t> fo2PeerFlagRefs;   // byte address -> the bit its pending write sets
++extern "C" uint32_t fo2_peer_flag_ref(uint32_t array,uint32_t index){
++    if(index>=fo2PeerFlagBits){fo2PeerFlagRefs[array+index]=0xFFu;return array+index;}
++    fo2PeerFlagRefs[array+(index>>3)]=uint8_t(1u<<(index&7));
++    return array+(index>>3);
++}
++extern "C" void fo2_peer_flag_set_ref(uint32_t byte){
++    const auto it=fo2PeerFlagRefs.find(byte);
++    if(it==fo2PeerFlagRefs.end()||it->second==0xFFu)write8(byte,1);
++    else write8(byte,uint8_t(read8(byte)|it->second));
++    if(it!=fo2PeerFlagRefs.end())fo2PeerFlagRefs.erase(it);
++}
++
++// The game's Lua panic function (0x525880, set by lua_atpanic at 0x523CBC: an error outside any pcall) shows the error
++// in a message box and exits; the message goes to the log as well (lua_gettop 0x5B3C70, lua_tostring 0x5B4400).
++extern "C" void fo2_lua_panic(uint32_t state){
++    const uint32_t top=callGuest(0x5B3C70u,{state},4);
++    const uint32_t text=top?callGuest(0x5B4400u,{state,top},8):0u;
++    NFS_RUNTIME_LOG(ANDROID_LOG_ERROR,"NFSU2","[FO2 LUA] panic: %s",text?guestString(text).c_str():"(no message)");
++}
++
++// Network games: the session's size. The host's create-game menu (MultiplayerCreateGame.bed, LAN and online alike) and
++// the lobby's change-options and session-details menus (LobbyChangeOptions.bed, LobbySessionDetails.bed) offer 2..8
++// players in their option row 7 (OptionItems, local to each file: the appended Lua is part of the same chunk). They
++// offer 2..FO2P_MAXP now; the value goes to the session's MaxPublicSlots (8 bits on the wire, lift-patches.txt).
++static std::string fo2PlayersOptionsScript(){
++    std::string labels,values;
++    for(uint32_t n=2;n<=FO2P_MAXP;++n){
++        labels+=(n>2?", L\"":"L\"")+std::to_string(n)+"\"";
++        values+=(n>2?", ":"")+std::to_string(n);
++    }
++    return "\nif OptionItems and OptionItems[7] and table.getn(OptionItems) == 10 then\n"
++           "  OptionItems[7][2] = {"+labels+"}\n"
++           "  OptionItems[7][3] = {"+values+"}\n"
++           "end\n";
++}
++
++// The game's command line (FO2_ARGS): -num_players=N. The game itself reads it only as the number of players a host
++// started with -host waits for (0x4F4120); its Lua (CreateSessionFromCommandLine, MultiplayerMenu.bed) makes that
++// session 8 players big whatever N is. Here N (2..FO2P_MAXP) is the session's size too. 0: not given.
++static uint32_t fo2PlayersCommandLineCount(){
++    const char* args=std::getenv("FO2_ARGS");
++    if(!args)return 0;
++    const std::string line=args;
++    const auto at=line.find("-num_players");
++    if(at==std::string::npos)return 0;
++    const long n=std::strtol(line.c_str()+at+12+(line.size()>at+12&&(line[at+12]=='='||line[at+12]==' ')),nullptr,10);
++    return n>0?uint32_t(std::clamp<long>(n,2,long(FO2P_MAXP))):0u;
++}
++static std::string fo2PlayersMenuScript(){
++    const uint32_t n=fo2PlayersCommandLineCount();
++    if(!n)return {};
++    NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","[FO2 PLAYERS] -num_players=%u: a session hosted from the command line has %u places",n,n);
++    return "\nif CreateSessionFromCommandLine then\n"
++           "  local create = CreateSessionFromCommandLine\n"
++           "  CreateSessionFromCommandLine = function(backmenu)\n"
++           "    create(backmenu)\n"
++           "    local info = Session:GetInfo()\n"
++           "    if info then info.MaxPublicSlots = "+std::to_string(n)+" info.MaxPrivateSlots = 0 end\n"
++           "  end\n"
++           "end\n";
++}
++
++// multiplayerlobby.bed: the player list shows 8 rows and scrolls past them, but the lobby's onNeedData names the row's
++// windows (rowbg_row<n>, playername_row<n>, ...) by the player's number rather than by the row on screen
++// (ControlRowNr), and so does the selected player's highlight in update: a ninth player finds no windows and the
++// script stops. Both run with wm.GetWindow mapping a player's number to the row that shows it (a player scrolled out of
++// sight gets a window that ignores the highlight).
++static const char* fo2LobbyRowsScript=R"lua(
++if menu_multiplayer_lobby then
++  local fo2Shown = {}
++  local function fo2WithWindows(map, f, a1, a2, a3, a4)
++    local get = wm.GetWindow
++    wm.GetWindow = function(name)
++      if type(name) == "string" then
++        local _, _, base, n = string.find(name, "^(.*_row)(%d+)$")
++        if base then
++          local w = map(base, tonumber(n))
++          if type(w) == "string" then return get(w) elseif w ~= nil then return w end
++        end
++      end
++      return get(name)
++    end
++    local ok, err = pcall(f, a1, a2, a3, a4)
++    wm.GetWindow = get
++    if not ok then error(err) end
++  end
++  local dummy = { SetColor = function() end, GetColor = function() return {0, 0, 0, 0} end }
++  local init = menu_multiplayer_lobby.init
++  menu_multiplayer_lobby.init = function(self)
++    fo2Shown = {}
++    init(self)
++    local list = wm.GetWindow("list")
++    local need = list and list.onNeedData
++    if need then
++      list.onNeedData = function(Self, RowObject, RowNr, ControlRowNr)
++        for r, c in pairs(fo2Shown) do if c == ControlRowNr then fo2Shown[r] = nil end end
++        fo2Shown[RowNr] = ControlRowNr
++        fo2WithWindows(function(base, n)
++          if n == RowNr then return base .. ControlRowNr end
++        end, need, Self, RowObject, RowNr, ControlRowNr)
++      end
++    end
++  end
++  local update = menu_multiplayer_lobby.update
++  menu_multiplayer_lobby.update = function(self, time)
++    if Session:GetNumPlayers() <= 8 then return update(self, time) end
++    fo2WithWindows(function(base, n)
++      if base ~= "rowbg_row" then return nil end
++      if fo2Shown[n] then return base .. fo2Shown[n] end
++      if n > 8 then return dummy end
++    end, update, self, time)
++  end
++end
++)lua";
++
 +// multiplayerlobby.bed, tests only: FO2_TEST_LOBBY=N makes every player in a lobby take a car and get ready, and the
 +// host start the race once N players are in (tools for a LAN test of several instances; the game's Lua has no print).
 +static std::string fo2PlayersLobbyScript(){
-+    std::string text;
++    std::string text=fo2LobbyRowsScript;
 +    const char* test=std::getenv("FO2_TEST_LOBBY");
 +    if(test&&std::atoi(test)>1){
 +        char extra[2048];
@@ -204,7 +434,14 @@
 +}
 --- a/runtime/guest/guest_runtime.cpp
 +++ b/runtime/guest/guest_runtime.cpp
-@@ -772,6 +772,7 @@
+@@ -1,3 +1,6 @@
++#if !defined(_WIN32)&&!defined(__ANDROID__)
++#include <execinfo.h>   // backtrace() in the crash reports
++#endif
+ #include <set>
+ #include <condition_variable>
+ #include "guest_runtime.h"
+@@ -772,6 +775,7 @@
  // The launcher (ports/r36s/package/NFSU2.sh) finds this string in the binary to check the exe before starting.
  extern "C" __attribute__((used)) const char nfs_exe_built_for[] = NFS_EXE_BUILT_FOR;
  extern "C" void d3d9AddNotice(const char* text, uint32_t rgba, int seconds);   // d3d9_gles.cpp: a message over the first seconds
@@ -212,7 +449,7 @@
  void loadImage(const char* path) {
      std::ifstream stream(path,std::ios::binary);
      if (!stream) throw GuestStop("Cannot open game PE");
-@@ -826,6 +827,7 @@
+@@ -826,6 +830,7 @@
          throw GuestStop("[FO2 EXE] unsupported FlatOut2.exe: "+std::to_string(dataDiff)+" of "+std::to_string(dataPages)+" data pages and "+
                          std::to_string(codeDiff)+" of "+std::to_string(codePages)+" code pages differ from the 1.2 build the port was made from (another version, or a packed or encrypted exe). FO2_ANY_EXE=1 tries it anyway.");
      entry=imageBase+(entryLifted?opt.AddressOfEntryPoint:fo2exe::kEntryRva);
@@ -220,18 +457,36 @@
      peTlsTemplate.clear();
      constexpr unsigned peTlsDirectoryIndex = 9;
      constexpr uint32_t peTlsDirectoryBytes = 24;
-@@ -1616,11 +1618,19 @@
+@@ -1280,6 +1285,13 @@
+             }
+         }
+     }
++#if !defined(_WIN32)&&!defined(__ANDROID__)
++    {   // the host chain (lifted functions are host functions; resolve with the binary's symbols / line tables)
++        void* frames[32];const int n=backtrace(frames,32);std::string chain;char b[24];
++        for(int i=0;i<n;++i){std::snprintf(b,sizeof b," %llx",static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(frames[i])));chain+=b;}
++        NFS_RUNTIME_LOG(ANDROID_LOG_WARN,"NFSU2","%s unresolved %08x: host chain%s",kind,va,chain.c_str());
++    }
++#endif
+     throw GuestStop(std::string(kind)+" unresolved "+hex(va)+" from "+hex(from));
+ }
+ extern "C" void recomp_unimpl(uint32_t va,const char* what) {
+@@ -1616,11 +1628,23 @@
          const uint32_t file = read32(buffer - 4);
          if (buffer != scriptBuffer || file != scriptFile) remaining = {};
          const std::string_view chunk(static_cast<const char*>(ptr(buffer, count)), count);
 -        if (chunk.find("--// MultiplayerMenu.bed") != std::string_view::npos && fo2OpenSpyGameId()) {
 -            static const std::string script = fo2MultiplayerMenuScript();
 +        // the scripts that get Lua appended, by the name in their header comment
-+        static const std::string menu = fo2OpenSpyGameId() ? fo2MultiplayerMenuScript() : std::string();
++        static const std::string menu = (fo2OpenSpyGameId() ? fo2MultiplayerMenuScript() : std::string()) + fo2PlayersMenuScript();
 +        static const std::string lobby = fo2PlayersLobbyScript();
++        static const std::string options = fo2PlayersOptionsScript();
 +        static const std::pair<const char*, const std::string*> appended[] = {
 +            {"--// MultiplayerMenu.bed", &menu},
 +            {"--// MultiplayerLobby.bed", &lobby},
++            {"--// MultiplayerCreateGame.bed", &options},
++            {"--// LobbyChangeOptions.bed", &options},
++            {"--// LobbySessionDetails.bed", &options},
 +        };
 +        for (const auto& [name, script] : appended) {
 +            if (chunk.find(name) == std::string_view::npos) continue;
@@ -243,7 +498,7 @@
          }
          return;
      }
-@@ -1823,6 +1833,11 @@
+@@ -1823,6 +1847,11 @@
      else if(va==0x004C8320u)fo2_video_close(g_esi);   // the player (esi) closes its streams
      else if(va==0x00524276u)fo2CameraScriptRead();
      else if(va==0x00524294u)fo2MultiplayerMenuScriptRead();
@@ -255,3 +510,21 @@
      else if(va==0x004622DAu)fo2SelectOpenSpyCatalog();
      else if(va==0x005021D8u||va==0x00502185u)fo2TransferOpenSpyChecksum(va==0x00502185u);
      // 0x4C8F00 (player*, file name, flags): the Zoom release's logo takes the place of the first boot movie.
+@@ -2075,7 +2104,16 @@
+         if(next<=fp)break;
+         fp=next;
+     }
+-    std::fprintf(stderr,"\n");std::fflush(stderr);
++    std::fprintf(stderr,"\n");
++#if !defined(__ANDROID__)
++    {   // unwind-table chain too: lifted code may run without frame pointers, and libc (memmove) never has them
++        void* frames[48];const int n=backtrace(frames,48);
++        std::fprintf(stderr,"[FO2 CRASH] unwind:");
++        for(int i=0;i<n;++i)std::fprintf(stderr," %llx",static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(frames[i])));
++        std::fprintf(stderr,"\n");
++    }
++#endif
++    std::fflush(stderr);
+     signal(sig,SIG_DFL);raise(sig);
+ }
+ extern "C" void nfsInstallCrashHandler(){
