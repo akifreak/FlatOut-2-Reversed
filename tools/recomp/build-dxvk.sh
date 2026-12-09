@@ -7,6 +7,7 @@
 # Needs meson and ninja (the repo's .venv has them: .venv/bin/pip install meson ninja); win64 also llvm-mingw.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
+source "$root/tools/recomp/win64/windows-host.sh"   # Git Bash on Windows: Windows paths, local toolchain
 target=${1:-linux}
 export PATH=$root/.venv/bin:$PATH
 upstream=$root/external/dxvk
@@ -16,7 +17,9 @@ upstream=$root/external/dxvk
 src=$root/build/dxvk/src stamp=$root/build/dxvk/src.patched
 if [[ ! -f $stamp ]] || [[ -n $(find "$upstream" "$root/tools/recomp/dxvk-patches" -newer "$stamp" -not -name .git -print -quit) ]]; then
     mkdir -p "$src"
-    rsync -a --delete --exclude .git "$upstream/" "$src/"
+    if command -v rsync > /dev/null; then rsync -a --delete --exclude .git "$upstream/" "$src/"
+    else rm -rf "$src"; mkdir -p "$src"; cp -a "$upstream/." "$src/"; rm -rf "$src/.git"   # Git Bash has no rsync
+    fi
     for p in "$root"/tools/recomp/dxvk-patches/*.patch; do patch -s -d "$src" -p1 < "$p"; done
     touch "$stamp"
 fi

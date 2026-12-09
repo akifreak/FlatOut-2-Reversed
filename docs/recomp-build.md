@@ -301,7 +301,7 @@ SessionClass (40), Garage (39), MenuMap, StatisticsList, SessionListClass, FileO
 - [x] Windows host shims and patch 0003; all host units compile with llvm-mingw
 - [x] `build-win64.sh`: guest objects, link, packaging with the ANGLE fallback
 - [ ] first start under Wine past window creation (with ANGLE)
-- [ ] first boot on Windows
+- [x] first boot on Windows (Windows 11, RTX 2070, 2026-12-09): intro videos, menu; built on Windows too
 
 ## Risks
 
@@ -1032,3 +1032,32 @@ Checked headless on Linux at 1280x720 and 2560x1080 (frame dumps in a race): POS
 portrait and name, the minimap with its cars at the left edge; LAP and the speedometer with its needle at the right;
 messages in the middle ("out of track") stay; the music notice is drawn outside the HUD and stays where it was. Not
 checked: split screen, the stunt and derby HUD variants, under Wine.
+
+## Windows: running and building on Windows itself
+
+**First boot on real Windows** (Windows 11, notebook with an RTX 2070 Max-Q and Intel UHD, 4K panel at 60 Hz): the exe
+built on Linux runs as it is. DXVK takes the RTX 2070; the panel hangs off the Intel GPU (Optimus), so DXVK warns
+"monitors not associated with any adapter" and cannot read the refresh rate, and an immediate present blocks like vsync
+at 60 Hz. The first start asks once through UAC for the LAN firewall rule. Intro videos, menu, 8x MSAA at 3840x2160 and a
+clean kill were seen; a race on Windows not yet. "Spanish" and "720x480" in the start banner are upstream defaults
+printed before the game's own settings apply (the Linux log has them too).
+
+**tools/recomp/run-win.ps1** runs build/win64/FlatOut2/FlatOut2.exe from build/run/ (game in build/run/gamedata, log in
+build/run/log.txt, texture pack as in run.sh). `-Background` is for tests while someone works at the machine: muted
+(`SDL_AUDIO_DRIVER=dummy`), windowed (`FO2_FULLSCREEN=0`), shown without activation (`SDL_WINDOW_ACTIVATE_WHEN_SHOWN=0`)
+and pushed behind all windows, outside the desktop, as soon as it exists; the frames are judged from `FO2_DUMP_FRAMES`.
+`FO2_FULLSCREEN` writes itself into the game's options.cfg, so the script saves that file and puts it back.
+`-Seconds N` stops the game after N seconds.
+
+**Building on Windows** (Git Bash): `tools/recomp/win64/setup-windows-host.sh` puts the toolchain into build/deps:
+llvm-mingw 20260826 (LLVM 23.1.0, UCRT, the version of the Linux cross builds, so the guest objects of either host link
+together), glslang 16.7.0 for DXVK's shaders, meson and ninja in a venv (pyvenv). `build-win64.sh`, `build-dxvk.sh` and
+`build-ffmpeg.sh` source `tools/recomp/win64/windows-host.sh`, which on MSYS gives the native tools Windows paths
+(`pwd -W`), puts the toolchain on PATH and calls `python` (`python3` is the Microsoft Store alias there); on Linux it
+changes nothing. `build-dxvk.sh` copies with `cp -a` where there is no rsync. `make_recomp_archive.py` builds its own
+`bfstool-cli.exe` with cargo in `tools/bfstool/target/windows`. Not covered: FFmpeg (its configure and make; the
+build/ffmpeg/win64 of a Linux build is reused) and the lift (`lift.sh`). The host side with a fresh DXVK takes a few
+minutes, without DXVK changes under 30 s; the exe built this way starts and plays the intro.
+
+The repository came over on exFAT, which keeps neither exec bits nor owners: `core.fileMode=false` (also in the DXVK
+submodule and its submodules) and `core.autocrlf=false` are set locally, git runs with `-c safe.directory=...`.

@@ -8,6 +8,7 @@
 # The source tarball is downloaded once into build/deps and checked against the checksum below.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
+source "$root/tools/recomp/win64/windows-host.sh"   # Git Bash on Windows: Windows paths, local toolchain
 target=${1:-linux}
 ver=8.1.4
 sha=8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac

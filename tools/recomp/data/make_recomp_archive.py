@@ -30,7 +30,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-BFSTOOL = ROOT / "tools/bfstool/target/release/bfstool-cli"
+# Windows builds its own bfstool in a target folder of its own (the Linux one stays as it is)
+BFSTOOL_TARGET = ROOT / "tools/bfstool/target" / ("windows" if sys.platform == "win32" else "")
+BFSTOOL = BFSTOOL_TARGET / "release" / ("bfstool-cli.exe" if sys.platform == "win32" else "bfstool-cli")
 PAD_ICONS = HERE / "fo2recomp/fo2recomp.bfs"
 FORMAT = "bfs2004b"
 
@@ -252,7 +254,7 @@ def main() -> None:
         raise SystemExit(__doc__.split("\n\n")[1])
     game, out = Path(sys.argv[1]), Path(sys.argv[2])
     if not BFSTOOL.exists():
-        subprocess.run(["cargo", "build", "--release"], cwd=ROOT / "tools/bfstool", check=True)
+        subprocess.run(["cargo", "build", "--release", "--target-dir", str(BFSTOOL_TARGET)], cwd=ROOT / "tools/bfstool", check=True)
     out.mkdir(parents=True, exist_ok=True)
     archive = out / "fo2recomp.bfs"
     if not game_archives(game):
