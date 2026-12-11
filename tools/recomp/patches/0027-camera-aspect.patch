@@ -1,0 +1,39 @@
+diff -ru a/runtime/guest/guest_runtime.cpp b/runtime/guest/guest_runtime.cpp
+--- a/runtime/guest/guest_runtime.cpp	2026-12-11 11:31:32.561277100 +0100
++++ b/runtime/guest/guest_runtime.cpp	2026-12-11 11:31:32.585964800 +0100
+@@ -1680,7 +1680,19 @@
+ }
+ // Called by the bridge with every back buffer the game creates (CreateDevice, Reset): the size the widescreen
+ // code works with.
+-void fo2NoteBackBuffer(uint32_t width,uint32_t height){if(width&&height){renderWidth=width;renderHeight=height;}}
++// The screen's aspect (Screen::GetAspect, 0x5AAD10: the floats at 0x69BE18 / 0x69BE1C, 4 and 3) is what the race
++// camera builds its own frustum from (0x4C9DC0, 0x4CBD10): the frustum that also culls the objects and fits the
++// shadow map. A screen wider than 4:3 gets its own aspect there, so nothing pops up at the sides; the projection
++// hook below then widens only what still comes as 4:3.
++static bool fo2NoteAspect(){
++    if(!renderWidth||!renderHeight||renderWidth*3<=renderHeight*4)return false;
++    const float across=3.0f*float(renderWidth)/float(renderHeight),up=3.0f;
++    uint32_t raw;std::memcpy(&raw,&across,4);
++    if(read32(0x0069BE18u)==raw)return false;
++    write32(0x0069BE18u,raw);std::memcpy(&raw,&up,4);write32(0x0069BE1Cu,raw);
++    return true;
++}
++void fo2NoteBackBuffer(uint32_t width,uint32_t height){if(width&&height){renderWidth=width;renderHeight=height;fo2NoteAspect();}}
+ // Widescreen. 0x5A7130 (ecx = the screen, [esp+4] = frustum {left, right, bottom, top, near, far, ortho}) turns
+ // every projection of the game into its matrix, perspective (ortho 0) and orthographic (1) alike. The game
+ // knows only 4:3: the frustum keeps that shape whatever the back buffer is, so a wide screen got it stretched.
+@@ -1760,7 +1772,13 @@
+ static void fo2WidescreenFrustum(){
+     const uint32_t w=renderWidth,h=renderHeight;
+     if(!w||!h)return;
+-    const float k=(float(w)/float(h))/(4.0f/3.0f);
++    // What the game's frustums are made for: the screen's aspect (fo2NoteAspect). The screen puts 4:3 back when it
++    // is set up (once, in the menu): for the rest of that frame the frustums still come as 4:3 and are widened here.
++    static uint32_t aspectFrame=UINT32_MAX;
++    if(fo2NoteAspect())aspectFrame=getD3D9PresentCount();
++    const float across=fo2HudFloat(0x0069BE18u),up=fo2HudFloat(0x0069BE1Cu);
++    const float made=(aspectFrame!=getD3D9PresentCount()&&across>0.0f&&up>0.0f)?across/up:4.0f/3.0f;
++    const float k=(float(w)/float(h))/made;
+     const uint32_t frustum=read32(g_esp+4);
+     if(!frustum)return;
+     float f[7];

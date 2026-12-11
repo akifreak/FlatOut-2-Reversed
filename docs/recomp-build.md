@@ -1057,6 +1057,18 @@ matrix unchanged, so the video fills it; wider screens keep bars at the sides. O
 keep the 4:3 middle. Checked on Windows at 3840x2160: the Bugbear intro fills the screen, the main menu after it is
 4:3 as before.
 
+## Objects popping up at the sides (patch 0027-camera-aspect)
+
+The projection hook (patch 0015) widened only a copy of each frustum: the race camera kept its own 4:3 frustum
+(camera+0xF0..0x108, aspect at +0x118, built at 0x4C9DC0 and 0x4CBD10), and that one also culls the objects and
+fits the shadow map (0x4CCA20), so a big rock at the edge of a wide screen came in late. The camera takes its
+aspect from Screen::GetAspect (vtable +0x24, 0x5AAD10): two floats at 0x69BE18 / 0x69BE1C, 4 and 3. On a screen
+wider than 4:3 they get its own aspect (3 * w/h and 3) when the device is made and in the projection hook; the screen
+puts 4:3 back once when it is set up (seen at frame ~438, in the menu), and for the rest of that frame the hook
+still widens what comes as 4:3. From then on the frustums arrive wide and the hook leaves them. Checked on Windows
+at 3840x2160 (log of the frustum shapes, frame dumps in the menus, the car selection and a race on Desert Scrap
+Yard): nothing stretched.
+
 ## Windows: running and building on Windows itself
 
 **First boot on real Windows** (Windows 11, notebook with an RTX 2070 Max-Q and Intel UHD, 4K panel at 60 Hz): the exe
