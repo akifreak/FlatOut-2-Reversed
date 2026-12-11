@@ -69,6 +69,14 @@ extern "C" bool dxvkHostTakeBackBufferSize(unsigned* w, unsigned* h) {
 }
 
 extern "C" void dxvkAndroidSetWindow(void* window) { g_window = window; }
+// The window's size in pixels (the bridge letterboxes the picture into it, d3d9_bridge.cpp).
+extern "C" bool dxvkHostWindowPixels(unsigned* w, unsigned* h) {
+    void* window = g_window.load();
+    int pw = 0, ph = 0;
+    if (!window || !SDL_GetWindowSizeInPixels(static_cast<SDL_Window*>(window), &pw, &ph) || pw <= 0 || ph <= 0) return false;
+    *w = unsigned(pw); *h = unsigned(ph);
+    return true;
+}
 extern "C" HWND dxvkAndroidGetWindowHandle() {
     void* window = g_window.load();
 #if defined(_WIN32)

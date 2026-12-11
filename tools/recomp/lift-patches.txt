@@ -28,6 +28,7 @@ set | DERBY28 | EXT + 0x1900
 set | DERBY48 | EXT + 0x1A00
 set | COLLA | EXT + 0x1B00
 set | COLLB | EXT + 0x1C00
+set | DERBYP | EXT + 0x1D00
 set | AICOUNT | EXT + 0x1F00
 set | RENDER | EXT + 0x2000
 set | HOLD | EXT + 0x3000
@@ -140,6 +141,10 @@ at | 0x004BDC13 | MEM32(ecx + edx * 8 + 0x4) | MEM32({SBP} + edx * 8 + 0x4)
 # ---- derby scoring (0x47B880): two float arrays on the stack ([esp+0x28], [esp+0x48])
 re | 0x0047B8D0-0x0047BC58 | esp \+ (e[a-z][a-z]) \* 4 \+ 0x28\b | {DERBY28} + \1 * 4 | 4
 re | 0x0047B8D0-0x0047BC58 | esp \+ (e[a-z][a-z]) \* 4 \+ 0x48\b | {DERBY48} + \1 * 4 | 4
+# derby standings (0x47B2E0, every derby frame after the start): a vector of the players' pointers on the stack,
+# [esp+0x44] to [esp+0x64], 8 long: the 9th overwrote the return address (not in the adjuster)
+at | 0x0047B37E | esp + 0x64 | {DERBYP + MAXP * 4}
+at | 0x0047B382 | esp + 0x44 | {DERBYP}
 
 # ---- crash bonuses: player + 0x55C, 8 opponents x 0x1C -> player + BB (past the AI player's 0xF50), MAXP x 0x1C;
 # the three player structs (local 0x6E0, AI 0xF50, network 0x740) grow to PSIZE

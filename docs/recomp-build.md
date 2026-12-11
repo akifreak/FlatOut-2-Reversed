@@ -375,8 +375,10 @@ Patch `0007-desktop-window.patch` (the handheld's "window = whole panel" does no
   bridge reports the back buffer size (`dxvkHostBackBufferSize`); the main loop resizes the window once per
   change (`dxvkHostTakeBackBufferSize`, both in `dxvk_host.cpp`).
 - **F11 or Alt+Enter** switch to borderless fullscreen on the desktop's mode and back (the game does not see
-  the keys). `FO2_FULLSCREEN=1` or `--fullscreen` start in fullscreen. Fullscreen stretches the picture to the
-  screen, so a screen that is not 16:9 shows it distorted; a letterboxed fullscreen is not done yet.
+  the keys). `FO2_FULLSCREEN=1` or `--fullscreen` start in fullscreen. The picture keeps its aspect (patch
+  0029-letterbox): the bridge presents the back buffer into a centred rectangle of the window at the back buffer's
+  shape (`dxvkHostWindowPixels`), and DXVK clears the rest black, so a 16:9 mode on a 16:10 or 4:3 screen gets bars
+  instead of being stretched. Checked on Windows: the window pulled to 2.3:1, bars at the sides.
 - **`flatout2.cfg`** (working directory or `gamedata/`): `KEY=value` lines, `#` comments. The keys are the
   `FO2_*` / `NFSU2_*` environment variables (`FO2_FULLSCREEN=1`, `FO2_VIDEO=0`, `FO2_AUDIO_SAMPLES=512`,
   `FO2_RENDER=1920x1080`, ...); a variable that is already set in the environment wins.
@@ -798,6 +800,13 @@ disassembly. What is where (VAs of FlatOut2.exe):
   garage test keep their 8: the cars past them start ghosted (the game's event 6036, as after a reset, from hook
   0x427636). In the game: Timberlands 2 (forest2/a), 24 cars, two columns 6.7 m a row, the last car 55 m back on the
   road. `FO2_GRID=0`: never extended; `FO2_GRID_LOG=1` logs every new position.
+- Derby arenas (patch 0028-derby-start-ring): derby1..6 have their 8 positions on a ring of about 58 m round the
+  middle, 45 degrees apart, every car facing the middle. Positions that lie like that (each within 20 % of the mean
+  radius, over 20 m, facing the middle within about 25 degrees) get the new ones on the same ring between them
+  (angle and radius interpolated, 0.3 m above the higher neighbour, facing the middle), one in every gap first (the
+  gaps in bit-reversed order, so the first few spread round the ring), then a second: 24 cars are about 15 m apart.
+  The small arenas (data/tracks/arena, positions 3 to 15 m from the middle in two facing groups) and the stunt
+  tracks still keep their 8. Checked: Single Derby with `FO2_AI=23`, "arena start ring of 8 extended to 24".
 - `FO2_AI=N` (environment or flatout2.cfg): AI cars in a single race, 0..23, default 7. Career cups keep 7.
 - The results, derby and stunt tables (GameSettings + 0x544..0x5D4, 8 entries each in the Lua database) are written
   for the first 8 of a race only (clamped at 0x47D738, 0x47B702, 0x484AF0).
@@ -896,8 +905,11 @@ collisions either (no texture of the game hits a key that belongs to another). A
 (each level's mean against the one above) found 140 textures with such a jump, nearly all with a low mean alpha.
 `pack_textures.py` now resizes colour and alpha apart (`resize_rgba`); `--redo-alpha` encodes again every texture
 whose PNG has alpha. `upscale_textures.py` had the same trap where a 2048 original's 8192 result is scaled to 4096:
-12 sky panoramas (`*_background_*`) have black colour under their alpha 0 in level 0 of their PNG; they need the
-upscale again (CUDA and the model) and are left as they are until then (alpha 0 there is the sky, not drawn).
+12 sky panoramas (`*_background_*`) had black colour under their alpha 0 in level 0 of their PNG. They were upscaled
+again on Windows (a venv with torch 2.14.1+cu126 and spandrel in build/upscale/venv-win, RTX 2070 Max-Q, about 2
+minutes each; the old PNGs moved to png-sky-old/, then `upscale_textures.py --only _background` and
+`pack_textures.py` for the 12 whose DDS was removed). Five now keep their colour there; in the other seven it is
+dark in the original too.
 
 ## Max detail (patch 0021-max-detail, tools/recomp/hooks.txt, tools/recomp/dxvk-patches/0002)
 
@@ -1084,6 +1096,13 @@ build/run/log.txt, texture pack as in run.sh). `-Background` is for tests while 
 and pushed behind all windows, outside the desktop, as soon as it exists; the frames are judged from `FO2_DUMP_FRAMES`.
 `FO2_FULLSCREEN` writes itself into the game's options.cfg, so the script saves that file and puts it back.
 `-Seconds N` stops the game after N seconds.
+
+**tools/recomp/package-win.ps1** packs the build to install elsewhere (e.g. LANCommander): one zip with
+FlatOut2.exe, its DLLs and fo2recomp/ at the top, the game as gamedata/ (default build/run/gamedata; its Savegame/
+left empty so every player starts with their own profile, logs left out), and with `-TexturePack` the HD pack as
+texturepack/ (about 21 GB). The exe finds gamedata/ and texturepack/ in its working directory, the install folder.
+The .bfs archives and the textures are stored, the rest deflated: 2.4 GB without the pack. Checked: unzipped into an
+empty folder, it boots into the intros and makes a new Savegame/.
 
 **Building on Windows** (Git Bash): `tools/recomp/win64/setup-windows-host.sh` puts the toolchain into build/deps:
 llvm-mingw 20260826 (LLVM 23.1.0, UCRT, the version of the Linux cross builds, so the guest objects of either host link

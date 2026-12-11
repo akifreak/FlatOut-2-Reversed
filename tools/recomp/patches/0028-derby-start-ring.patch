@@ -1,0 +1,55 @@
+diff -ru a/runtime/guest/guest_players.inc b/runtime/guest/guest_players.inc
+--- a/runtime/guest/guest_players.inc	2026-12-11 11:55:41.017467600 +0100
++++ b/runtime/guest/guest_players.inc	2026-12-11 11:55:41.053960300 +0100
+@@ -205,6 +205,51 @@
+         for(uint32_t i=0;i<n&&i<12;++i){std::snprintf(b,sizeof b," (%.1f %.1f %.1f)",double(fo2PlayersFloat(at(i,0))),double(fo2PlayersFloat(at(i,1))),double(fo2PlayersFloat(at(i,2))));list+=b;}
+         NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","[FO2 PLAYERS] %u start positions kept, %s (cars past them start ghosted):%s",n,why,list.c_str());
+     };
++    // A derby arena: the positions on a ring round the middle, every car facing it (derby1..6: 8 on a ring of about
++    // 58 m, 45 degrees apart). The new ones go on the same ring between them, facing the middle, the gaps filled
++    // evenly (first one new car in every gap, then a second): 24 cars are about 15 m apart.
++    {
++        float cx=0,cz=0;
++        for(uint32_t i=0;i<n;++i){cx+=fo2PlayersFloat(at(i,0));cz+=fo2PlayersFloat(at(i,2));}
++        cx/=float(n);cz/=float(n);
++        std::vector<float> r(n),angle(n);float mean=0;bool ring=true;
++        for(uint32_t i=0;i<n;++i){
++            const float dx=fo2PlayersFloat(at(i,0))-cx,dz=fo2PlayersFloat(at(i,2))-cz;
++            r[i]=std::sqrt(dx*dx+dz*dz);angle[i]=std::atan2(dz,dx);mean+=r[i];
++            // the orientation's z row (the way the car faces) points at the middle
++            if(r[i]>1.0f&&(-dx*fo2PlayersFloat(at(i,0)+0x30u)-dz*fo2PlayersFloat(at(i,0)+0x38u))/r[i]<0.9f)ring=false;
++        }
++        mean/=float(n);
++        for(uint32_t i=0;i<n&&ring;++i)if(r[i]<0.8f*mean||r[i]>1.2f*mean)ring=false;
++        if(ring&&mean>20.0f){
++            std::vector<uint32_t> round(n);for(uint32_t i=0;i<n;++i)round[i]=i;
++            std::sort(round.begin(),round.end(),[&](uint32_t a,uint32_t b){return angle[a]<angle[b];});
++            const uint32_t perGap=(FO2P_MAXP-n+n-1)/n;
++            uint32_t made=n;
++            for(uint32_t k=1;k<=perGap&&made<FO2P_MAXP;++k){
++                // k-th new car of every gap; the gaps in an order that spreads the first few round the ring
++                for(uint32_t g0=0;g0<n&&made<FO2P_MAXP;++g0){
++                    uint32_t g=0;for(uint32_t b=1,v=g0;b<n;b<<=1,v>>=1)g=(g<<1)|(v&1);   // bit reversal
++                    if(n&(n-1))g=g0;   // the spreading order only for a power of two
++                    const uint32_t a=round[g],b=round[(g+1)%n];
++                    float span=angle[b]-angle[a];if(span<=0)span+=6.2831853f;
++                    const float t=float(k)/float(perGap+1),phi=angle[a]+span*t,rad=r[a]+(r[b]-r[a])*t;
++                    const float px=cx+rad*std::cos(phi),pz=cz+rad*std::sin(phi);
++                    const float py=std::max(fo2PlayersFloat(at(a,1)),fo2PlayersFloat(at(b,1)))+0.3f;
++                    const uint32_t i=made++;
++                    std::memcpy(ptr(at(i,0),0x50),ptr(at(a,0),0x50),0x50);
++                    fo2PlayersSetFloat(at(i,0),px);fo2PlayersSetFloat(at(i,1),py);fo2PlayersSetFloat(at(i,2),pz);
++                    const float fx=-std::cos(phi),fz=-std::sin(phi);   // z: to the middle; x: z turned right; y: up
++                    const float rows[3][3]={{fz,0,-fx},{0,1,0},{fx,0,fz}};
++                    for(uint32_t v3=0;v3<3;++v3)for(uint32_t c=0;c<3;++c)fo2PlayersSetFloat(at(i,0)+0x10u+v3*0x10u+c*4u,rows[v3][c]);
++                }
++            }
++            write32(track+0x4E00u,made);
++            fo2GridCount=made;
++            NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","[FO2 PLAYERS] arena start ring of %u extended to %u (radius %.0f m round (%.1f %.1f))",n,made,double(mean),double(cx),double(cz));
++            return;
++        }
++    }
+     // the path the start positions lie on: every one near its middle line, between its edges
+     const std::vector<Fo2Path> paths=fo2AiPaths();
+     const Fo2Path* road=nullptr;
