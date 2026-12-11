@@ -884,6 +884,21 @@ replaces and the video memory that takes; cube maps are not replaced (the pack h
 cube faces are TGA). Measured since (1920x1080 headless, forest track, menus and a race start): 258 top levels
 hashed, 231 found in the pack, 222 replacements made, 1406 MB of BC7.
 
+**Black ground at a distance (fixed in pack_textures.py).** Seen by the user on Desert Scrap Yard at 3840x2160: beside
+the road a slope came out near black under its top edge, fading into the ground lower down; without the pack the
+ground there is lit like the rest. The cause was the mip chain: `encode()` made each level with Pillow's
+`Image.resize` on the RGBA image, and Pillow resizes RGBA with premultiplied alpha, so the colour under alpha 0 turns
+black. The ground's side and road textures (`sdm_side_desert`, `sdm_side_gorge`: DXT3, alpha 0 nearly everywhere,
+the gravel in the colour) are drawn with that colour: level 0 was right (mean 145), level 1 and down were black
+(mean 7 at 1024 px, still 23 at 8 px). The GPU takes level 1 a few metres away, hence the slope black at a distance
+and the original near the camera. Not the alpha itself: original, PNG and pack agree in their mean alpha; no index
+collisions either (no texture of the game hits a key that belongs to another). A scan of every level of the pack
+(each level's mean against the one above) found 140 textures with such a jump, nearly all with a low mean alpha.
+`pack_textures.py` now resizes colour and alpha apart (`resize_rgba`); `--redo-alpha` encodes again every texture
+whose PNG has alpha. `upscale_textures.py` had the same trap where a 2048 original's 8192 result is scaled to 4096:
+12 sky panoramas (`*_background_*`) have black colour under their alpha 0 in level 0 of their PNG; they need the
+upscale again (CUDA and the model) and are left as they are until then (alpha 0 there is the sky, not drawn).
+
 ## Max detail (patch 0021-max-detail, tools/recomp/hooks.txt, tools/recomp/dxvk-patches/0002)
 
 Limits of the 2006 engine raised for today's PCs. Each is the game's own mechanism with a larger number; all are
@@ -1032,6 +1047,15 @@ Checked headless on Linux at 1280x720 and 2560x1080 (frame dumps in a race): POS
 portrait and name, the minimap with its cars at the left edge; LAP and the speedometer with its needle at the right;
 messages in the middle ("out of track") stay; the music notice is drawn outside the HUD and stays where it was. Not
 checked: split screen, the stunt and derby HUD variants, under Wine.
+
+## Intro videos in 16:9 (patch 0026-video-16x9)
+
+The intros are 1024x576 (16:9), and the game draws a video over its whole 2D screen; with the 2D in the 4:3 middle
+(patch 0015) they came out squeezed. While a 16:9 video is open (`fo2_video_wide` in fo2_video.c: a slot of that
+shape, until the player closes it at 0x4C8320), fo2Widescreen2DBegin gives the 2D the frame of up to 16:9 with its
+matrix unchanged, so the video fills it; wider screens keep bars at the sides. Other videos (320x240) and the menus
+keep the 4:3 middle. Checked on Windows at 3840x2160: the Bugbear intro fills the screen, the main menu after it is
+4:3 as before.
 
 ## Windows: running and building on Windows itself
 

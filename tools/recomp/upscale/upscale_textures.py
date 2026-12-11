@@ -169,7 +169,13 @@ def main():
             img.putalpha(a)
         if max(W, H) > MAX_EDGE:
             k = MAX_EDGE / max(W, H)
-            img = img.resize((round(W * k), round(H * k)), Image.LANCZOS)
+            size = (round(W * k), round(H * k))
+            if img.mode == "RGBA":   # per channel: Pillow's RGBA resize premultiplies, the colour under alpha 0 went black
+                a = img.getchannel("A").resize(size, Image.LANCZOS)
+                img = img.convert("RGB").resize(size, Image.LANCZOS)
+                img.putalpha(a)
+            else:
+                img = img.resize(size, Image.LANCZOS)
         tmp = out / f"{key}.tmp.png"
         img.save(tmp, compress_level=1)
         os.replace(tmp, out / f"{key}.png")

@@ -1,0 +1,43 @@
+diff -ru a/runtime/guest/guest_runtime.cpp b/runtime/guest/guest_runtime.cpp
+--- a/runtime/guest/guest_runtime.cpp	2026-12-11 10:58:38.848352500 +0100
++++ b/runtime/guest/guest_runtime.cpp	2026-12-11 10:58:38.948170500 +0100
+@@ -1787,6 +1787,7 @@
+ // would show. At 0x5AB445 the device's viewport is saved and set to the 4:3 middle of itself, so the 2D keeps
+ // its shape and is cut at that frame; End2D puts it back when the outermost section ends (0x5AB49A). Both
+ // through the device's own SetViewport / GetViewport (vtable +0xBC / +0xC0), queued like the game's calls.
++extern "C" int fo2_video_wide(void);
+ static void fo2Widescreen2DBegin(){
+     const uint32_t device=read32(0x008DA788u);
+     if(!device)return;
+@@ -1802,6 +1803,13 @@
+     // A frame with a HUD (the last one had one): the frame of up to 16:9, the 2D's matrix (c0, the constants at
+     // [esp+8] of this SetVertexShaderConstantF: x' = c0.x * x + c0.w) scaled into it so its shape stays.
+     const uint32_t frameWidth=std::min(w,uint32_t(double(h)*16.0/9.0+0.5));
++    // A 16:9 video (fo2_video_wide): the 2D's matrix as it is, over the frame of up to 16:9, so the video fills it.
++    if(fo2_video_wide()&&frameWidth>narrow+1){
++        write32(fo2Viewport2D+24,x+(w-frameWidth)/2);write32(fo2Viewport2D+32,frameWidth);
++        callGuest(read32(vtable+0xBC),{device,fo2Viewport2D+24});   // SetViewport
++        fo2Viewport2DSet=true;
++        return;
++    }
+     const uint32_t constants=read32(g_esp+8);
+     if(constants&&frameWidth>narrow+1&&fo2HudFrame!=UINT32_MAX&&getD3D9PresentCount()-fo2HudFrame<=2){
+         float c0x,c0w;uint32_t raw=read32(constants);std::memcpy(&c0x,&raw,4);raw=read32(constants+12);std::memcpy(&c0w,&raw,4);
+diff -ru a/runtime/native/fo2_video.c b/runtime/native/fo2_video.c
+--- a/runtime/native/fo2_video.c	2026-12-11 10:58:38.848352500 +0100
++++ b/runtime/native/fo2_video.c	2026-12-11 10:58:38.923453800 +0100
+@@ -108,6 +108,14 @@
+     memset(s, 0, sizeof *s);
+ }
+ 
++/* A 16:9 video is open (the intros are 1024x576): the 2D shows it in a frame of up to 16:9 instead of the 4:3
++ * middle (fo2Widescreen2DBegin), so it is not squeezed. The game draws a video over its whole 2D screen. */
++int fo2_video_wide(void) {
++    for (int i = 0; i < 4; ++i)
++        if (slots[i].player && slots[i].width * 9 == slots[i].height * 16) return 1;
++    return 0;
++}
++
+ /* The player is closing its video (0x4C8320, config/hooks.txt). */
+ void fo2_video_close(uint32_t player) {
+     for (int i = 0; i < 4; ++i) if (slots[i].player == player) slot_close(&slots[i]);

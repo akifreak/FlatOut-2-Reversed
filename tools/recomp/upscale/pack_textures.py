@@ -35,6 +35,20 @@ def dds_header(w, h, mips):
     return b"DDS " + hdr + dx10
 
 
+def resize_rgba(im, size):
+    """Lanczos per channel group. Pillow resizes RGBA with premultiplied alpha, which turns the colour under
+    alpha 0 black; the game draws that colour where the alpha is a mask (the ground's side and road textures:
+    alpha near 0 all over, the gravel in the colour), so a mip level made that way came out black."""
+    rgb = im.convert("RGB").resize(size, Image.LANCZOS)
+    rgb.putalpha(im.getchannel("A").resize(size, Image.LANCZOS))
+    return rgb
+
+
+def has_alpha(png):
+    im = Image.open(png)
+    return im.mode in ("RGBA", "LA") and im.getchannel("A").getextrema()[0] < 255
+
+
 def encode(png, dst):
     im = Image.open(png).convert("RGBA")
     w, h = im.size
@@ -44,7 +58,7 @@ def encode(png, dst):
         if w == 1 and h == 1:
             break
         w, h = max(1, w // 2), max(1, h // 2)
-        im = im.resize((w, h), Image.LANCZOS)
+        im = resize_rgba(im, (w, h))
     for lv in levels:
         a = np.asarray(lv)
         bh, bw = -a.shape[0] % 4, -a.shape[1] % 4
@@ -77,12 +91,14 @@ def level_hashes(dds):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--jobs", type=int, default=os.cpu_count())
+    ap.add_argument("--redo-alpha", action="store_true",
+                    help="encode again every texture with alpha (packs made before the per-channel mip fix)")
     args = ap.parse_args()
     png, pack = WORK / "png", WORK / "pack"
     pack.mkdir(parents=True, exist_ok=True)
     manifest = json.loads((png / "manifest.json").read_text())
     ready = {k: e for k, e in manifest.items() if (png / f"{k}.png").exists()}
-    todo = [k for k in ready if not (pack / f"{k}.dds").exists()]
+    todo = [k for k in ready if not (pack / f"{k}.dds").exists() or (args.redo_alpha and has_alpha(png / f"{k}.png"))]
     print(f"{len(ready)} upscaled, {len(todo)} to encode", flush=True)
     with ProcessPoolExecutor(args.jobs) as ex:
         for n, name in enumerate(ex.map(encode, [png / f"{k}.png" for k in todo], [pack / f"{k}.dds" for k in todo])):
