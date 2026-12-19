@@ -147,6 +147,48 @@ has hooks before any address, and the Linux build debugs with gdb and host-side 
 4. Then LAN with 9-15 players, then 16 (widen `MaxPublicSlots`, or test 15 public + 1 private slot).
    Every player needs the same modified build; the original game cannot join such a session.
 
+## Long term: the rebuild
+
+The readable source (above) leads to a modern rebuild of FlatOut 2. Wanted for its renderer (2026-12-19):
+"all the bells and whistles".
+
+- **Native Vulkan only**, one backend (decided 2026-12-19). No DirectX 12: without frame generation
+  every wanted feature runs on Vulkan. Same line as the recomp, which stays on DXVK (decision of
+  2026-12-06).
+- **Upscalers:** DLSS, XeSS, FSR.
+- **HDR output** (decided 2026-12-19), in two steps. First the cheap way: the tonemapper gets an HDR10
+  output beside the SDR one, and what glows is turned up past SDR white: sun, sky, headlights and lamps,
+  sparks, fire and explosions, highlights on the paint. Later the thorough way: lighting and sky set up
+  in HDR. Textures stay as they are (surface colours stay 0-1, HDR is about light). Needs an HDR screen
+  to tune.
+- **Not wanted:** frame generation, DirectX 12, low-latency modes (Reflex, Anti-Lag, XeLL) (all decided
+  2026-12-19).
+
+Where the upscalers stand on Vulkan (checked 2026-12-19): DLSS and XeSS run on Vulkan. FSR 4 got
+Vulkan in FidelityFX SDK 2.4.0 (2026-10-28); AMD ships its runtime as Windows DLLs only, with no Linux
+build. XeSS frame generation, the one DirectX-12-only feature, is not wanted.
+
+FSR per platform (decided 2026-12-19): Windows gets FSR 4. Linux gets the newest FSR 3.x, which is open
+source and can be built for Linux; FSR 4 follows once AMD ships a Linux runtime. Both go through the same
+FidelityFX API (`ffxCreateContext`; the version is picked at run time), so the upgrade swaps the library,
+not the renderer code.
+
+What this asks of the readable source now: the upscalers and HDR need data the original renderer never
+produces. That data has to be recoverable from the game code:
+- **Motion vectors:** last frame's transform for everything that moves: car body, wheels, loose parts,
+  the driver ragdoll, dynamic track objects, particles. The structs of the scene and render objects
+  have to be known, not just the physics.
+- **Camera:** projection and view per frame (jitter is added on top), and every camera cut (replay
+  cameras, crash camera, race start) as a reset signal for the history.
+- **UI separately:** HUD and menus drawn after upscaling, at the output resolution, not into the 3D
+  scene.
+- **Transparency:** smoke, sparks, glass and dust drawn so they can be marked for the upscaler
+  (reactive mask).
+- **What glows** (for HDR): which materials, particles and parts of the sky are light sources, read from
+  the game's own data (material flags, particle types), so they can be turned up past white.
+- **Physics tick vs. frame rate** (for high refresh rates, not for the upscalers): rendering
+  interpolates between physics states, so frame rate and physics rate are independent of each other.
+
 ## Status
 
 - Phase 1 (DXVK): **done for both platforms** (Windows tested under Wine only). Open from it: window size
