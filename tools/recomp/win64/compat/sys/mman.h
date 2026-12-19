@@ -37,11 +37,20 @@ static inline DWORD fo2_win_protect(int prot) {
     return PAGE_NOACCESS;
 }
 
+/* The guest window, reserved before main() (win64_compat.c): Take hands it over when addr and len are
+ * exactly that window, GiveBack takes it back (decommitted, still reserved). */
+void* fo2GuestWindowTake(void* addr, size_t len);
+int fo2GuestWindowGiveBack(void* addr);
+
 /* PROT_NONE reserves address space only; anything else reserves and commits. addr is a hint, as on Linux
  * without MAP_FIXED: the caller checks the result. */
 static inline void* mmap(void* addr, size_t len, int prot, int flags, int fd, off_t off) {
     (void)off;
     if (fd != -1 || !(flags & MAP_ANONYMOUS)) { SetLastError(ERROR_NOT_SUPPORTED); return MAP_FAILED; }
+    if (prot == PROT_NONE) {
+        void* window = fo2GuestWindowTake(addr, len);
+        if (window) return window;
+    }
     DWORD type = prot == PROT_NONE ? MEM_RESERVE : (MEM_RESERVE | MEM_COMMIT);
     void* p = VirtualAlloc(addr, len, type, fo2_win_protect(prot));
     if (!p && addr && !(flags & MAP_FIXED)) p = VirtualAlloc(NULL, len, type, fo2_win_protect(prot));
@@ -51,6 +60,7 @@ static inline void* mmap(void* addr, size_t len, int prot, int flags, int fd, of
 /* Only whole reservations, as the runtime releases them. */
 static inline int munmap(void* addr, size_t len) {
     (void)len;
+    if (fo2GuestWindowGiveBack(addr)) return 0;
     return VirtualFree(addr, 0, MEM_RELEASE) ? 0 : -1;
 }
 

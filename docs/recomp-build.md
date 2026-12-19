@@ -769,7 +769,7 @@ disassembly. What is where (VAs of FlatOut2.exe):
 | "t" (0x74): each player's count of the others' "t", and its copy per player | builders 0x50E420, 0x50F330, 0x50FA10, 0x50FAF0 (stack, 16 bytes), entry + 0xFE8 (0x50F100) | 12 x 8 | EXT + 0x4B00, 2 + 24 + 3 bytes; 24 x 8 at the end of a bigger entry |
 | session: ready flags (a byte per player, IsReady 0x4FB590) | session + 0x1CF4, sized and cleared at 0x4EDC33 | 8 | 24 |
 | replicated-object registries: objects, handles | 0x4E3FB4 / 0x4E3FD4 (0x154 bytes), 0x50D250: + 0x0C / + 0x118 | 64 / 4 | 1024 / 256 at the end of a bigger registry |
-| lobby player list (8 rows shown) | `MultiplayerLobby.bed` onNeedData, update | | rows scroll |
+| lobby player list (8 rows shown) | `MultiplayerLobby.bed` onNeedData, update | | rows scroll; pages by itself past 8 (patch 0032) |
 | players in the host's menus | `MultiplayerCreateGame.bed`, `LobbyChangeOptions.bed`, `LobbySessionDetails.bed` | 2..8 | 2..24 |
 
 - **Lift patches.** The fix is a change to the code that addresses those arrays, so it is made in the lifted C, at
@@ -1097,6 +1097,11 @@ and pushed behind all windows, outside the desktop, as soon as it exists; the fr
 `FO2_FULLSCREEN` writes itself into the game's options.cfg, so the script saves that file and puts it back.
 `-Seconds N` stops the game after N seconds.
 
+**No console window.** The exe is linked as a Windows program (`-mwindows` in build-win64.sh), so a double click
+starts the game without a terminal behind it. The log still goes where it is sent: into a redirect (run-win.ps1,
+`Start-Process -RedirectStandardOutput`), or, when the exe is started from a terminal without one, into that terminal
+(win64_compat.c attaches to the parent's console before main). The terminal does not wait for the game to end.
+
 **tools/recomp/package-win.ps1** packs the build to install elsewhere (e.g. LANCommander): one zip with
 FlatOut2.exe, its DLLs and fo2recomp/ at the top, the game as gamedata/ (default build/run/gamedata; its Savegame/
 left empty so every player starts with their own profile, logs left out), and with `-TexturePack` the HD pack as
@@ -1116,3 +1121,75 @@ minutes, without DXVK changes under 30 s; the exe built this way starts and play
 
 The repository came over on exFAT, which keeps neither exec bits nor owners: `core.fileMode=false` (also in the DXVK
 submodule and its submodules) and `core.autocrlf=false` are set locally, git runs with `-c safe.directory=...`.
+
+## Pad controls by button (patch 0030-pad-buttons, tools/recomp/lift-patches.txt)
+
+Reported from a LAN: the Controls menu showed keyboard keys for a pad, and remapping an action with the pad bound a key.
+In pad mode only steering and the pedals were on the pad's axes (patch 0013); every other action stayed on its keyboard
+key, which the pad's buttons sent. The game itself reads pad buttons (from the disassembly):
+
+- The GameController (vtable 0x67B920; the input handler 0x8E844C lists the devices, +4 the count, +0x1C the list) holds
+  20 bindings {action, value, type, extra} at +0x644: type 0 a key (the keyboard state 0x8D7E60), 1 an axis
+  (normalised between rest and fully pushed), **2 a button** (`rgbButtons[value]` of its DIJOYSTATE2). 0x55EA50
+  evaluates them, 0x553120 names them into +0x144 + 64 * action ("BUTTON %i", "<axis> LEFT/RIGHT"), 0x553220 /
+  0x553360 load and save `Savegame\am<guid>.dat`.
+- Remap (vtable +0x64, 0x55E700; RemapBegin +0x60 sets the action at +0x784) takes a newly pressed key first (0x55ACA0,
+  Escape cancels), else a newly pressed button, else an axis pushed past 5000 from where it was. With the pad sending
+  keys, the key always won: A bound Enter, B (Escape) cancelled, Y bound Delete.
+- The Controls menu (data/scripts/optionsmenu.bed) lists 12 actions by `Input.CONTROLLER_BUTTON_*`: throttle 10,
+  brake 11, steer left / right 12 / 13, gear up 19, gear down 18, nitro 1, handbrake 0, camera 3, reset 5, player list
+  7, look back 4. It reads a name once, right after a remap (`Input.GetButtonName`).
+
+Now:
+
+- **Bindings** (main.cpp, installed once per Savegame, marker `.pad_bindings_desktop_v2`; a v1 file is kept as
+  `.before-desktop`): throttle RT (Rz), brake LT (Z), steering left stick X, gears right stick up / down (Ry),
+  handbrake B, nitro RB, camera Back, reset Y, look back LB, player list LS. Pause and the actions the menu does not
+  list keep their keys (Start sends Escape).
+- **Names**: lift patch after 0x553120's sprintf (0x553193, 0x553216): `fo2_pad_binding_names` (guest_runtime.cpp)
+  writes the pad's names over the game's: A B X Y LB RB BACK START LS RS, LT RT, LEFT / RIGHT STICK LEFT / RIGHT / UP
+  / DOWN; with a PlayStation pad (the help bars' last pad set) CROSS CIRCLE SQUARE TRIANGLE L1 R1 SHARE OPTIONS L3 R3,
+  L2 R2. A new lift patch on an existing lift: apply just those lines with lift_patches.py (it stops at older patches
+  it does not see as applied), a full `lift.sh` applies them all.
+- **Remapping** (sdl_gamepad.h `setRemapping`, polled every frame through `fo2PadControls`): while +0x784 is set the pad
+  sends no keys but Start = Escape (cancel), and afterwards none until the pad is let go (B held after binding it went
+  on as Escape and left the menu).
+- **In a race** the pad sends only Start = Escape, and Enter / the d-pad's up / down for the results screen; the game
+  reads the rest from the pad. A / X give full throttle / brake only while no action is bound to them.
+
+Checked on Windows (FO2_AUTOPRESS, key script, frame dumps): the menu lists the pad names; throttle remapped with B shows
+"???", then B, the handbrake that had B shows "---" (the game's own), the menu stays and the file holds button 1 for
+action 10; in a race Back changes the camera twice and Y resets the car. Not checked: the gears on the right stick (the
+test profile drives automatic), nitro (empty at the start).
+
+## Help bar icons centred on their labels (patch 0031-help-icons, tools/recomp/lift-patches.txt)
+
+A user saw the replay's help bar (PREVIOUS CAR / NEXT CAR / NEXT CAM / BACK) with the key icons above the middle
+of their labels. The bar's slots are drawn by 0x4AAF70 (three "icon + label" slots; the icon by 0x4B5020(x, y, w, h),
+stdcall). The label is centred on the icon only when the icon is the taller of the two; otherwise both are drawn
+from the same top, so an icon smaller than the label's font hangs high. The label's height is the slot's font
+(esi) [+0x50] * [+0xC] * [0x6993F8], in pixels like the icon's height.
+
+- Lift patch after 0x4AB07B, 0x4AB214, 0x4AB3B7 (the slot has stored the icon's height at [esp] and loaded its y
+  into eax, pushed right after): `eax = fo2_help_icon_y(eax, esi, MEM32(esp))`, which moves y down by half (floored)
+  of what the label is taller than the icon, and leaves it as it is otherwise (runtime/guest/guest_runtime.cpp).
+- Checked: the main menu's bar at 2560x1440 (icon 72 px, label 66 px: no change) gives the same frame bit for bit as
+  before. The replay bar itself was not reached in a test (it needs a finished race); the case it fixes is the one
+  the game's own code takes when the label is the taller.
+
+## Lobby with more than 8 players (patch 0032-lobby-pages)
+
+The lobby's player list has room for 8 rows (the menu icons are below it, the chat to its right). It could scroll
+(patch 0019), but only the player list mode (Player Details: SELECT_PLAYER) moves it, and the game offers that only
+online, never on LAN: a LAN lobby of 9 or more showed the first 8 only.
+
+- With more than 8 players the list pages through them by itself, a page every 4 s (1-8, 9-16, ..., the last page
+  ending with the last player, then from the start again), and "first-last / count" stands beside the NAME label.
+  ScrollNext / ScrollPrev move the list by more than a row (8 calls from the top went to the end of a list of 20),
+  so the list is moved a call a frame until its first row (from onNeedData: the player shown in row 1) is the one
+  wanted, goes past it, or stops moving. In the player list mode (online) the list stays where the player moves it.
+- `FO2_TEST_LOBBY_FAKE=N` (tests): the lobby shows N players, the ones past the real players made up (a copy of the
+  first under the name "Player n", every third not ready); nothing is sent.
+- Checked (host of a LAN game, `FO2_TEST_LOBBY_FAKE=20`, 1280x720): the list showed 1-8, 9-16, 13-20, 1-8, ... with
+  the right names and ready marks per row and the label to match; the lobby's menus (game options, track) and back
+  worked as before.

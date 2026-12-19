@@ -1,0 +1,23 @@
+--- a/runtime/guest/guest_runtime.cpp
++++ b/runtime/guest/guest_runtime.cpp
+@@ -2048,6 +2048,20 @@
+ // pushed out from where it was: so while it waits the pad must send no keys (fo2PadControls, host/sdl_gamepad.h).
+ // The names become the pad's own (A, RB, LT, LEFT STICK LEFT, or the PlayStation ones): lift patch at 0x553193 and
+ // 0x553216 (tools/recomp/lift-patches.txt), after 0x553120 has written its own, and again when the pad set changes.
++// Help bar icons (0x4AAF70: up to three "icon + label" slots, the replay's PREVIOUS CAR / NEXT CAR / BACK among
++// them): the label is centred on the icon only when the icon is the taller of the two, else both are drawn from the
++// same top, so with the big font a key icon hangs high. Lift patch at 0x4AB07B, 0x4AB214, 0x4AB3B7
++// (tools/recomp/lift-patches.txt), after the slot has stored the icon's height at [esp] and loaded its y into eax:
++// y moves down by half of what the label (font esi: [+0x50] * [+0xC] * [0x6993F8], as the slot's label code
++// reckons it) is taller than the icon.
++extern "C" uint32_t fo2_help_icon_y(uint32_t yBits,uint32_t font,uint32_t heightBits){
++    if(!memory||font<0x10000u||font>=0xFFFF0000u)return yBits;
++    float y,h;std::memcpy(&y,&yBits,4);std::memcpy(&h,&heightBits,4);
++    const float label=fo2HudFloat(font+0x50)*fo2HudFloat(font+0xC)*fo2HudFloat(0x006993F8u);
++    if(!(label>h)||!(label<4096.f)||!(h>0.f))return yBits;
++    y+=std::floor((label-h)*0.5f);
++    std::memcpy(&yBits,&y,4);return yBits;
++}
+ constexpr uint32_t fo2GameControllerVtable=0x0067B920u;
+ std::atomic<int> fo2PadNameStyle{1};   // 1 Xbox, 2 PlayStation: the help bars' last pad set (setGuestButtonIcons)
+ static bool fo2GuestPointer(uint32_t va){return va>=0x10000u&&va<0xFFFF0000u;}

@@ -137,12 +137,14 @@ build_host() {
     # - 64 MiB main-thread stack, as the runtime gives its guest threads (Windows' default is 1 MiB).
     # - -static: libc++, libunwind and winpthreads go into the exe. SDL3 ships no static library for MinGW:
     #   SDL3.dll (the official build) goes beside the exe, with DXVK's d3d9.dll and dxgi.dll.
+    # - -mwindows: no console window behind the game. The log still reaches a redirect (run-win.ps1) or the terminal
+    #   the exe was started from (win64_compat.c attaches to its console). main() stays the entry (mingw-w64's CRT).
     mkdir -p "$pkg"
     "$CXX" -o "$pkg/FlatOut2.exe" $ARCH_FLAGS "$hobj"/*.o "$gobj"/*.o \
         "$sdl/lib/libSDL3.dll.a" -lpthread -lws2_32 -liphlpapi \
         -lkernel32 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lversion -luuid -ladvapi32 \
         -lsetupapi -lshell32 \
-        -static -mconsole \
+        -static -mwindows \
         -Wl,--image-base=0x10000000 -Wl,--disable-dynamicbase -Wl,--disable-high-entropy-va \
         -Wl,--stack,0x4000000
     rm -f "$pkg/SDL2.dll"

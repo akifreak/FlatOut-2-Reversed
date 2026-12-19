@@ -1,0 +1,115 @@
+--- a/runtime/guest/guest_players.inc
++++ b/runtime/guest/guest_players.inc
+@@ -564,6 +564,71 @@
+       if n > 8 then return dummy end
+     end, update, self, time)
+   end
++
++  -- More than 8 players: in the lobby the list pages through them by itself (a page of 8 every 4 s; the last page
++  -- ends with the last player), "first-last / count" beside the NAME label. While the player picks a player (the
++  -- player list: SELECT_PLAYER, its options and profile) the list stays where the player moves it.
++  local fo2PageSince, fo2PageText, fo2PageShown = nil, nil, ""
++  local fo2Want, fo2From = nil, nil   -- the first row the list is being moved to; the first row before the last step
++  local function fo2Top()
++    local top = nil
++    for r, c in pairs(fo2Shown) do if c == 1 and (not top or r < top) then top = r end end
++    return top or 1
++  end
++  -- A step of ScrollNext / ScrollPrev moves the list by a number of rows of its own; one step a frame, until the
++  -- first row is the one wanted, has gone past it, or no longer moves (then that is as far as the list goes).
++  local function fo2Step(list)
++    if not fo2Want then return end
++    local top = fo2Top()
++    if top == fo2Want or (fo2From and (top == fo2From or (fo2From < fo2Want) ~= (top < fo2Want))) then
++      fo2Want, fo2From = nil, nil
++      return
++    end
++    fo2From = top
++    if top < fo2Want then list:ScrollNext() else list:ScrollPrev() end
++    list:Refresh()
++  end
++  local function fo2ShowFrom(want) fo2Want, fo2From = want, nil end
++  local init2 = menu_multiplayer_lobby.init
++  menu_multiplayer_lobby.init = function(self)
++    fo2PageSince, fo2PageText, fo2Want, fo2From = nil, nil, nil, nil
++    init2(self)
++    fo2PageText = StaticText { Name="fo2_lobby_page", Position=POS(Layout.NameLeft + 60, Layout.LabelTop),
++      Size=SIZE(110, Layout.LabelHeight), Font=Layout.LabelFont, Color=Layout.LabelColor,
++      TitleCentering=TITLE_CENTER_Y, Layer=2 }
++    fo2PageText:SetTitle(L"")
++    fo2PageShown = ""
++  end
++  local update2 = menu_multiplayer_lobby.update
++  menu_multiplayer_lobby.update = function(self, time)
++    update2(self, time)
++    local list = wm.GetWindow("list")
++    if not list or not fo2PageText then return end
++    local n = Session:GetNumPlayers()
++    local text = ""
++    if n <= 8 then
++      if fo2Top() ~= 1 and not fo2Want then fo2ShowFrom(1) end
++      fo2PageSince = nil
++    else
++      local picking = Mode == SELECT_PLAYER or Mode == PLAYER_OPTIONS or Mode == PLAYER_PROFILE
++      if picking then
++        fo2PageSince, fo2Want = nil, nil
++      elseif not fo2PageSince or time - fo2PageSince >= 4 or time < fo2PageSince then
++        local top = fo2Top()
++        local want = 1
++        if fo2PageSince and top + 8 <= n then want = math.min(top + 8, n - 7) end
++        fo2ShowFrom(want)
++        fo2PageSince = time
++      end
++      local top = fo2Top()
++      text = string.format("%d-%d / %d", top, math.min(top + 7, n), n)
++    end
++    fo2Step(list)
++    if fo2PageShown ~= text then
++      fo2PageShown = text
++      fo2PageText:SetTitle(ConvertToWString(text))
++    end
++  end
+ end
+ )lua";
+ 
+@@ -615,5 +680,40 @@
+         text+=extra;
+         std::printf("[FO2] FO2_TEST_LOBBY=%d: the lobby readies and starts by itself\n",std::atoi(test));
+     }
++    // tests only: FO2_TEST_LOBBY_FAKE=N shows N players in the lobby, the ones past the real players made up (a copy of
++    // the first one under another name), to look at the list of a big lobby on one machine. Nothing is sent.
++    const char* fake=std::getenv("FO2_TEST_LOBBY_FAKE");
++    if(fake&&std::atoi(fake)>1){
++        const int count=std::clamp(std::atoi(fake),2,int(FO2P_MAXP));
++        text+="\nlocal fo2FakeCount = "+std::to_string(count)+"\n";
++        text+=R"lua(
++if menu_multiplayer_lobby then
++  local function bind(obj, v) return function(self, a1, a2, a3, a4) return v(obj, a1, a2, a3, a4) end end
++  local function forward(obj) return function(t, k) local v = obj[k] if type(v) == "function" then return bind(obj, v) end return v end end
++  local init = menu_multiplayer_lobby.init
++  menu_multiplayer_lobby.init = function(self)
++    if not fo2FakeSession or Session ~= fo2FakeSession then
++      local real = Session
++      local fakes = {}
++      fo2FakeSession = setmetatable({
++        GetNumPlayers = function(s) return math.max(real:GetNumPlayers(), fo2FakeCount) end,
++        GetPlayer = function(s, i)
++          if i <= real:GetNumPlayers() then return real:GetPlayer(i) end
++          if not fakes[i] then
++            local base = real:GetPlayer(1)
++            fakes[i] = setmetatable({ Name = ConvertToWString("Player " .. i), PeerId = 100000 + i,
++              IsReady = function() return math.mod(i, 3) ~= 0 end }, { __index = forward(base) })
++          end
++          return fakes[i]
++        end,
++      }, { __index = forward(real) })
++      Session = fo2FakeSession
++    end
++    init(self)
++  end
++end
++)lua";
++        std::printf("[FO2] FO2_TEST_LOBBY_FAKE=%d: the lobby shows %d players, made up past the real ones\n",count,count);
++    }
+     return text;
+ }

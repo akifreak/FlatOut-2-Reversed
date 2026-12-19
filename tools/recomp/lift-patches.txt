@@ -550,3 +550,17 @@ at | 0x00452B71 | MEM32(0x69D900) | MEM32({SETTAB}) | Settings_GetValueMin (0x45
 at | 0x00452B7A | 0x0069D900u | {SETTAB}
 at | 0x00452C41 | MEM32(0x69D900) | MEM32({SETTAB}) | Settings_GetValueMax (0x452C20)
 at | 0x00452C4A | 0x0069D900u | {SETTAB}
+
+# The pad's binding names (docs/recomp-build.md, "Pad controls by button"; runtime patch 0030-pad-buttons). 0x553120
+# (esi = the controller, eax = the action) names a binding into the controller's +0x144 + 64 * action: "BUTTON %i",
+# "<axis> LEFT/RIGHT" for a pad. After its sprintf the runtime writes the pad's own names (A, RB, LT, LEFT STICK LEFT,
+# or the PlayStation ones) over those: the Controls menu reads them right after a remap (Input.GetButtonName).
+add | 0x00553193 | {{ extern void fo2_pad_binding_names(uint32_t); fo2_pad_binding_names(esi); }} | an axis named
+add | 0x00553216 | {{ extern void fo2_pad_binding_names(uint32_t); fo2_pad_binding_names(esi); }} | a button or a key named
+# Help bar icons (0x4AAF70, the "icon + label" slots: the replay's PREVIOUS CAR / NEXT CAR / BACK among them): when
+# the label is taller than the icon both start at the same top, so the icon hangs high. After the slot has stored
+# the icon's height at [esp] and loaded the icon's y into eax (font: esi), the runtime moves y down by half the
+# difference (fo2_help_icon_y, runtime/guest/guest_runtime.cpp).
+add | 0x004AB07B | {{ extern uint32_t fo2_help_icon_y(uint32_t, uint32_t, uint32_t); eax = fo2_help_icon_y(eax, esi, MEM32(esp)); }} | first slot's icon centred on its label
+add | 0x004AB214 | {{ extern uint32_t fo2_help_icon_y(uint32_t, uint32_t, uint32_t); eax = fo2_help_icon_y(eax, esi, MEM32(esp)); }} | second slot's icon centred on its label
+add | 0x004AB3B7 | {{ extern uint32_t fo2_help_icon_y(uint32_t, uint32_t, uint32_t); eax = fo2_help_icon_y(eax, esi, MEM32(esp)); }} | third slot's icon centred on its label

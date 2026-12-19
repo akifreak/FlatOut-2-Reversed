@@ -1,0 +1,272 @@
+--- a/runtime/guest/guest_runtime.cpp
++++ b/runtime/guest/guest_runtime.cpp
+@@ -1994,6 +1994,9 @@
+ // versions'), as the pad mapping (host/sdl_gamepad.h) sends those keys:
+ // bottom = Enter, right = Escape, top = Delete, R1 = the nitro / ragdoll key, d-pad = the arrows. FUN_004A5EB0 clears
+ // and refills the table when it runs again: a slot that no longer holds what was written here is the game's own again.
++extern "C" void fo2_pad_binding_names(uint32_t controller);   // the pad's binding names, below
++static uint32_t fo2PadController();
++extern std::atomic<int> fo2PadNameStyle;
+ void setGuestButtonIcons(int style){
+     static uint32_t original[6],written[6];
+     static bool saved=false;
+@@ -2008,6 +2011,7 @@
+         if(!original[0])return;   // not loaded yet
+         std::memcpy(written,original,sizeof written);saved=true;applied=0;
+     }
++    if((style==1||style==2)&&fo2PadNameStyle.exchange(style)!=style)fo2_pad_binding_names(fo2PadController());
+     const uint32_t generation=fo2PadIconGeneration.load();
+     if(style==applied&&generation==appliedGeneration)return;
+     appliedGeneration=generation;
+@@ -2034,6 +2038,63 @@
+     const bool stepping=last&&std::chrono::steady_clock::now().time_since_epoch().count()-last<int64_t(std::chrono::nanoseconds(std::chrono::milliseconds(300)).count());
+     return stepping&&!fo2PauseMenuOpen();
+ }
++// The pad's controls by button (pad mode). The game reads a DirectInput pad through its GameController (vtable 0x67B920),
++// one per device in the input handler's list (0x8E844C: +4 the count, +0x1C the devices). Its bindings are 20 entries
++// {action, value, type, extra} at +0x644 (type 0 a key's virtual-key code, 1 an axis: value 0..5 = X Y Z Rx Ry Rz and
++// extra = rest (low int16) and fully pushed (high int16), 2 a button: value = its index), loaded from
++// Savegame/am<guid>.dat. 0x553120 names an entry into a 64-byte buffer at +0x144 + 64 * action ("BUTTON %i" with the
++// index + 1, "<axis name> LEFT/RIGHT"), which the Controls menu shows (Input.GetButtonName). Remapping (RemapBegin /
++// Remap, +0x784: the action, -1 when none) takes a key pressed first, else a newly pressed button, else an axis
++// pushed out from where it was: so while it waits the pad must send no keys (fo2PadControls, host/sdl_gamepad.h).
++// The names become the pad's own (A, RB, LT, LEFT STICK LEFT, or the PlayStation ones): lift patch at 0x553193 and
++// 0x553216 (tools/recomp/lift-patches.txt), after 0x553120 has written its own, and again when the pad set changes.
++constexpr uint32_t fo2GameControllerVtable=0x0067B920u;
++std::atomic<int> fo2PadNameStyle{1};   // 1 Xbox, 2 PlayStation: the help bars' last pad set (setGuestButtonIcons)
++static bool fo2GuestPointer(uint32_t va){return va>=0x10000u&&va<0xFFFF0000u;}
++static uint32_t fo2PadController(){
++    if(!memory)return 0;
++    const uint32_t input=read32(0x008E844Cu);
++    if(!fo2GuestPointer(input))return 0;
++    const uint32_t count=std::min<uint32_t>(read32(input+4),8);
++    for(uint32_t i=0;i<count;++i){
++        const uint32_t controller=read32(input+0x1C+4*i);
++        if(fo2GuestPointer(controller)&&read32(controller)==fo2GameControllerVtable)return controller;
++    }
++    return 0;
++}
++extern "C" void fo2_pad_binding_names(uint32_t controller){
++    if(!memory||!fo2GuestPointer(controller)||read32(controller)!=fo2GameControllerVtable)return;
++    const bool ps=fo2PadNameStyle.load()==2;
++    static const char* const xboxButtons[10]={"A","B","X","Y","LB","RB","BACK","START","LS","RS"};
++    static const char* const psButtons[10]={"CROSS","CIRCLE","SQUARE","TRIANGLE","L1","R1","SHARE","OPTIONS","L3","R3"};
++    for(uint32_t action=0;action<20;++action){
++        const uint32_t entry=controller+0x644+16*action;
++        const uint32_t value=read32(entry+4),type=read32(entry+8),extra=read32(entry+12);
++        const bool negative=int16_t(extra>>16)<int16_t(extra&0xFFFFu);   // fully pushed below the rest: left / up
++        const char* name=nullptr;
++        if(type==2&&value<10)name=(ps?psButtons:xboxButtons)[value];
++        else if(type==1)switch(value){
++            case 0:name=negative?"LEFT STICK LEFT":"LEFT STICK RIGHT";break;
++            case 1:name=negative?"LEFT STICK UP":"LEFT STICK DOWN";break;
++            case 2:name=ps?"L2":"LT";break;
++            case 3:name=negative?"RIGHT STICK LEFT":"RIGHT STICK RIGHT";break;
++            case 4:name=negative?"RIGHT STICK UP":"RIGHT STICK DOWN";break;
++            case 5:name=ps?"R2":"RT";break;
++            default:break;
++        }
++        if(name)std::memcpy(ptr(controller+0x144+64*action,std::strlen(name)+1),name,std::strlen(name)+1);
++    }
++}
++void fo2PadControls(bool& remapping,uint32_t& buttonsBound){
++    remapping=false;buttonsBound=0;
++    const uint32_t controller=fo2PadController();
++    if(!controller)return;
++    remapping=read32(controller+0x784)!=0xFFFFFFFFu;
++    for(uint32_t action=0;action<20;++action){
++        const uint32_t entry=controller+0x644+16*action;
++        if(read32(entry+8)==2&&read32(entry+4)<32)buttonsBound|=1u<<read32(entry+4);
++    }
++}
+ void setGuestPad(const float axes[6],uint32_t buttons,int hatX,int hatY){
+     std::lock_guard<std::mutex> lock(inputMutex);
+     for(unsigned i=0;i<6;++i)inputPad.axis[i]=std::max(-1.f,std::min(1.f,axes[i]));
+--- a/runtime/guest/guest_runtime.h
++++ b/runtime/guest/guest_runtime.h
+@@ -16,6 +16,9 @@
+ // The keys shown in the game's help bars: 0 the keyboard's (Enter, Esc, Del, ...), 1 Xbox, 2 PlayStation buttons.
+ // Called every frame by the main loop (it re-applies the icons after the game reloads them).
+ void setGuestButtonIcons(int style);
++// The pad's GameController in pad mode, every frame: remapping = the Controls menu waits for an input for one of its
++// actions (the pad then sends no keys); buttonsBound = bit i set when an action is bound to pad button i.
++void fo2PadControls(bool& remapping,uint32_t& buttonsBound);
+ // The primary display's size in pixels (host, before the guest boots): the display mode of a first start.
+ void setGuestDesktopSize(unsigned width,unsigned height);
+ // The folder of the runtime's own game files (pad icons), read by the game as data/fo2recomp/.
+--- a/runtime/host/main.cpp
++++ b/runtime/host/main.cpp
+@@ -503,10 +503,12 @@
+ // Pad mode: analog driving with a pad. The game reads a DirectInput pad only through its bindings
+ // (Savegame/am<guid>.dat: a header 0x00010002 and three settings, then 20 entries {action, value, type, extra}: type 0 a
+ // key's virtual-key code, type 1 an axis with value = axis index 0..7 (X Y Z Rx Ry Rz U V) and extra = rest (low int16)
+-// and fully pushed (high int16)), and only when options.cfg has it as the controller. Upstream's handheld launcher
+-// installs that file and the setting (port/pad, steering on X); a desktop has no launcher, so this does it at start-up:
+-// steering left / right on X (0 to -10000 / +10000), throttle on Rz and brake on Z (0 to +10000: the triggers, see
+-// sdl_gamepad.h), every other action on its keyboard key as before. The bindings are installed once (a remap in the
++// and fully pushed (high int16), type 2 a button with value = its index), and only when options.cfg has it as the
++// controller. Upstream's handheld launcher installs that file and the setting (port/pad, steering on X); a desktop has no
++// launcher, so this does it at start-up: steering left / right on X (0 to -10000 / +10000), throttle on Rz and brake on
++// Z (0 to +10000: the triggers, see sdl_gamepad.h), the gears on the right stick (Ry), handbrake B, nitro RB, camera
++// Back, look back LB, reset Y and the player list LS; the actions the Controls menu does not list keep their keyboard
++// keys. The game names them as the pad's (guest_runtime.cpp, fo2_pad_binding_names). The bindings are installed once (a remap in the
+ // game's Controls menu is kept); the previous file is kept as .before-desktop. Without a pad at start-up, or with
+ // FO2_DIRECTINPUT_PAD=0, the game is set back to the keyboard.
+ extern "C" bool fo2PadMode = false;
+@@ -518,18 +520,27 @@
+     if (padMode) {
+         fs::create_directories(save, ec);
+         const fs::path bindings = save / (std::string("am") + guid + ".dat");
+-        const fs::path marker = save / ".pad_bindings_desktop_v1";
++        // v2: the actions of the Controls menu on the pad's own buttons and axes (v1 left all but the pedals and the
++        // steering on keys the pad's buttons sent, so the menu showed keys and a remap took the key a button sent).
++        const fs::path marker = save / ".pad_bindings_desktop_v2";
+         if (!fs::exists(marker, ec)) {
+             if (fs::exists(bindings, ec)) fs::copy_file(bindings, save / (bindings.filename().string() + ".before-desktop"), fs::copy_options::overwrite_existing, ec);
++            // the game's keyboard defaults; actions 2, 6, 8 and 9 (pause: Start sends Escape) are not in the menu
+             static const uint32_t keys[20] = {0x20, 0x11, 0x2e, 0x43, 0x22, 0x52, 0x23, 0x4c, 0x0d, 0x1b,
+                                               0x26, 0x28, 0x25, 0x27, 0, 0, 0, 0, 0x5a, 0x41};
++            // buttons: 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 Back, 7 Start, 8 LS, 9 RS (sdl_gamepad.h padState)
++            static const int buttons[20] = {1, 5, -1, 6, 4, 3, -1, 8, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
++            const uint32_t pushedDown = 10000u << 16, pushedUp = uint32_t(uint16_t(int16_t(-10000))) << 16;
+             std::vector<uint32_t> words = {0x00010002u, 80, 50, 90};
+             for (uint32_t action = 0; action < 20; ++action) {
+                 uint32_t value = keys[action], type = 0, extra = 0;
+-                if (action == 10) { value = 5; type = 1; extra = 10000u << 16; }                         // throttle: Rz
+-                if (action == 11) { value = 2; type = 1; extra = 10000u << 16; }                         // brake: Z
+-                if (action == 12) { value = 0; type = 1; extra = uint32_t(uint16_t(int16_t(-10000))) << 16; }   // steer left: X
+-                if (action == 13) { value = 0; type = 1; extra = 10000u << 16; }                         // steer right: X
++                if (buttons[action] >= 0) { value = uint32_t(buttons[action]); type = 2; }   // handbrake B, nitro RB, camera Back, look back LB, reset Y, players LS
++                if (action == 10) { value = 5; type = 1; extra = pushedDown; }   // throttle: Rz (right trigger)
++                if (action == 11) { value = 2; type = 1; extra = pushedDown; }   // brake: Z (left trigger)
++                if (action == 12) { value = 0; type = 1; extra = pushedUp; }     // steer left: X
++                if (action == 13) { value = 0; type = 1; extra = pushedDown; }   // steer right: X
++                if (action == 18) { value = 4; type = 1; extra = pushedDown; }   // gear down: right stick down (Ry)
++                if (action == 19) { value = 4; type = 1; extra = pushedUp; }     // gear up: right stick up (Ry)
+                 words.insert(words.end(), {action, value, type, extra});
+             }
+             if (FILE* f = std::fopen(bindings.string().c_str(), "wb")) {
+@@ -1184,7 +1195,16 @@
+         if (g_quitByCombo) g_running = false;
+         // Race <-> menu: the held buttons now mean other keys (sdl_gamepad.h).
+         const bool modeChanged = g_gamepad.refresh(fo2InRace(), padSetKey);
+-        if (g_gamepad.tickDpad() || modeChanged) publishGamepad();
++        // Pad mode: the Controls menu remapping an action (no keys from the pad then), and the buttons bound to actions
++        // (those no longer give full throttle / brake).
++        bool padRemap = false, padBound = false;
++        if (fo2PadMode && getD3D9PresentCount()) {
++            bool remapping; uint32_t bound;
++            fo2PadControls(remapping, bound);
++            padRemap = g_gamepad.setRemapping(remapping, padSetKey);
++            padBound = g_gamepad.setButtonsBound(bound);
++        }
++        if (g_gamepad.tickDpad() || modeChanged || padRemap || padBound) publishGamepad();
+ 
+         // Check if D3D9 backend requested surface
+         if (d3d9RequestsSurface()) {
+--- a/runtime/host/sdl_gamepad.h
++++ b/runtime/host/sdl_gamepad.h
+@@ -68,6 +68,22 @@
+         }
+         apply(driving, setKey);
+     }
++    // Pad mode, every frame (main.cpp, guest_runtime.cpp fo2PadControls): the game's Controls menu waits for the input
++    // of an action. It takes a key before a button or an axis, so the pad sends no keys meanwhile (Start still sends
++    // Escape, which cancels). True when it changed.
++    template<class SetKey> bool setRemapping(bool on, SetKey&& setKey) {
++        if (on == remapping_) return false;
++        remapping_ = on;
++        if (!on) afterRemap_ = true;   // until the pad is let go (apply)
++        apply(driving_, setKey);
++        return true;
++    }
++    // The pad buttons bound to an action (bit i: button i of padState). True when it changed (republish the pad).
++    bool setButtonsBound(uint32_t bound) {
++        if (bound == buttonsBound_) return false;
++        buttonsBound_ = bound;
++        return true;
++    }
+     // Returns true when the driving/menu mode changed (the joystick state must be republished).
+     template<class SetKey> bool refresh(bool driving, SetKey&& setKey) {
+         if (driving == driving_) return false;
+@@ -119,7 +135,9 @@
+         axes[1] = std::fabs(stickY_) > 0.05f ? stickY_ : dpadY;
+         // Brake on Z, throttle on Rz, each from 0 (released) to 1: separate axes, so both can be held. In a race the
+         // bottom / left buttons and the keyboard's up / down arrows give full throttle / brake on them too.
+-        const bool fullBrake = driving_ && (buttons_[X] || keys_[3]), fullThrottle = driving_ && (buttons_[A] || keys_[2]);
++        // (not a button the Controls menu has bound to an action of its own: buttonsBound_ bit 0 = A, bit 2 = X)
++        const bool fullBrake = driving_ && ((buttons_[X] && !(buttonsBound_ & 4u)) || keys_[3]);
++        const bool fullThrottle = driving_ && ((buttons_[A] && !(buttonsBound_ & 1u)) || keys_[2]);
+         axes[2] = std::max({leftTrigger_, buttons_[L2] ? 1.0f : 0.0f, fullBrake ? 1.0f : 0.0f});
+         axes[3] = rightX_; axes[4] = rightY_;
+         axes[5] = std::max({rightTrigger_, buttons_[R2] ? 1.0f : 0.0f, fullThrottle ? 1.0f : 0.0f});
+@@ -138,6 +156,14 @@
+     std::array<bool, 256> sent_{};
+     std::array<bool, 4> keys_{};   // keyboard left, right, up, down
+     bool driving_ = false;
++    bool remapping_ = false, afterRemap_ = false;   // setRemapping
++    uint32_t buttonsBound_ = 0;                     // setButtonsBound
++    // No button held, sticks and triggers near rest (the end of a remap's input).
++    bool padQuiet() const {
++        for (bool b : buttons_) if (b) return false;
++        for (float v : {stickX_, stickY_, rightX_, rightY_, leftTrigger_, rightTrigger_}) if (std::fabs(v) > 0.25f) return false;
++        return true;
++    }
+ 
+     // Stick dead zone, rescaled so the output starts at 0 past it (no jump). Cheap handheld sticks rest off-centre and
+     // rarely reach their edge: FO2_STICK_DEADZONE (percent, 15 by default) at the centre, full output from 95 %.
+@@ -161,8 +187,10 @@
+     // NFSU2's mapping further down is no longer used.
+     // FO2_PAD_KEYS=0: no keys at all (the game then only has the pad itself).
+     // Pad mode (fo2PadMode, main.cpp: a pad at start-up, FO2_DIRECTINPUT_PAD=0 turns it off): the game reads the pad
+-    // through the bindings main.cpp installs (steering on X, throttle on Rz, brake on Z), so in a race the stick, the
+-    // d-pad and the triggers no longer send keys for those; the buttons keep theirs.
++    // through the bindings main.cpp installs (steering on X, throttle on Rz, brake on Z, the gears on the right stick,
++    // handbrake, nitro, camera, look back, reset and the player list on buttons), so in a race the pad sends only the
++    // keys no binding covers: Start = Escape (pause), and for the results screen bottom = Enter and the d-pad's up /
++    // down. While the Controls menu remaps an action it sends none but Start = Escape (setRemapping).
+     static bool padOffered() { return fo2PadMode; }
+     static bool fo2Keys() { static const bool on = [] { const char* e = std::getenv("FO2_PAD_KEYS"); return !(e && e[0] == '0'); }(); return on; }
+     template<class SetKey> void apply(bool driving, SetKey& setKey) {
+@@ -182,17 +210,17 @@
+                 // The physics keeps running on the results screen after the finish (the cars drive on), so
+                 // that screen looks like a race here: bottom also sends Enter (nothing while driving) and the
+                 // d-pad's up / down the arrows, so it can be validated and browsed.
+-                want[0xc8] = buttons_[A] || buttons_[Up];
+-                want[0xd0] = buttons_[X] || buttons_[Down];
+                 want[0x1c] = buttons_[A];
+-                want[0x39] = buttons_[B];
+-                want[0x1d] = buttons_[R1];
+-                want[0x13] = buttons_[Y];
+-                want[0x2e] = buttons_[Select];
+-                if (padSteer) {   // the triggers are throttle and brake: the gears go to the right stick (up / down)
+-                    want[0x1e] = past(-rightY_, 0x1e);
+-                    want[0x2c] = past(rightY_, 0x2c);
++                if (padSteer) {   // the game reads the actions from the pad's buttons and the right stick (main.cpp)
++                    want[0xc8] = buttons_[Up];
++                    want[0xd0] = buttons_[Down];
+                 } else {
++                    want[0xc8] = buttons_[A] || buttons_[Up];
++                    want[0xd0] = buttons_[X] || buttons_[Down];
++                    want[0x39] = buttons_[B];
++                    want[0x1d] = buttons_[R1];
++                    want[0x13] = buttons_[Y];
++                    want[0x2e] = buttons_[Select];
+                     want[0x1e] = buttons_[R2] || past(rightTrigger_, 0x1e);
+                     want[0x2c] = buttons_[L2] || past(leftTrigger_, 0x2c);
+                 }
+@@ -203,6 +231,14 @@
+                 want[0x01] = want[0x01] || buttons_[B];
+                 want[0xd3] = buttons_[Y];
+             }
++            // Remapping, and after it until the pad is let go (the button or stick just bound would otherwise go on
++            // as its key: B as Escape left the menu): no keys but Start = Escape.
++            if (afterRemap_ && !remapping_ && padQuiet()) afterRemap_ = false;
++            if (remapping_ || afterRemap_) {
++                const bool escape = buttons_[Start];
++                want.fill(false);
++                want[0x01] = escape;
++            }
+             driving_ = driving;
+             for (unsigned scan = 0; scan < 256; ++scan)
+                 if (want[scan] != sent_[scan]) { sent_[scan] = want[scan]; setKey(scan, want[scan]); }

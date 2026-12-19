@@ -36,7 +36,7 @@ Add-Tree $bin '' { param($r) $r -like '*.log' }
 Add-Tree $GameData 'gamedata/' { param($r) $r -like 'Savegame/*' -or $r -like '*.log' }
 if ($TexturePack) { Add-Tree $pack 'texturepack/' $null }
 
-$total = ($files | Measure-Object { $_.File.Length } -Sum).Sum
+$total = ($files | ForEach-Object { $_.File.Length } | Measure-Object -Sum).Sum   # Windows PowerShell 5.1 too
 "{0} files, {1:N1} GB -> {2}" -f $files.Count, ($total / 1GB), $Out
 $tmp = "$Out.part"
 if (Test-Path $tmp) { Remove-Item $tmp -Force }

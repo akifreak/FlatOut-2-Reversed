@@ -9,12 +9,56 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#include <stdint.h>
 
 /* ---- files ---------------------------------------------------------------------------------------- */
 
 /* POSIX has no text mode: every open() and fopen() without an explicit mode is binary, or the CRT would turn
  * CR LF into LF in the game's archives. */
 __attribute__((constructor)) static void binary_files(void) { _set_fmode(_O_BINARY); }
+
+/* ---- the log without a console window ------------------------------------------------------------- */
+
+/* The exe is a GUI program (build-win64.sh: -mwindows), so a double click opens no console. Its log (stdout, stderr)
+ * still goes to a redirect (run-win.ps1, a pipe); started from a terminal without one, it is written to that
+ * terminal's console. */
+__attribute__((constructor)) static void attach_parent_console(void) {
+    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (out && out != INVALID_HANDLE_VALUE && GetFileType(out) != FILE_TYPE_UNKNOWN) return;   /* redirected */
+    if (!AttachConsole(ATTACH_PARENT_PROCESS)) return;                                       /* double click */
+    if (freopen("CONOUT$", "w", stdout)) setvbuf(stdout, NULL, _IONBF, 0);
+    if (freopen("CONOUT$", "w", stderr)) setvbuf(stderr, NULL, _IONBF, 0);
+}
+
+/* ---- the guest window ---------------------------------------------------------------------------- */
+
+/* The lifted code adds NFS_FIXED_GUEST_BASE to every guest address, so GuestMemory must get exactly
+ * 0x1000000000..0x1100000000. The exe has no ASLR (build-win64.sh), so Windows hands out address space
+ * bottom-up from low addresses, and a big early reservation can land on that window: AMD's Vulkan driver
+ * reserves 256 GB when DXVK creates its instance, at 0x7FFF0000..0x407FFF0000, before main() reaches
+ * GuestMemory. So the window is reserved here, before main() and before any driver loads; mmap takes it over
+ * and munmap gives it back (decommitted, still reserved), so the self-test's GuestMemory and the real one
+ * get the same window with no gap in between. */
+#define FO2_GUEST_WINDOW_BASE ((void*)(uintptr_t)0x1000000000ULL)
+#define FO2_GUEST_WINDOW_SIZE ((size_t)0x100000000ULL)
+static void* g_guest_window;          /* the early reservation; NULL if it could not be made */
+static volatile LONG g_guest_window_taken;
+
+__attribute__((constructor(101))) static void reserve_guest_window(void) {
+    g_guest_window = VirtualAlloc(FO2_GUEST_WINDOW_BASE, FO2_GUEST_WINDOW_SIZE, MEM_RESERVE, PAGE_NOACCESS);
+}
+
+void* fo2GuestWindowTake(void* addr, size_t len) {
+    if (!g_guest_window || addr != g_guest_window || len != FO2_GUEST_WINDOW_SIZE) return NULL;
+    return InterlockedCompareExchange(&g_guest_window_taken, 1, 0) == 0 ? g_guest_window : NULL;
+}
+
+int fo2GuestWindowGiveBack(void* addr) {
+    if (!g_guest_window || addr != g_guest_window || !g_guest_window_taken) return 0;
+    VirtualFree(addr, FO2_GUEST_WINDOW_SIZE, MEM_DECOMMIT);   /* uncommitted pages in the range are fine */
+    InterlockedExchange(&g_guest_window_taken, 0);
+    return 1;
+}
 
 /* ---- descriptor table ---------------------------------------------------------------------------- */
 
