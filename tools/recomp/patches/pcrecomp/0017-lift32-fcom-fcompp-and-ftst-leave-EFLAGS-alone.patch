@@ -1,0 +1,106 @@
+From 7055b9074f17ee257b4aea16cd22cf10d31f9e17 Mon Sep 17 00:00:00 2001
+From: Lukas <lukasac@gmx.de>
+Date: Sat, 19 Dec 2026 22:18:29 +0100
+Subject: [PATCH] lift32: fcom, fcompp and ftst leave EFLAGS alone
+
+Only fcomi/fucomi(p) write EFLAGS. The other x87 compares set C0/C2/C3
+in the status word; code reads them through `fnstsw ax` and `test ah`
+or `sahf`. Writing the compare into the lazy flags made a jcc placed
+directly after `fnstsw ax` test the x87 result instead of the integer
+flags from before the compare. In FlatOut 2 that changed the hinge stop
+at 0x56E10A (`cmp ebp, 1; fcom; fnstsw ax; jne`) and the AI's car scan
+at 0x40FDA0/0x40FE00 (`test eax, eax; fcomp; fnstsw ax; jge`).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ tools/lift/lift32.py | 39 +++++++++++++++++++++------------------
+ 1 file changed, 21 insertions(+), 18 deletions(-)
+
+diff --git a/tools/lift/lift32.py b/tools/lift/lift32.py
+index 4240bf1..a710655 100644
+--- a/tools/lift/lift32.py
++++ b/tools/lift/lift32.py
+@@ -1702,17 +1702,28 @@ class Lifter:
+         # st(1) whatever the operand, and plain fcomi was unimplemented.
+         # FlatOut 2's collision code (0x562DA0: a triangle's min/max) is
+         # `fcomi st(i); fcmovcc`.
+-        elif m in ('fcomi', 'fucomi', 'fcomip', 'fucomip', 'fcompp', 'fucompp'):
+-            i = ops[-1].reg - X86_REG_ST0 if ops and m not in ('fcompp', 'fucompp') else 1
++        elif m in ('fcomi', 'fucomi', 'fcomip', 'fucomip'):
++            i = ops[-1].reg - X86_REG_ST0 if ops else 1
+             lines.append(f"_fpu_cmp = FPU_CMP(_st[0], _st[{i}]); {comment}")
+-            if m in ('fcompp', 'fucompp'):
+-                lines.append(f"fp_pop(); fp_pop();")
+-            elif m in ('fcomip', 'fucomip'):
++            if m in ('fcomip', 'fucomip'):
+                 lines.append(f"fp_pop();")
+             lines.append("_flag_a = (uint32_t)_fpu_cmp; _flag_b = 0;")
+             self._flag_state = ('fcom', '_fpu_cmp')
+             self._flag_seq += 1
+ 
++        # Only the fcomi family writes EFLAGS. fcom, fcompp and ftst set the
++        # condition codes in the x87 status word and leave EFLAGS alone; code
++        # reads them through `fnstsw ax` and then `test ah` or `sahf`. Writing
++        # the compare into the lazy flags broke a jcc placed directly after
++        # `fnstsw ax`: it tests the integer flags from before the compare.
++        # FlatOut 2's hinge stop (0x56E0FF: `cmp ebp, 1; fcom; fnstsw ax;
++        # jne`) picked the stop by the speed's sign, and its AI (0x40FD8A:
++        # `test eax, eax; fcomp; fnstsw ax; jge`) lost the direction of
++        # the cars it looks for.
++        elif m in ('fcompp', 'fucompp'):
++            lines.append(f"_fpu_cmp = FPU_CMP(_st[0], _st[1]); {comment}")
++            lines.append(f"fp_pop(); fp_pop();")
++
+         elif m in ('fcom', 'fcomp', 'fucom', 'fucomp'):
+             if ops:
+                 src = self._fmt_fpu_src(ops)
+@@ -1721,9 +1732,6 @@ class Lifter:
+                 lines.append(f"_fpu_cmp = FPU_CMP(_st[0], _st[1]); {comment}")
+             if m in ('fcomp', 'fucomp'):
+                 lines.append(f"fp_pop();")
+-            lines.append("_flag_a = (uint32_t)_fpu_cmp; _flag_b = 0;")
+-            self._flag_state = ('fcom', '_fpu_cmp')
+-            self._flag_seq += 1
+ 
+         elif m == 'fnstsw' or m == 'fstsw':
+             # The x87 status word, built from the last compare.
+@@ -1737,10 +1745,8 @@ class Lifter:
+             # that one binary, every one of them a float comparison branching on
+             # a stale register.
+             #
+-            # The `setter == 'fcom'` path below handles the case where the jcc
+-            # follows the compare directly; it cannot help here, because the
+-            # intervening `test` legitimately takes over the flag state. The
+-            # status word has to be real.
++            # The intervening `test` legitimately takes over the flag state,
++            # so the status word has to be real.
+             #
+             # C0 is bit 8, C2 bit 10, C3 bit 14. With no NaN modelling only the
+             # three ordered outcomes arise:
+@@ -1770,8 +1776,7 @@ class Lifter:
+             else:
+                 lines.append(f"eax = (eax & 0xFFFF0000u) | {sw}; {comment}")
+             # The flag state is left alone on purpose: `fnstsw` changes no
+-            # flags, so a following `sahf` (2 sites in Focom.exe) still finds
+-            # the 'fcom' state and the unsigned jcc after it maps correctly.
++            # flags. A following `sahf` decodes ah itself.
+ 
+         elif m == 'lahf':
+             # AH <- SF:ZF:0:AF:0:PF:1:CF, derived from the lazy state. Bit 1
+@@ -1833,11 +1838,9 @@ class Lifter:
+             lines.append(f"SET_LO8(eax, MEM8(ebx + LO8(eax))); {comment}")
+ 
+         elif m == 'ftst':
+-            # Compare ST(0) with 0.0. Same -1/0/1 convention as fcom, which is
+-            # what the flag-consumer path already reads.
++            # Compare ST(0) with 0.0. Same -1/0/1 convention as fcom, and like
++            # fcom it leaves EFLAGS alone.
+             lines.append(f"_fpu_cmp = FPU_CMP(_st[0], 0.0); {comment}")
+-            self._flag_state = ('fcom', '_fpu_cmp')
+-            self._flag_seq += 1
+ 
+         elif m == 'fldl2e':
+             lines.append(f"fp_push(1.4426950408889634); /* log2(e) */ {comment}")
+-- 
+2.56.1
+

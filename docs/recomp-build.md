@@ -48,6 +48,9 @@ Upstream's repository cannot be built as published. Four gaps, each found by a f
    - 0015: `fcmovcc`, backported from pcrecomp #215 (2026-11-28, after FlatOut 2 v1.0).
    - 0016 (ours): `fcomi` / `fucomi` were unimplemented and `fcomip` compared with st(1) whatever its
      operand. `NOTES.md` §5 names exactly this fix for the collision code at `0x562DA0`.
+   - 0017 (ours): `fcom`, `fcompp` and `ftst` wrote their result into the lazy EFLAGS, which only the
+     `fcomi` family does. A jcc right after `fnstsw ax` then tested the x87 compare instead of the integer
+     flags from before it: 23 branches in FlatOut 2 (section "Readable source in the game").
 3. **`catalog.ps1` never runs `reloc_seeds.py`**, though `NOTES.md` §5 counts on its seeds. `lift.sh` runs it.
 4. **`catalog_module.ps1` never runs `reachable_filter.py`.** The unfiltered d3dx9_30.dll lift is
    17,406 functions with 313,547 unimplemented sites: `.rdata` merged into `.text`, decoded as code.
@@ -1193,3 +1196,41 @@ online, never on LAN: a LAN lobby of 9 or more showed the first 8 only.
 - Checked (host of a LAN game, `FO2_TEST_LOBBY_FAKE=20`, 1280x720): the list showed 1-8, 9-16, 13-20, 1-8, ... with
   the right names and ready marks per row and the label to match; the lobby's menus (game options, track) and back
   worked as before.
+
+## Readable source in the game (src/, tests/math, tools/recomp/readable.sh, pcrecomp patch 0017)
+
+`src/` holds hand-written C11 for 61 game functions: the 3D math (`src/math`, 22 functions between `0x529F30`
+and `0x52AEA0`), the rigid-body physics (`src/physics`, 35 between `0x564240` and `0x572E60`: bodies, joints,
+hinge and its limit motor, constraint rows, box overlap, sweep and prune) and the wheel (`src/vehicle`, 4).
+`src/README.md` explains them in German. `tests/math/check.py` runs their own tests; `--lift` compiles the
+lifted twin of each function from `build/gen/` and compares both bit for bit on 10,000 inputs (840,029 results),
+with the exe's `.rdata` and `.data` as guest memory, so constants and tables come from the same image.
+
+The game uses seven of them, through `--wrap` at link time (`readable.sh`, shared by `build.sh` and
+`build-win64.sh`): the rotations about X, Y and Z (`0x52A5E0`, `0x52A630`, `0x52A680`,
+`tools/recomp/rotation_guest.c`) and four physics setters (`0x5643B0` reset motion, `0x565220` joint,
+`0x56AA90` inertia, `0x56DD90` limit motor, `tools/recomp/physics_guest.c`). An adapter takes the guest
+registers, calls the C and leaves registers, flags, stack and x87 state as the lifted function does;
+`check.py --lift` checks that on every input too (70,000 adapter checks).
+
+The comparison found a lifter bug. The hinge's limit motor (`0x56DE30`) adds a rebound when a joint hits a
+stop. The exe picks the stop with `cmp ebp, 1` (the active limit), computes the speed, then
+`fcom; fnstsw ax; jne`: `fcom` and `fnstsw` leave EFLAGS alone, so the `jne` tests the limit. The lifter wrote
+every `fcom` into the lazy flags, and the `jne` tested the speed's sign instead: the lower stop never
+rebounded, the upper stop's coefficient (`+0x14`) served both. A scan of the lifted code for flag readers
+whose last writer is an x87 compare found two more, in the AI's scan of the other cars (`0x40FDA0` and
+`0x40FE00`, inlined in 11 functions): `test eax, eax; fcomp; fnstsw ax; jge` takes the sign of a field at
+`+0xA0` (behind `[car+0x3E4]`) to look only at cars ahead or only behind (`+0x3F0`). The lift looked at all
+of them but those level with it. Patch 0017 keeps the x87 compares out of EFLAGS (`fcomi` still writes them,
+as on the CPU). A lift with it differs from the one before in exactly these 23 branches and in 9,966 dropped
+flag writes (diffed function by function); `lift_failures` stays 0.
+
+Checked (2026-12-19): `check.py --lift` with the new lift (the C of `0x56DE30` follows the exe, both stops);
+Linux build with all seven wraps, headless race (Timberlands, career, `build/rotation-check`): from the grid
+to 129 km/h, contacts with the AI cars and the guard rail, 100 FPS; the Windows build under Wine, same run:
+to 124 km/h, crashes and body damage. Not isolated: in four earlier runs the car
+stayed at 0 km/h with the throttle key held (three with all four physics wraps, one with `0x56DD90` alone and an
+AI car on top of it). All four had the desk's pad connected; two runs with the pad connected drove (no physics
+wrap, two of them). Every run without the pad drove: two with all seven wraps, one each with `0x56AA90` and
+`0x56DD90` alone. Scripted runs hide pads now: `SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT=0x0000/0x0000`.
+

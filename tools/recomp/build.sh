@@ -117,6 +117,8 @@ build_host() {
     unit "$CC" "$rt/native/as2_native.c" "${opt[@]}" "${appdef[@]}" "${appinc[@]}"
     # the videos: FFmpeg's headers for the structs, the VP3-only libraries of build-ffmpeg.sh found at run time
     unit "$CC" "$rt/native/fo2_video.c" "${opt[@]}" "${appdef[@]}" "${appinc[@]}" "-I$ffdir/include" "-DFO2_FFMPEG_LIBDIR=\"$ffdir/lib\"" 
+    local -a readable_link
+    source "$root/tools/recomp/readable.sh"
     local failed=0 i
     for i in "${!pids[@]}"; do
         if wait "${pids[$i]}"; then echo "  CC ${names[$i]}"
@@ -125,7 +127,7 @@ build_host() {
     done
     (( failed == 0 )) || { echo "host: $failed failed"; exit 1; }
 
-    "$CXX" -o "$out" $ARCH_FLAGS "$hobj"/*.o "$gobj"/*.o \
+    "$CXX" -o "$out" $ARCH_FLAGS "${readable_link[@]}" "$hobj"/*.o "$gobj"/*.o \
         $(pkg-config --libs sdl3) "-L$dxvkdir/lib" -ldxvk_d3d9 "-Wl,-rpath,$dxvkdir/lib" \
         -lpthread -ldl -lm -rdynamic -no-pie
     # the runtime's own game files: fo2recomp.bfs, an archive the runtime adds to the game's (pad icons, graphics

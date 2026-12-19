@@ -1,0 +1,58 @@
+#ifndef FO2_PHYSICS_SWEEP_H
+#define FO2_PHYSICS_SWEEP_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Bounds are center XYZ followed by half extents XYZ. */
+void fo2_transform_bounds(float out[6], const float transform[16],
+                          const float center[3], const float half_size[3]);
+
+/* Each axis has a sorted list of object endpoints interspersed with 64
+ * fixed search markers. Positions and half extents use 1024 units per meter.
+ * The two lists cover X and Z. The final overlap check also includes Y. */
+typedef struct {
+    int32_t center[3], half_size[3];
+    uint32_t handle;
+} Fo2SweepBox;
+
+typedef struct Fo2SweepNode {
+    int32_t position;
+    struct Fo2SweepNode *prev, *next;
+    const Fo2SweepBox *box;  /* NULL for a search marker */
+    bool upper;
+} Fo2SweepNode;
+
+typedef struct {
+    float transform[16];
+    Fo2SweepNode *head[2];
+    Fo2SweepNode markers[2][64];
+    float offset[2], inverse_spacing[2];
+    uint32_t free_pair, pair_size, pair_capacity, unknown_864, unknown_868, unknown_86c;
+} Fo2Sweep;
+
+/* The lists refer to their own markers. Keep the initialized grid at a
+ * stable address. Resetting the markers discards any inserted endpoints.
+ * Use finite scene coordinates and a positive half span within the signed
+ * 32-bit fixed-point range, with default round-to-nearest arithmetic. */
+void fo2_sweep_init(Fo2Sweep *grid);
+void fo2_sweep_reset_markers(Fo2Sweep *grid, float half_span);
+Fo2SweepNode *fo2_sweep_marker(Fo2Sweep *grid, int axis, int32_t position);
+Fo2SweepNode *fo2_sweep_find(Fo2Sweep *grid, int axis, Fo2SweepNode *hint, int32_t position);
+void fo2_sweep_insert(Fo2Sweep *grid, int axis, Fo2SweepNode *hint, Fo2SweepNode *node);
+void fo2_sweep_remove(Fo2Sweep *grid, int axis, Fo2SweepNode *node);
+
+/* Collect handles whose bounds strictly overlap a cube around the point.
+ * The caller supplies space for capacity entries. */
+uint32_t fo2_sweep_query(Fo2Sweep *grid, uint32_t *handles, uint32_t capacity,
+                         const float point[3], float radius);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

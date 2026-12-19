@@ -1,0 +1,16 @@
+#ifndef FO2_MATH_EULER_H
+#define FO2_MATH_EULER_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Build a row-major 4x4 rotation matrix. Angles are in radians.
+ * A row vector v transforms as v * Rx(x) * Ry(y) * Rz(z). */
+void fo2_euler_to_matrix(float out[16], float x, float y, float z);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

@@ -103,6 +103,13 @@ Done after Phase 1 on purpose: the GLES backend is retired by then, so its SDL c
 
 ### Readable source, step by step (alongside the phases)
 
+2026-12-19 — [61 game functions in C11](../src/README.md): the 3D math, the rigid-body physics (bodies, joints,
+the hinge and its limit motor, constraint rows, box overlap, sweep and prune) and the wheel. `python3
+tests/math/check.py --lift` compares each with its lifted twin, bit for bit. Seven run in the game through
+`--wrap` adapters (`tools/recomp/readable.sh`); the rest is checked but not used yet. The comparison found a
+lifter bug (pcrecomp patch 0017, `recomp-build.md`) that had changed the hinge stops and the AI's look at the
+other cars.
+
 Where things stand (2026-12-06): 2,213 of 7,818 functions have a Ghidra name (28 %), about 20 % of the code
 by size; only ~1,640 are real names (the rest is compiler plumbing: `Unwind@`, `Catch@`). The lifted C
 (5.4 million lines) is one line per x86 instruction on global registers: no variables, structs or types. A
