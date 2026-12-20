@@ -26,7 +26,10 @@ static_assert(__cplusplus >= 201703L && TEST_PROFILE && TEST_SDL);
 #endif
 CPP
 touch "$rt"/guest/{guest_runtime,d3d9_bridge}.cpp "$rt/native/as2_native.c"
-touch "$tools"/dxvk/{dxvk_host,perf_overlay,texture_pack}.cpp
+touch "$tools"/dxvk/{dxvk_host,texture_pack}.cpp
+mkdir -p "$root/external/imgui/backends"
+touch "$root/external/imgui"/{imgui.h,imgui{,_draw,_tables,_widgets}.cpp,backends/imgui_impl_dx9.cpp}
+echo '#include <imgui.h>' > "$tools/dxvk/perf_overlay.cpp"
 cat > "$rt/native/fo2_video.c" <<'C'
 #include <libavcodec/avcodec.h>
 #ifndef _WIN32
@@ -35,13 +38,13 @@ const char *library_directory = FO2_FFMPEG_LIBDIR;
 C
 
 if [[ $2 == win64 ]]; then
-    count=11
+    count=16
     mkdir -p "$sdl/include/SDL3"
     echo '#define TEST_SDL 1' > "$sdl/include/SDL3/SDL.h"
     echo '#define TEST_COMPAT 1' > "$tools/win64/win64_compat.h"
     printf '#ifdef TEST_COMPAT\n#error Shim included itself\n#endif\n' > "$tools/win64/win64_compat.c"
 else
-    count=10
+    count=15
     export PKG_CONFIG_PATH="$tmp"
     mkdir -p "$tmp/include/SDL3"
     echo '#define TEST_SDL 1' > "$tmp/include/SDL3/SDL.h"

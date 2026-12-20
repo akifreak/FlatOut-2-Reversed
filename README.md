@@ -18,9 +18,10 @@ everything derived from it are built on your machine into `build/`.
 | [sp00nznet/pcrecomp](https://github.com/sp00nznet/pcrecomp) (MIT) | The x86 → C lifter |
 | [doitsujin/dxvk](https://github.com/doitsujin/dxvk) | Direct3D 9 on Vulkan, with two small patches (BC7 textures, alpha to coverage) |
 | [ZackWilde27/FlatOut-2-decomp](https://github.com/ZackWilde27/FlatOut-2-decomp) | A Ghidra database whose function names go into the lifted C (nothing from it is stored here) |
+| [ocornut/imgui](https://github.com/ocornut/imgui) (MIT) | Dear ImGui and its Direct3D 9 renderer for the performance overlay |
 | [xNyaDev/bfstool](https://github.com/xNyaDev/bfstool) (MIT or Apache-2.0) | Reads and writes the game's `.bfs` archives; vendored in `tools/bfstool` with write support added, see its `VENDORED.md` |
 
-The first four are git submodules in `external/`. They stay untouched: this repository keeps its
+The first five are git submodules in `external/`. They stay untouched: this repository keeps its
 changes as patches in [tools/recomp/patches/](tools/recomp/patches/) (runtime), [tools/recomp/patches/pcrecomp/](tools/recomp/patches/pcrecomp/)
 (lifter) and [tools/recomp/dxvk-patches/](tools/recomp/dxvk-patches/) (DXVK) and applies them to a copy under `build/`.
 
@@ -54,9 +55,8 @@ A goal is checked when it is done and tested in the game.
   a setup dialog before the start.
 - [x] **More detail than the original allows**: antialiasing up to 8x, sharper car reflections, twice the view
   distance, tyres, cones and other loose objects drawn from further away.
-- [x] **Performance overlay** (F3) and **screenshots** (F12).
-- [ ] **A nicer performance overlay**: frame rate, frame times and GPU load drawn with Dear ImGui, with graphs
-  instead of plain text.
+- [x] **Dear ImGui performance overlay** and **screenshots** (F12). F3 or Select + R3 cycles through off,
+  a compact FPS counter and the full panel with frame time and GPU time graphs, estimated GPU load and 1% lows.
 
 **Multiplayer and input**
 
@@ -122,6 +122,8 @@ folder.
 git clone --recurse-submodules https://github.com/akifreak/FlatOut-2-Reversed.git FlatOut2Recomp
 cd FlatOut2Recomp
 ```
+
+Existing clones can fetch Dear ImGui with `git submodule update --init external/imgui`.
 
 Linux needs `clang`, `python3`, the SDL3 development package (pkg-config), `glslang`, Vulkan 1.3 drivers and `cargo`
 (for the `.bfs` archive tool). Ghidra is optional and only adds function names (`GHIDRA_INSTALL_DIR`, default

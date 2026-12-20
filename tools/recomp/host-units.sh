@@ -28,3 +28,11 @@ finish_units() {
     done
     (( failed == 0 )) || { echo "host: $failed failed"; return 1; }
 }
+
+build_overlay() {
+    local imgui="$root/external/imgui" file
+    [[ -f $imgui/imgui.h ]] || { echo "Run git submodule update --init external/imgui"; return 1; }
+    for file in "$root/tools/recomp/dxvk/perf_overlay.cpp" "$imgui"/{imgui,imgui_draw,imgui_tables,imgui_widgets,backends/imgui_impl_dx9}.cpp; do
+        unit "$CXX" "$file" "$@" -I"$imgui" -DIMGUI_DISABLE_WIN32_FUNCTIONS -DIMGUI_DISABLE_TIME_FUNCTIONS
+    done
+}

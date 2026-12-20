@@ -93,8 +93,7 @@ build_shell_host() {
     source "$root/tools/recomp/host-units.sh"
     source "$root/tools/recomp/readable.sh"
     unit "$CXX" "$root/tools/recomp/dxvk/dxvk_host.cpp" -std=c++17 "${opt[@]}" "${compat[@]}" "${appdef[@]}" "-I$rt/d3d9_gles" "${sdlinc[@]}"
-    # the performance overlay; its font is DXVK's HUD font (dxvk_hud_font.cpp)
-    unit "$CXX" "$root/tools/recomp/dxvk/perf_overlay.cpp" -std=c++17 "${opt[@]}" "${compat[@]}" "${appdef[@]}" "-I$root/external/dxvk/src/dxvk/hud" "${sdlinc[@]}"
+    build_overlay -std=c++17 "${opt[@]}" "${compat[@]}" "${appdef[@]}" "${sdlinc[@]}"
     # the HD texture pack (tools/recomp/upscale makes it)
     unit "$CXX" "$root/tools/recomp/dxvk/texture_pack.cpp" -std=c++17 "${opt[@]}" "${compat[@]}" "${appdef[@]}" "${sdlinc[@]}"
     for s in host/main.cpp guest/guest_runtime.cpp guest/d3d9_bridge.cpp; do
@@ -137,6 +136,11 @@ build_host() {
             -Wl,--stack,0x4000000
     fi
     rm -f "$pkg/SDL2.dll"
+    {
+        echo 'ProggyClean (MIT) Copyright (c) 2004, 2005 Tristan Grimmer'
+        echo 'ProggyForever (MIT) Copyright (c) 2026 Disco Hello, Copyright (c) 2019,2023 Tristan Grimmer'
+        cat "$root/external/imgui/LICENSE.txt"
+    } > "$pkg/Dear-ImGui-LICENSE.txt"
     cp -f "$sdl/bin/SDL3.dll" "$ffdir/bin/avcodec-62.dll" "$ffdir/bin/avutil-60.dll" "$pkg/"
     cp -f "$root/build/dxvk/win64/src/d3d9/d3d9.dll" "$root/build/dxvk/win64/src/dxgi/dxgi.dll" "$pkg/"
     # the runtime's own game files: fo2recomp.bfs, an archive the runtime adds to the game's (pad icons, graphics

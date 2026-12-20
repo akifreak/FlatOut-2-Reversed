@@ -9,7 +9,16 @@ if(NOT EXISTS "${runtime}/host/main.cpp" OR NOT EXISTS "${build}/include/fo2_exe
     message(FATAL_ERROR "Prepare the local lift and patched runtime with the host build script first")
 endif()
 
+set(imgui "${PROJECT_SOURCE_DIR}/external/imgui")
+if(NOT EXISTS "${imgui}/imgui.h")
+    message(FATAL_ERROR "Run git submodule update --init external/imgui")
+endif()
 add_library(fo2_runtime OBJECT
+    "${imgui}/imgui.cpp"
+    "${imgui}/imgui_draw.cpp"
+    "${imgui}/imgui_tables.cpp"
+    "${imgui}/imgui_widgets.cpp"
+    "${imgui}/backends/imgui_impl_dx9.cpp"
     "${runtime}/host/main.cpp"
     "${runtime}/guest/guest_runtime.cpp"
     "${runtime}/guest/d3d9_bridge.cpp"
@@ -20,7 +29,7 @@ add_library(fo2_runtime OBJECT
     "${tools}/dxvk/texture_pack.cpp")
 set_target_properties(fo2_runtime PROPERTIES C_EXTENSIONS ON CXX_STANDARD 17
                       CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
-target_compile_definitions(fo2_runtime PRIVATE
+target_compile_definitions(fo2_runtime PRIVATE IMGUI_DISABLE_WIN32_FUNCTIONS IMGUI_DISABLE_TIME_FUNCTIONS
     RECOMP_TLS=__thread RECOMP_TLS_STRUCT RECOMP_X87_WINDOW RECOMP_STRICT_ICALL
     NFS_PARALLEL_GUEST NFS_FIXED_GUEST_BASE=0x1000000000ULL NFS_R36S NFS_DXVK
     NFS_D3D9_BACKEND NFS_SDL_AUDIO FO2_D3DX_LIFTED)
@@ -58,8 +67,7 @@ target_include_directories(fo2_runtime PRIVATE
     "${sdk}/recomp32" "${sdk}/win32hle")
 set_source_files_properties("${runtime}/native/fo2_video.c" PROPERTIES
     INCLUDE_DIRECTORIES "${ffmpeg}/include")
-set_source_files_properties("${tools}/dxvk/perf_overlay.cpp" PROPERTIES
-    INCLUDE_DIRECTORIES "${PROJECT_SOURCE_DIR}/external/dxvk/src/dxvk/hud")
+target_include_directories(fo2_runtime PRIVATE "${imgui}")
 
 set(runtime_objects "$<TARGET_OBJECTS:fo2_runtime>")
 if(WIN32)

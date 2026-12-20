@@ -19,7 +19,9 @@ echo "Smoke test log: $work/console.log"
 export FO2_RUN_DIR=$work SDL_AUDIO_DRIVER=dummy SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT=0x0000/0x0000
 # Fit a 16:9 picture to a 16:10 display and toggle fullscreen twice.
 export FO2_VIDEO=0 FO2_TEXTURE_PACK=0 FO2_RENDER=1280x720 FO2_FULLSCREEN=1 FO2_FF_TRACE=2
-export DXVK_LOG_LEVEL=info NFSU2_KEY_SCRIPT='0;120:f11:20,270:f11:20' NFSU2_TEST_QUIT=420
+# Keep the full overlay visible across both size changes and cycle all three modes.
+export FO2_PERF=2 FO2_PERF_LOG=perf.csv DXVK_LOG_LEVEL=info
+export NFSU2_KEY_SCRIPT='0;120:f11:20,165:f3:10,195:f3:10,225:f3:10,270:f11:20' NFSU2_TEST_QUIT=420
 if ! timeout --kill-after=5s 90s gamescope --backend headless -W 1280 -H 800 -- \
     "$root/tools/recomp/run.sh" "$game" >"$work/console.log" 2>&1; then
     tail -20 "$work/console.log" >&2
@@ -28,7 +30,8 @@ fi
 
 # Gamescope can exit successfully even if the child failed. Check the
 # runtime's own log for the scripted quit and the completed file flush.
-for marker in 'Hotkey Select+Start triggered' 'Exit: files flushed (0 still open for writing)' 'Clean exit.'; do
+for marker in 'performance overlay off' 'performance overlay frame rate' 'performance overlay full' \
+              'Hotkey Select+Start triggered' 'Exit: files flushed (0 still open for writing)' 'Clean exit.'; do
     if ! grep -Fq "$marker" "$work/log.txt"; then
         echo "Missing runtime event: $marker" >&2
         tail -20 "$work/console.log" >&2
@@ -51,6 +54,11 @@ if ! awk '
     exit 1
 fi
 
+if ! awk -F, 'NR > 1 && NF == 11 && $2 > 0 && $3 > 0 { ok = 1 } END { exit !ok }' "$work/perf.csv"; then
+    echo "Expected frame rate and frame time samples in perf.csv" >&2
+    exit 1
+fi
+
 # Drop this run's links and any cross-filesystem copies. Keep the logs.
 rm -rf "$work/gamedata"
-echo "$platform: fullscreen round trip, scripted quit after 420 frames, no pending writers, clean exit"
+echo "$platform: fullscreen round trip, F3 cycle, performance CSV, scripted quit after 420 frames, no pending writers, clean exit"

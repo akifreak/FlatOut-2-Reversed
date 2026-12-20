@@ -603,11 +603,12 @@ in the showroom the same shape as at 4:3. 4:3 is unchanged (factor 1). Known: fu
 darkening behind the "start race" box, "out of track", fades) cover only the 4:3 middle; at 32:9 the HUD is small in the middle
 (the race HUD goes to the edges since patch 0024, see "Race HUD to the screen edges"). The Windows exe is built, not run.
 
-## Performance overlay (patch 0016, tools/recomp/dxvk/perf_overlay.cpp)
+## Performance overlay (patches 0016 and 0035, tools/recomp/dxvk/perf_overlay.cpp)
 
 **F3** (Select + R3 on the pad) cycles off -> frame rate -> everything; `FO2_PERF=0/1/2` picks the mode at start,
 `FO2_PERF_LOG=<file>` writes the numbers as CSV, one row per half second, overlay on or off (benchmarks, comparing
-builds). Top right, where a wide screen has room beside the game's 4:3 HUD. Shown:
+builds). The compact view shows FPS and average frame time. The full panel sits below the lap counter.
+`FO2_PERF` leaves the saved preference alone. F3 and changes in the graphics menu update the game setting.
 
 | Line | Meaning |
 |---|---|
@@ -619,15 +620,16 @@ builds). Top right, where a wide screen has room beside the game's 4:3 HUD. Show
 | wait | how long Present blocks: the GPU or the display (vsync) is the limit |
 | draws | draw calls per frame (instanced draws count per instance) |
 
-Then a frame time graph: newest right, scaled to a round time near twice the average; green up to 1.5x the average,
-yellow to 3x, red beyond (the stutters).
+The graphs show the last 224 frames, newest on the right. Amber tracks frame time and mint tracks GPU time.
+Each graph scales independently to twice its average, rounded up to whole milliseconds. Red marks samples
+above the graph range. Missing timestamps leave gaps. GPU load (e.g. `~7%`) estimates the share of the frame spent
+on the GPU from average GPU time divided by average frame time, capped at 100%. The timestamps can include
+idle gaps after an early DXVK flush. They don't measure system-wide GPU utilization. A dash means no sample yet.
 
-Drawn by the render thread just before Present into the back buffer (so screenshots and frame dumps show it): DXVK's
-HUD font (Source Code Pro as a signed distance field, `external/dxvk/src/dxvk/hud/dxvk_hud_font.cpp`, compiled in
-its own namespace) on fixed-function D3D9, alpha-tested at the glyph edge with a lower threshold in black as outline.
-The game's state is saved in a `D3DSBT_ALL` state block made each frame (a state block is a losable resource: one
-kept alive would make the game's `Reset` fail). The bridge reports the end of Present (`fo2PerfAfterPresent`) and
-counts the draws; the wait counters are the existing `nfsWaitAdd` ones (`nfsWaitTotal`).
+The render thread draws Dear ImGui into the back buffer before Present, so screenshots and frame dumps include
+the panel. Its DX9 backend saves and restores game state. Patch 0035 releases the backend and timestamp queries
+before a device reset or shutdown. The panel takes no input and writes no ImGui settings. The bridge reports
+the end of Present (`fo2PerfAfterPresent`) and counts draws. CPU times use the existing `nfsWaitTotal` counters.
 
 L2 + R2 no longer toggles it (it toggled the old counter): with analog driving they are brake and throttle, held
 together at every burnout start.

@@ -1,0 +1,18 @@
+--- a/runtime/guest/d3d9_bridge.cpp
++++ b/runtime/guest/d3d9_bridge.cpp
+@@ -43,2 +43,3 @@
+ extern "C" void fo2PerfAfterPresent();                              // tools/recomp/dxvk/perf_overlay.cpp
++extern "C" void fo2PerfRelease();
+ // tools/recomp/dxvk/texture_pack.cpp: the HD texture pack (level 0 hashed when filled, the replacement bound at
+@@ -287,2 +288,5 @@
+ static void shutdownD3D9BridgeNow(){
++#if defined(NFS_DXVK)
++    fo2PerfRelease();
++#endif
+     std::lock_guard<std::recursive_mutex> lock(objectsMutex);
+@@ -503,2 +507,5 @@
+         case 16:{*argumentCount=2;auto p=presentation(args[1]);HRESULT status=D3DERR_DEVICELOST;
++#if defined(NFS_DXVK)
++            fo2PerfRelease();
++#endif
+             // DXVK throws (DxvkError) when it cannot rebuild the swap chain; Windows
