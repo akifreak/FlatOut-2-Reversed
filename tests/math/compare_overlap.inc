@@ -21,6 +21,7 @@ static void compare_overlap(int n, const float left[16], const float right[16])
         const int axis = n % 3;
         b[axis] = a[axis+3] + b[axis+3] + (n % 13) * 0.5e-6f;
     }
+    compare_contact_axis(n, a, pose_a, b, pose_b);
     reset_guest(pose_a, pose_b);
     g_eax = LEFT;
     g_esi = OUT;

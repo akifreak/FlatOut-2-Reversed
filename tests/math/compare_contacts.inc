@@ -159,3 +159,41 @@ static void compare_clip(int n, const float left[16], const float right[16])
     if ((uint32_t)count != g_eax) abort();
     check_values("clip quad", n, OUT, mine, 16);
 }
+
+/* The extracted collider stops at 0x00567D20 on overlap. Separation
+ * returns zero through either of the original early exits. */
+static void compare_contact_axis(int n, const float a[6], const float ta[16],
+                                 const float b[6], const float tb[16])
+{
+    static int hits[19];
+    reset_guest(ta, tb);
+    g_ecx = OUT;
+    g_eax = OUT + 24;
+    memcpy(memory + g_ecx, a, 24);
+    memcpy(memory + g_eax, b, 24);
+    MEM32(g_esp) = RECOMP_RETADDR;
+    MEM32(g_esp + 4) = LEFT;
+    MEM32(g_esp + 8) = RIGHT;
+    sub_00566C40();
+    const Fo2ContactAxis axis = fo2_box_contact_axis(a, ta, b, tb);
+    if ((unsigned)axis.code != g_eax) {
+        fprintf(stderr, "box contact axis case %d: C %d, lift %u\n", n, axis.code, g_eax);
+        exit(EXIT_FAILURE);
+    }
+    ++hits[axis.code];
+    if (n == CASES - 1) {
+        for (int code = 0; code <= 18; ++code) {
+            if (code != 7 && code != 11 && code != 15 && !hits[code]) {
+                fprintf(stderr, "box contact axis code %d was never selected\n", code);
+                exit(EXIT_FAILURE);
+            }
+        }
+    }
+    if (axis.code) {
+        const float depth = -MEMF(g_esp + 0x18);
+        compare_bytes("box contact axis", n, "depth", &depth, &axis.depth, sizeof depth);
+        compare_bytes("box contact axis", n, "normal", memory + g_esp + 0x30,
+                      axis.normal, sizeof axis.normal);
+    }
+    ++comparisons;
+}

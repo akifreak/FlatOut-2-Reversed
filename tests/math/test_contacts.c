@@ -6,6 +6,17 @@
 
 int main(void)
 {
+    const float identity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    const float box[6] = {0, 0, 0, 1, 1, 1};
+    float other[6] = {0, -1.5f, 0, 1, 1, 1};
+    Fo2ContactAxis axis = fo2_box_contact_axis(box, identity, other, identity);
+    assert(axis.code == 2 && axis.depth == .5f && axis.normal[1] == -1);
+    other[1] = 2;
+    axis = fo2_box_contact_axis(box, identity, other, identity);
+    assert(axis.code == 2 && axis.depth == 0 && axis.normal[1] == 1);
+    other[1] = nextafterf(2, INFINITY);
+    assert(fo2_box_contact_axis(box, identity, other, identity).code == 0);
+
     const float half[2] = {1, 1};
     float out[16];
     /* Four passes rotate the starting vertex four times. */

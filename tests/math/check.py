@@ -46,7 +46,15 @@ def extract_reference(destination):
                 if start < 0:
                     continue
                 end = data.index(b"\n}\n", start)
-                out.write(data[start:end + 3])
+                function = data[start:end + 3]
+                if name == "sub_00566C40":
+                    # Stop after axis selection, before either contact path.
+                    # Return the code in EAX and leave ESP at the local frame.
+                    label = b"\nL_00567D20:\n"
+                    if function.count(label) != 1:
+                        raise SystemExit("Missing box contact axis checkpoint")
+                    function = function.replace(label, label + b"    eax = esi; RECOMP_RETURN();\n")
+                out.write(function)
                 symbols.remove(name)
             if not symbols:
                 return

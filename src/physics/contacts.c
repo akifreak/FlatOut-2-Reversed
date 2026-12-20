@@ -1,7 +1,104 @@
 #include "physics/contacts.h"
 
+#include "math/basis.h"
+#include "math/transform.h"
+
 #include <math.h>
 #include <string.h>
+
+static float project(const float v[3], const float *axis, int stride)
+{
+    return (float)((double)v[0] * axis[0] + (double)v[1] * axis[stride]
+                   + (double)v[2] * axis[2 * stride]);
+}
+
+/* The rotation rows are B's axes in A's coordinates. The compiler
+ * interleaves the two radii on five of the nine edge pairs. */
+static double edge_radius(const float *a, const float *b, const float *r, int i, int j)
+{
+    const int u = i == 0 ? 1 : 0, v = i == 2 ? 1 : 2;
+    const int p = j == 0 ? 1 : 0, q = j == 2 ? 1 : 2;
+    const double au = (double)a[u] * r[4*j + v], av = (double)a[v] * r[4*j + u];
+    const double bp = (double)b[p] * r[4*q + i], bq = (double)b[q] * r[4*p + i];
+    if (i == 1 || (i == 2 && j != 0))
+        return au + bp + av + bq;
+    return au + av + bp + bq;
+}
+
+Fo2ContactAxis fo2_box_contact_axis(const float a[6], const float ta[16],
+                                    const float b[6], const float tb[16])
+{
+    float ca[3], cb[3], delta[3], local[3], rotation[16], magnitude[12];
+    fo2_transform_point(ca, ta, a);
+    fo2_transform_point(cb, tb, b);
+    for (int i = 0; i < 3; ++i)
+        delta[i] = cb[i] - ca[i];
+    fo2_multiply_basis_transpose_right(rotation, tb, ta);
+    for (int i = 0; i < 12; ++i)
+        magnitude[i] = fabsf(rotation[i]);
+
+    Fo2ContactAxis result = {0};
+    float best = -INFINITY;
+    int flip = 0;
+    for (int face = 0; face < 6; ++face) {
+        const int i = face % 3;
+        const float *axis = (face < 3 ? ta : tb) + 4*i;
+        const float distance = project(delta, axis, 1);
+        float radius;
+        if (face < 3) {
+            local[i] = distance;
+            radius = a[3+i] + project(b+3, magnitude+i, 4);
+        } else {
+            radius = b[3+i] + project(a+3, magnitude+4*i, 1);
+        }
+        const double gap = fabs((double)distance) - radius;
+        if (gap > 0)
+            return (Fo2ContactAxis){0};
+        if (gap > best) {
+            result.code = face + 1;
+            best = (float)gap;
+            flip = distance < 0;
+            memcpy(result.normal, axis, sizeof result.normal);
+        }
+    }
+
+    /* Apply the face preference once. Compare subsequent edges against
+     * the normalized winner without applying the preference again. */
+    float threshold = best * 0.99f;
+    for (int i = 0; i < 3; ++i) {
+        const int u = (i + 1) % 3, v = (i + 2) % 3;
+        for (int j = 0; j < 3; ++j) {
+            const float *r = rotation + 4*j;
+            const double distance = (double)r[u] * local[v] - (double)r[v] * local[u];
+            const double gap = fabs(distance) - edge_radius(a+3, b+3, magnitude, i, j);
+            if (gap > 0)
+                return (Fo2ContactAxis){0};
+
+            /* The z square spills to float. For the last three axes
+             * both squares come from earlier spills. */
+            const int k = i == 0 ? 1 : 0;
+            const double square = (double)r[k] * r[k];
+            const double length = sqrt((i == 2 ? (float)square : square)
+                                       + (double)(i == 2 ? r[1]*r[1] : r[2]*r[2]));
+            if (length <= 1e-19f || threshold * length >= (float)gap)
+                continue;
+            best = threshold = (float)((float)gap / length);
+            result.code = 8 + 4*i + j;
+            flip = (float)distance < 0;
+            float cross[3] = {0};
+            cross[u] = -r[v];
+            cross[v] = r[u];
+            const float scale = 1.0f / (float)length;
+            for (int c = 0; c < 3; ++c)
+                result.normal[c] = project(cross, ta+c, 4) * scale;
+        }
+    }
+    if (flip)
+        for (int c = 0; c < 3; ++c)
+            result.normal[c] = -result.normal[c];
+    result.depth = -best;
+    return result;
+}
 
 int fo2_clip_quad(const float half[2], const float quad[8], float out[16], Fo2ClipTerms *terms)
 {

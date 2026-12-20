@@ -222,6 +222,17 @@ Both use codes 1–6 for the face axes. For edge axes with zero-based indices i 
 `7 + 3*i + j` and the game uses `8 + 4*i + j`. At `0x0056801E` the game recovers the indices
 with `(code - 8) >> 2` and `code & 3`. Preserve the game's codes when translating this routine.
 
+[`fo2_box_contact_axis`](physics/contacts.c) reconstructs the first stage of this collider.
+It tests the six faces first. A positive gap separates the boxes. Otherwise the game multiplies
+the best signed gap by `0.99f` at `0x00567330` before testing the nine edge pairs. This favors a
+face when the penetration depths are close. Once an edge wins, its normalized gap becomes the
+threshold for the remaining pairs. The resulting world normal points from A toward B.
+
+The comparison stops a test copy of the lifted collider at `0x00567D20` to check the axis code,
+normal and depth before contact generation. It covers separation and all 15 winning axes.
+The full collider still runs from the lift, so this partial reconstruction is excluded from
+the count of 90 replacements.
+
 For face contacts the call at `0x005686C7` clips the projected quad to a rectangle
 (`fo2_clip_quad` in [contacts.c](physics/contacts.c)). Compare
 [ODE's `intersectRectQuad`](https://github.com/odedevs/ode/blob/0.5.0/ode/src/collision_std.cpp#L523-L575).
@@ -428,7 +439,7 @@ addresses into a temporary directory and compiles them with the recomp's x87
 macros. The constants and tables from the EXE serve as the game's memory.
 [compare.c](../tests/math/compare.c) and the `compare_*.inc` files pass the
 inputs through the original registers and the stack and compare the results
-bitwise: 10,000 reproducible input sets, 1,160,008 comparisons in total. On top of that
+bitwise: 10,000 reproducible input sets, 1,170,008 comparisons in total. On top of that
 come 1,087,500 checks of the 90 adapters for registers, flags, stack and x87 state.
 
 The tests compare finite inputs against the local recomp, not against the

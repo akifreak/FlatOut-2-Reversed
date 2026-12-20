@@ -7,6 +7,17 @@ extern "C" {
 
 enum { FO2_CULL_MAX_POINTS = 8 };
 
+/* First stage of 0x00566C40. Each box holds a local center and half
+ * extents. A zero code means separation, 1..6 select a face, and
+ * 8 + 4*i + j selects edge axes i of A and j of B. */
+typedef struct {
+    int code;
+    float normal[3], depth;
+} Fo2ContactAxis;
+
+Fo2ContactAxis fo2_box_contact_axis(const float a[6], const float ta[16],
+                                    const float b[6], const float tb[16]);
+
 /* Intermediate writes needed by the guest adapter. */
 typedef struct {
     float scratch[16];
