@@ -249,18 +249,13 @@ def language_file(path: Path, language: int) -> int:
     return count
 
 
-def main() -> None:
-    if len(sys.argv) != 3:
-        raise SystemExit(__doc__.split("\n\n")[1])
-    game, out = Path(sys.argv[1]), Path(sys.argv[2])
-    if not BFSTOOL.exists():
-        subprocess.run(["cargo", "build", "--release", "--target-dir", str(BFSTOOL_TARGET)], cwd=ROOT / "tools/bfstool", check=True)
-    out.mkdir(parents=True, exist_ok=True)
-    archive = out / "fo2recomp.bfs"
+def build_archive(game: Path, archive: Path) -> str:
     if not game_archives(game):
         shutil.copyfile(PAD_ICONS, archive)
-        print(f"{archive}: no game in {game}, the pad icons only (the game's own menus and texts)")
-        return
+        return f"no game in {game}, the pad icons only (the game's own menus and texts)"
+    if not BFSTOOL.exists():
+        subprocess.run(["cargo", "build", "--release", "--target-dir", str(BFSTOOL_TARGET)],
+                       cwd=ROOT / "tools/bfstool", check=True)
     with tempfile.TemporaryDirectory() as temp:
         stage = Path(temp) / "stage"
         bfstool("extract", "-f", FORMAT, PAD_ICONS, stage)
@@ -273,9 +268,29 @@ def main() -> None:
         if len(counts) != 1:
             raise SystemExit(f"the language files hold different numbers of texts: {sorted(counts)}")
         edit_script(stage / "data/language/languages.bed", lambda text: languages_bed(text, counts.pop()))
-        archive.unlink(missing_ok=True)
         bfstool("archive", "-f", FORMAT, stage, archive)
-    print(f"{archive}: {len(names)} files of {game.name} edited, the pad icons, {archive.stat().st_size} bytes")
+    return f"{len(names)} files of {game.name} edited, the pad icons, {archive.stat().st_size} bytes"
+
+
+def publish_archive(game: Path, out: Path) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    archive = out / "fo2recomp.bfs"
+    # Build on the destination filesystem. A failed edit or pack must leave
+    # the last working archive intact, even if the packer wrote a partial file.
+    with tempfile.TemporaryDirectory(dir=out) as work:
+        candidate = Path(work) / archive.name
+        summary = build_archive(game, candidate)
+        if archive.is_file() and candidate.read_bytes() == archive.read_bytes():
+            summary += " (unchanged)"
+        else:
+            candidate.replace(archive)
+    print(f"{archive}: {summary}")
+
+
+def main() -> None:
+    if len(sys.argv) != 3:
+        raise SystemExit(__doc__.split("\n\n")[1])
+    publish_archive(Path(sys.argv[1]), Path(sys.argv[2]))
 
 
 if __name__ == "__main__":

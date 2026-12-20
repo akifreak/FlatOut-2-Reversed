@@ -166,7 +166,6 @@ build_host() {
     cp -f "$root/build/dxvk/win64/src/d3d9/d3d9.dll" "$root/build/dxvk/win64/src/dxgi/dxgi.dll" "$pkg/"
     # the runtime's own game files: fo2recomp.bfs, an archive the runtime adds to the game's (pad icons, graphics
     # options, the game's menus and texts edited: tools/recomp/data/make_recomp_archive.py, from FO2_GAME_DIR)
-    rm -rf "$pkg/fo2recomp"
     "$PYTHON" -I "$root/tools/recomp/data/make_recomp_archive.py" "${FO2_GAME_DIR:-$root/assets/FlatOut2}" "$pkg/fo2recomp"
     echo "built $pkg/FlatOut2.exe ($(stat -c %s "$pkg/FlatOut2.exe") bytes)"
 }

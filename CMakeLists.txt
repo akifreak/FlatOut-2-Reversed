@@ -106,6 +106,8 @@ if(FO2_BUILD_TESTS)
 
     find_package(Python3 COMPONENTS Interpreter)
     if(Python3_FOUND)
+        add_test(NAME test_runtime_archive
+                 COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_runtime_archive.py)
         add_test(NAME test_readable_guest
                  COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/math/test_readable_guest.py)
     endif()
