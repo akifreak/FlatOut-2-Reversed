@@ -1,9 +1,9 @@
 # Readable game code
 
-This directory holds 92 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
+This directory holds 94 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
 [math/](math/), the rigid-body physics under [physics/](physics/), the wheel, its tire and the car model under
 [vehicle/](vehicle/) and the camera paths under [camera/](camera/). For the same inputs, every function returns a bit-exact copy of
-the result of the generated code in `build/gen/`. The tests check this. All 92 functions
+the result of the generated code in `build/gen/`. The tests check this. All 94 functions
 replace their generated twin in the game.
 The generated code serves as the reference
 and can be overwritten by any new run of `lift.sh`.
@@ -56,8 +56,8 @@ names its address in the comment above it.
 | [transform.c](math/transform.c) | 3 | `0x0052A850`–`0x0052AA70` | Combine transforms, relative pose of two objects |
 | [basis.c](math/basis.c) | 4 | `0x0052AB10`–`0x0052AC80` | Products of the 3×3 rotation parts only, also transposed |
 | [conversion.c](math/conversion.c) | 4 | `0x00529F30`–`0x0052A4B0` | Inversion, orthonormalization, buffered products |
-| [dynamics.c](physics/dynamics.c) | 5 | `0x00564240`–`0x0056AA90` | Rigid body: setup, inertia, one time step |
-| [joint_list.c](physics/joint_list.c) | 3 | `0x00564A20`–`0x00564AA0` | Maintain a body's joint list |
+| [dynamics.c](physics/dynamics.c) | 6 | `0x00564240`–`0x0056AA90` | Rigid body setup, group IDs, inertia and integration |
+| [joint_list.c](physics/joint_list.c) | 4 | `0x00564A20`–`0x00564AA0`, `0x005661F0` | Maintain a body's joint list and recycle nodes |
 | [body.c](physics/body.c) | 3 | `0x00564ED0`–`0x005650C0` | Joint anchors and axes in body coordinates |
 | [contacts.c](physics/contacts.c) | 4 | `0x00566260`–`0x005691C0` | Select box pairs, generate edge or face contacts, clip and select points |
 | [hinge.c](physics/hinge.c) | 7 | `0x00565220`–`0x0056DDD0` | Hinge joint and its limit motor |
@@ -80,7 +80,7 @@ from the handling files. Fields whose meaning is still unclear are named
 
 ## Linked into the game
 
-Linux and Windows link in the 92 functions from
+Linux and Windows link in the 94 functions from
 [readable_targets.sh](../tools/recomp/readable_targets.sh). The adapters in
 [rotation_guest.c](../tools/recomp/rotation_guest.c),
 [matrix_guest.c](../tools/recomp/matrix_guest.c),
@@ -145,6 +145,8 @@ keep using the complete files from `build/gen/`.
 | `0x005653F0` | `fo2_hinge_store_relative_rotation` |
 | `0x00565530` | `fo2_measure_hinge` |
 | `0x005657C0` | `fo2_hinge_align_rows` and the adapters for anchor, plane and motor |
+| `0x00565C20` | `fo2_next_body_group` |
+| `0x005661F0` | `fo2_clear_node_list` |
 | `0x00566260`, `0x00566840` | `fo2_clip_quad`, `fo2_cull_points` |
 | `0x00566C40` | `fo2_box_contacts` |
 | `0x005691C0` | `fo2_collide_box_pair` |
@@ -271,6 +273,20 @@ tie (`<=` where ODE uses `<`). The search starts with positive infinity (`0x7F80
 `0x00698C14`) where ODE uses `1e9`. This common floating-point value alone cannot identify
 the source of the code. The compiler unrolled the centroid's loop four times and keeps other sums in x87 registers in each step, which
 the C follows. In the test race the box-box collider (`0x00566C40`) ran 808 times and never needed it.
+
+## Body groups and list storage
+
+The car constructor calls `0x00565C20` and stores the result at vehicle offset `0x258`
+(`0x0042E41E`), which is offset `0xA8` of the rigid body. The counter at `0x008DA754`
+skips zero, including after wraparound. The loop at `0x004251D0` copies the same value to
+offset `0xA8` of each associated body, stepping by `0x170` bytes. That establishes a shared
+group ID. Whether it also controls collision filtering is still open.
+
+Removing a joint link (`0x00564A60`) and clearing a whole circular list (`0x005661F0`)
+both recycle nodes through `0x0069D2FC`. Clearing walks backwards from the sentinel and
+pushes each node onto the free list through its previous pointer. This preserves the
+original forward order ahead of the old free nodes. The same routine serves four direct
+call sites, including the physics cleanup at `0x00565BE9`.
 
 ## The joints' system of equations
 
@@ -461,8 +477,8 @@ addresses into a temporary directory and compiles them with the recomp's x87
 macros. The constants and tables from the EXE serve as the game's memory.
 [compare.c](../tests/math/compare.c) and the `compare_*.inc` files pass the
 inputs through the original registers and the stack and compare the results
-bitwise: 10,000 reproducible input sets, 1,190,008 comparisons in total. On top of that
-come 1,107,500 checks of the 92 adapters for registers, flags, stack and x87 state.
+bitwise: 10,000 reproducible input sets, 1,210,008 comparisons in total. On top of that
+come 1,127,500 checks of the 94 adapters for registers, flags, stack and x87 state.
 
 The tests compare finite inputs against the local recomp, not against the
 original Windows EXE at runtime. A linked-in function must therefore

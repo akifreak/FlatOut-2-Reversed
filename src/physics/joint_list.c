@@ -54,6 +54,24 @@ uint32_t fo2_body_remove_joint_link(Fo2JointStorage storage, uint32_t body_addre
     return 0;
 }
 
+/* 0x005661F0. Walk backwards so that the original first node ends up
+ * at the front of the free list. Only the prev field is reused. */
+void fo2_clear_node_list(Fo2JointStorage storage, uint32_t sentinel, uint32_t *free_head)
+{
+    Fo2JointNode *root = resolve(storage, sentinel);
+    uint32_t cursor = root->prev;
+    while (cursor != sentinel) {
+        Fo2JointNode *node = resolve(storage, cursor);
+        const uint32_t previous = node->prev;
+        node->prev = *free_head;
+        *free_head = cursor;
+        cursor = previous;
+    }
+    uint32_t *count = resolve(storage, sentinel + sizeof *root);
+    *count = 0;
+    root->prev = root->next = sentinel;
+}
+
 /* 0x00564AA0. When visiting the second link, transfer the first link's
  * neighbors to it and reverse the contact before clearing the second body. */
 Fo2DetachedContacts fo2_body_detach_contacts(Fo2JointStorage storage, const Fo2RigidBody *body)

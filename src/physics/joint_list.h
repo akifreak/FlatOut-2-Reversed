@@ -29,6 +29,10 @@ typedef struct {
 /* Convert the circular list of attachments into a reverse solver chain. */
 void fo2_body_rebuild_joint_chain(Fo2JointStorage storage, uint32_t body_address);
 
+/* Release every node of a circular list to the shared pool. The sentinel
+ * is followed immediately by the 32-bit count. No payloads are destroyed. */
+void fo2_clear_node_list(Fo2JointStorage storage, uint32_t sentinel, uint32_t *free_head);
+
 /* Remove the first matching attachment and return its node to the pool.
  * Return the removed node address, or zero when no match was found. */
 uint32_t fo2_body_remove_joint_link(Fo2JointStorage storage, uint32_t body_address,

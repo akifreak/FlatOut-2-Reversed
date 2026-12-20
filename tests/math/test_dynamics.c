@@ -84,14 +84,37 @@ static void test_single_contact(void)
     assert(scene.body.joint_count == 0);
 }
 
+static void test_clear_node_list(void)
+{
+    struct {
+        Fo2JointNode root;
+        uint32_t count;
+        Fo2JointNode nodes[2];
+    } list = {{0x101c, 0x1010, 7}, 2, {{0x1000, 0x101c, 8}, {0x1010, 0x1000, 9}}};
+    Fo2JointStorage storage = {(unsigned char *)&list, 0x1000};
+    uint32_t head = 0x2000;
+    fo2_clear_node_list(storage, 0x1000, &head);
+    assert(list.count == 0 && list.root.prev == 0x1000 && list.root.next == 0x1000);
+    assert(list.root.link_address == 7 && head == 0x1010);
+    assert(list.nodes[0].prev == 0x101c && list.nodes[1].prev == 0x2000);
+    assert(list.nodes[0].link_address == 8 && list.nodes[1].link_address == 9);
+    fo2_clear_node_list(storage, 0x1000, &head);
+    assert(head == 0x1010 && list.nodes[1].prev == 0x2000);
+}
+
 int main(void)
 {
     Fo2BodyInertia inertia = {.center = {1, 2, 3}};
     fo2_body_set_inertia(&inertia, (float[]){2, 4, -0.0f});
     assert(inertia.inverse_diagonal[0] == 0.5f && inertia.inverse_diagonal[1] == 0.25f);
     assert(inertia.inverse_diagonal[2] == -INFINITY && inertia.center[2] == 3);
+    uint32_t counter = UINT32_MAX;
+    assert(fo2_next_body_group(&counter) == UINT32_MAX && counter == 0);
+    assert(fo2_next_body_group(&counter) == 1 && counter == 2);
+    assert(fo2_next_body_group(&counter) == 2 && counter == 3);
     test_translation();
     test_rotation();
     test_single_contact();
+    test_clear_node_list();
     return 0;
 }

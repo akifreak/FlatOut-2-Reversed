@@ -98,9 +98,39 @@ void __wrap_sub_00564A20(void)
     g_esp += 4;
 }
 
+void __wrap_sub_00565C20(void)
+{
+    enum { GROUP_COUNTER = 0x8da754 };
+    uint32_t counter = MEM32(GROUP_COUNTER);
+    /* TEST sees the old counter even when the following MOV skips zero. */
+    g_flag_a = g_flag_b = counter;
+    g_flag_k = FK_TEST;
+    g_flag_cf = 0;
+    g_eax = fo2_next_body_group(&counter);
+    MEM32(GROUP_COUNTER) = g_ecx = counter;
+    g_esp += 4;
+}
+
+enum { FREE_HEAD = 0x69d2fc };
+
+void __wrap_sub_005661F0(void)
+{
+    const int nonempty = MEM32(g_edx) != g_edx;
+    uint32_t head = MEM32(FREE_HEAD);
+    fo2_clear_node_list(joint_storage(), g_edx, &head);
+    if (nonempty) {
+        MEM32(g_esp - 4) = g_esi;
+        MEM32(FREE_HEAD) = g_ecx = head;
+    }
+    g_eax = g_edx;
+    g_flag_k = FK_CMP;
+    g_flag_a = g_flag_b = g_edx;
+    g_flag_cf = 0;
+    g_esp += 4;
+}
+
 void __wrap_sub_00564A60(void)
 {
-    enum { FREE_HEAD = 0x69d2fc };
     MEM32(g_esp - 4) = g_esi;
     uint32_t head = MEM32(FREE_HEAD);
     const uint32_t previous = head;

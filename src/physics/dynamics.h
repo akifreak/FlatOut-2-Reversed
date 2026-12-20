@@ -18,7 +18,9 @@ typedef struct {
 typedef struct {
     float transform[16];
     uint8_t unknown_40[0x58];
-    uint32_t unknown_98[5], self_address, unknown_b0[2];
+    uint32_t unknown_98[4];
+    uint32_t group_id; /* 0xA8: shared by the vehicle and its associated bodies */
+    uint32_t self_address, unknown_b0[2];
     uint32_t flags, inertia_address;
     float orientation[4];
     float velocity[3], inverse_mass;
@@ -46,6 +48,9 @@ typedef struct {
     float diagonal[3], padding_2c;
     float inverse_diagonal[3], padding_3c;
 } Fo2BodyInertia;
+
+/* Issue a nonzero group ID, advancing the caller's 32-bit counter. */
+uint32_t fo2_next_body_group(uint32_t *counter);
 
 void fo2_body_set_inertia(Fo2BodyInertia *out, const float diagonal[3]);
 

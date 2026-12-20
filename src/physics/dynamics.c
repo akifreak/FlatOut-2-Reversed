@@ -9,6 +9,7 @@
 #include <stddef.h>
 #include <string.h>
 
+_Static_assert(offsetof(Fo2RigidBody, group_id) == 0xa8, "body group");
 _Static_assert(offsetof(Fo2RigidBody, flags) == 0xb8, "body flags");
 _Static_assert(offsetof(Fo2RigidBody, orientation) == 0xc0, "body quaternion");
 _Static_assert(offsetof(Fo2RigidBody, inverse_mass) == 0xdc, "inverse mass");
@@ -19,6 +20,15 @@ _Static_assert(sizeof(Fo2RigidBody) == 0x170, "rigid body stride");
 _Static_assert(offsetof(Fo2BodyInertia, center) == 8, "bounds");
 _Static_assert(offsetof(Fo2BodyInertia, inverse_diagonal) == 0x30, "inverse inertia");
 _Static_assert(sizeof(Fo2BodyInertia) == 0x40, "inertia data");
+
+/* 0x00565C20. 0x0042E41E stores the result in the car's body.
+ * The loop at 0x004251D0 passes it on at a stride of 0x170 bytes. */
+uint32_t fo2_next_body_group(uint32_t *counter)
+{
+    const uint32_t id = *counter ? *counter : 1;
+    *counter = id + 1u;
+    return id;
+}
 
 /* 0x0056AA90. The wheel setup at 0x0044DA2B supplies the three diagonal
  * moments. The body step reads both padded vectors at +0x20 and +0x30. */
@@ -49,6 +59,7 @@ void fo2_body_init(Fo2RigidBody *body, uint32_t guest_address)
     fo2_body_reset_motion(body);
 
     memset(body->unknown_98, 0, sizeof body->unknown_98);
+    body->group_id = 0;
     memset(body->unknown_b0, 0, sizeof body->unknown_b0);
     body->unknown_110 = 0;
     body->unknown_118 = 0.3f;

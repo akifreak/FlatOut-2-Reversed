@@ -103,6 +103,15 @@ static void compare_joint_list(int n, const float left[16], const float right[16
         fprintf(stderr, "joint removal case %d: different free list\n", n);
         exit(EXIT_FAILURE);
     }
+    /* Clear what remains, including the empty sentinel in case zero. */
+    reset_guest(left, right);
+    g_ecx = 0x12345678;
+    g_esi = 0xabcdef01;
+    g_edx = sentinel;
+    check_adapter("clear node list", n, sub_005661F0, __wrap_sub_005661F0, RIGID_BODY, sizeof scene);
+    fo2_clear_node_list(storage, sentinel, &free_head);
+    check_body_state("clear node list", n, &scene, sizeof scene);
+    compare_bytes("clear node list", n, "free list", &free_head, memory + 0x69D2FC, sizeof free_head);
     MEM32(0x69D2FC) = saved;
 }
 
@@ -120,6 +129,18 @@ static void compare_dynamics(int n, const float left[16], const float right[16])
     }
     ++comparisons;
     compare_joint_list(n, left, right);
+
+    enum { GROUP_COUNTER = 0x8DA754 };
+    const uint32_t saved = MEM32(GROUP_COUNTER);
+    uint32_t counter = n < 2 ? 0u - (uint32_t)n : (uint32_t)n * 2654435761u;
+    reset_guest(left, right);
+    MEM32(GROUP_COUNTER) = counter;
+    check_adapter("body group", n, sub_00565C20, __wrap_sub_00565C20, GROUP_COUNTER, sizeof counter);
+    const uint32_t id = fo2_next_body_group(&counter);
+    compare_bytes("body group", n, "ID", &g_eax, &id, sizeof id);
+    compare_bytes("body group", n, "counter", memory + GROUP_COUNTER, &counter, sizeof counter);
+    ++comparisons;
+    MEM32(GROUP_COUNTER) = saved;
     Fo2RigidBody body;
     /* A nonzero pattern detects incidental writes to unrelated fields. */
     memset(&body, 0x5a, sizeof body);
