@@ -1,0 +1,27 @@
+# Use the same registration list as the two host linkers. Reconfigure on
+# edits even when no adapter source file has changed.
+set(registry "${PROJECT_SOURCE_DIR}/tools/recomp/readable_targets.sh")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${registry}")
+file(READ "${registry}" contents)
+string(REGEX MATCHALL "sub_[0-9A-F]+" symbols "${contents}")
+if(NOT symbols)
+    message(FATAL_ERROR "No adapters registered in ${registry}")
+endif()
+
+set(declarations "")
+set(seen "")
+foreach(symbol IN LISTS symbols)
+    string(LENGTH "${symbol}" length)
+    if(NOT length EQUAL 12 OR symbol IN_LIST seen)
+        message(FATAL_ERROR "Invalid or duplicate adapter in ${registry}: ${symbol}")
+    endif()
+    list(APPEND seen "${symbol}")
+    string(APPEND declarations "ADAPTER(${symbol})\n")
+endforeach()
+file(CONFIGURE OUTPUT adapters.inc CONTENT "@declarations@" @ONLY)
+
+add_executable(test_adapter_link link.c)
+target_include_directories(test_adapter_link PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+target_link_libraries(test_adapter_link PRIVATE fo2_adapters)
+target_compile_options(test_adapter_link PRIVATE ${fo2_warnings} ${fo2_sanitize})
+add_test(NAME test_adapter_link COMMAND test_adapter_link)

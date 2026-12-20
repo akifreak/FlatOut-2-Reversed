@@ -1,0 +1,31 @@
+/* Exercise the link boundary without loading a game image. The runtime
+ * normally provides the guest CPU, memory base and the lifted asin call. */
+#include "recomp_types.h"
+
+RECOMP_TLS RecompCpu g_cpu;
+ptrdiff_t g_mem_base;
+
+void sub_0064F050(void)
+{
+    abort();
+}
+
+#define ADAPTER(name) extern void __wrap_##name(void);
+#include "adapters.inc"
+#undef ADAPTER
+
+/* Keep every relocation in optimized builds, including with section GC. */
+#define ADAPTER(name) __wrap_##name,
+static void (*volatile adapters[])(void) = {
+#include "adapters.inc"
+};
+#undef ADAPTER
+
+int main(void)
+{
+    for (size_t i = 0; i < sizeof adapters / sizeof adapters[0]; ++i) {
+        if (!adapters[i])
+            return 1;
+    }
+    return 0;
+}

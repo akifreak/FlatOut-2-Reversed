@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 project(FlatOut2Recomp LANGUAGES C)
 
-# The readable source of FlatOut 2 (src/) and its tests (tests/math/). The runtime and the lifted
+# The readable source (src/), guest adapters and tests. The runtime and the lifted
 # game are still built by tools/recomp/build.sh and build-win64.sh.
 
 option(FO2_WERROR "Treat warnings as errors" ON)
@@ -34,8 +34,18 @@ if(NOT WIN32)
     target_link_libraries(fo2_readable PUBLIC m)
 endif()
 
+# The adapters and their callers must agree on the guest CPU layout.
+file(GLOB fo2_adapter_sources CONFIGURE_DEPENDS tools/recomp/*_guest.c)
+add_library(fo2_adapters OBJECT ${fo2_adapter_sources})
+target_link_libraries(fo2_adapters PUBLIC fo2_readable)
+target_include_directories(fo2_adapters SYSTEM PUBLIC tools/recomp/include)
+target_compile_definitions(fo2_adapters PUBLIC RECOMP_TLS=__thread RECOMP_TLS_STRUCT RECOMP_X87_WINDOW)
+target_compile_options(fo2_adapters PRIVATE ${fo2_flags} ${fo2_warnings} ${fo2_sanitize}
+                       -fno-strict-aliasing -fwrapv)
+
 if(FO2_BUILD_TESTS)
     enable_testing()
+    add_subdirectory(tests/adapters)
     file(GLOB fo2_tests CONFIGURE_DEPENDS tests/math/test_*.c)
     foreach(test_source IN LISTS fo2_tests)
         get_filename_component(test_name ${test_source} NAME_WE)
