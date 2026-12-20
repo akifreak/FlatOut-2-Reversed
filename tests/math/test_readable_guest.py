@@ -48,6 +48,27 @@ class ReadableGuestTest(unittest.TestCase):
         self.prepare()
         self.assertEqual(list(self.cache.iterdir()), [])
 
+    def test_failed_validation_preserves_cache(self):
+        self.prepare("sub_00520000")
+        copy = self.cache / self.unit.name
+        original = copy.read_bytes()
+        self.unit.write_bytes(self.target + b"// changed caller\n" + self.caller)
+        result = self.prepare("sub_00520000", "sub_00520002", check=False)
+        self.assertIn(b"Missing adapter", result.stderr)
+        self.assertEqual(copy.read_bytes(), original)
+
+    def test_changed_copy_invalidates_object(self):
+        obj = self.objects / "recomp_0001.o"
+        obj.touch()
+        self.prepare("sub_00520000")
+        self.assertFalse(obj.exists())
+        obj.touch()
+        self.prepare("sub_00520000")
+        self.assertTrue(obj.exists())
+        self.prepare("sub_00520001")
+        self.assertFalse(obj.exists())
+        self.assertEqual((self.cache / self.unit.name).read_bytes().strip(), self.target.strip())
+
     def test_missing_and_duplicate(self):
         result = self.prepare("sub_00520002", check=False)
         self.assertNotEqual(result.returncode, 0)

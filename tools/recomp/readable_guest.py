@@ -3,13 +3,12 @@
 from pathlib import Path
 import re
 import sys
+import tempfile
 
 
-def prepare(gen, objects, symbols):
+def stage_units(gen, cache, staging, symbols):
     # Linker --wrap only redirects undefined references. Drop the definitions
     # before optimization so even inlined calls cannot bypass the adapter.
-    cache = objects / "readable"
-    cache.mkdir(exist_ok=True)
     pattern = re.compile(rb"^void (sub_[0-9A-F]{8})\(void\) \{\r?\n", re.MULTILINE)
     missing = set(symbols)
     stale = set(cache.glob("recomp_[0-9]*.c"))
@@ -34,15 +33,28 @@ def prepare(gen, objects, symbols):
         parts.append(data[start:])
         result = b"".join(parts)
         if not copy.exists() or copy.read_bytes() != result:
-            tmp = copy.with_suffix(".tmp")
-            tmp.write_bytes(result)
-            tmp.replace(copy)
+            (staging / path.name).write_bytes(result)
     if missing:
         raise SystemExit(f"Missing adapter targets in lift: {sorted(missing)}")
-    for copy in stale:
-        # The last adapter moved, was disabled or the entire unit disappeared.
-        (objects / copy.with_suffix(".o").name).unlink(missing_ok=True)
-        copy.unlink()
+    return stale
+
+
+def prepare(gen, objects, symbols):
+    cache = objects / "readable"
+    cache.mkdir(exist_ok=True)
+    # Validate all units before changing any compiler inputs. Stage on the
+    # same filesystem so each replacement is atomic even on Windows.
+    with tempfile.TemporaryDirectory(dir=cache) as work:
+        staging = Path(work)
+        stale = stage_units(gen, cache, staging, symbols)
+        for source in staging.iterdir():
+            # A previous object can have a newer timestamp than its new input.
+            (objects / source.with_suffix(".o").name).unlink(missing_ok=True)
+            source.replace(cache / source.name)
+        for copy in stale:
+            # The last adapter moved, was disabled or the entire unit disappeared.
+            (objects / copy.with_suffix(".o").name).unlink(missing_ok=True)
+            copy.unlink()
 
 
 if __name__ == "__main__":
