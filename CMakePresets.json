@@ -13,14 +13,25 @@
       "inherits": "default",
       "binaryDir": "${sourceDir}/build/cmake/sanitize",
       "cacheVariables": { "FO2_SANITIZE": "ON" }
+    },
+    {
+      "name": "win64",
+      "displayName": "Windows x64 from Linux with llvm-mingw",
+      "inherits": "default",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
+      "binaryDir": "${sourceDir}/build/cmake/win64",
+      "toolchainFile": "${sourceDir}/cmake/llvm-mingw.cmake",
+      "cacheVariables": { "CMAKE_CROSSCOMPILING_EMULATOR": "wine" }
     }
   ],
   "buildPresets": [
     { "name": "default", "configurePreset": "default" },
+    { "name": "win64", "configurePreset": "win64" },
     { "name": "sanitize", "configurePreset": "sanitize" }
   ],
   "testPresets": [
     { "name": "default", "configurePreset": "default", "output": { "outputOnFailure": true } },
+    { "name": "win64", "configurePreset": "win64", "output": { "outputOnFailure": true } },
     { "name": "sanitize", "configurePreset": "sanitize", "output": { "outputOnFailure": true } }
   ]
 }
