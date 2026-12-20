@@ -206,4 +206,4 @@ produces. That data has to be recoverable from the game code:
   screenshots (F12, PNG) too (0008). The DXT path and render state 26 were no problem. Still open:
   a letterboxed fullscreen for screens that are not 16:9, and frame pacing (immediate present + the runtime's
   limiter; fine so far, to be judged by hand).
-- Phase 4 (16 players): not started, and only after everything before it is done.
+- Phase 4 (more players): done beyond the plan, 24 cars in a race and 24 players on a LAN (`recomp-build.md`, patches 0019 and 0032).

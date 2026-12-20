@@ -277,7 +277,7 @@ the patch set is the source of truth: it was checked to reproduce the working tr
 ## Function names
 
 The FlatOut-2-decomp Ghidra database (`external/FlatOut-2-decomp/FlatOut2.exe.gzf`, made on the GOG exe)
-names 2,213 of its 7,818 functions. Checked against the Steam exe we lift: **all 7,818 entry points have the
+names 2,213 of its 7,818 functions. Checked against the exe we lift: **all 7,818 entry points have the
 same first bytes**, so the addresses carry over unchanged. `tools/recomp/ghidra/DumpNames.java` exports the
 table (headless Ghidra, `build/ghidra/functions.tsv`); `tools/recomp/names.py` writes each name as a
 `/* fo2name: CreateAllPlayers */` line in front of `void sub_0045DA40(void)` in the lifted C (2,204 functions
@@ -993,7 +993,7 @@ build-win64.sh, game folder `FO2_GAME_DIR`, default `assets/FlatOut2`) takes the
 them and packs them with the pad icons into `fo2recomp.bfs` beside the executable, which the runtime adds after the
 game's archives, so its files take the place of the game's. With no game folder there it packs the pad icons only.
 The edits check what they replace, so another version of the game fails loudly instead of getting a broken menu
-(the Steam and GoG files both work):
+(the Steam, Zoom and GoG files all work):
 
 - optionsmenu.bed: the graphics page and its note; on PC the menu is game, graphics, sound, controller, controls.
 - multiplayermenu.bed: the "Online" item (GameSpy) is taken out: party mode and LAN stay. profilesmenu.bed: `-host`

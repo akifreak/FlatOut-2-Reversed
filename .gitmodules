@@ -1,9 +1,6 @@
 [submodule "external/FlatOut-2-decomp"]
 	path = external/FlatOut-2-decomp
 	url = https://github.com/ZackWilde27/FlatOut-2-decomp.git
-[submodule "external/flatout2-sw"]
-	path = external/flatout2-sw
-	url = https://github.com/antoxa2584x/flatout2-sw.git
 [submodule "external/flatout2-portmaster"]
 	path = external/flatout2-portmaster
 	url = https://github.com/badcats72/flatout2-portmaster.git

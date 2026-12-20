@@ -9,3 +9,10 @@ tools/bfstool/target/
 
 # Recomp build output: derived from the game binary, never commit
 build/
+
+# Claude Code settings and local state
+.claude/
+
+# Python bytecode
+__pycache__/
+*.pyc

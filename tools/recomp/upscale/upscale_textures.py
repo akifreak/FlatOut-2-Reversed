@@ -3,7 +3,7 @@
 
     build/upscale/venv/bin/python -I tools/recomp/upscale/upscale_textures.py [--only SUBSTR] [--limit N]
 
-Reads the textures extracted from data.bfs (build/upscale/orig, see tools/recomp/upscale/README.md),
+Reads the textures extracted from data.bfs (build/upscale/orig, see "HD texture pack" in docs/recomp-build.md),
 writes one lossless PNG per distinct texture to build/upscale/png/<sha1 of the DDS data>.png and
 build/upscale/png/manifest.json (sha1 -> original paths, size, format, model). Step 2
 (pack_textures.py) turns the PNGs into the runtime's replacement DDS files.
