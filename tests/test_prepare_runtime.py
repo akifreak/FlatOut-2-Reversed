@@ -8,10 +8,10 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools/recomp"))
-from prepare_runtime import prepare
+from prepare_runtime import patch_program, prepare
 
 
-@unittest.skipUnless(shutil.which("patch"), "requires patch")
+@unittest.skipUnless(patch_program(), "requires GNU patch")
 class RuntimePreparation(unittest.TestCase):
     def setUp(self):
         work = tempfile.TemporaryDirectory()

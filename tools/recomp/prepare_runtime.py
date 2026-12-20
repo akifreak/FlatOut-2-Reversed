@@ -1,6 +1,7 @@
 """Prepare the patched runtime shared by the Linux and Windows host builds."""
 
 import hashlib
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -9,6 +10,22 @@ import tempfile
 
 
 TREES = ("runtime", "third_party")
+
+
+def patch_program():
+    """GNU patch, preferring the one that ships with Git for Windows.
+
+    On Windows an older patch can come first in PATH (Strawberry Perl's 2.5.9
+    asserts on these patches), while Git Bash, which the Windows build uses,
+    has a current GNU patch next to git. FO2_PATCH overrides the choice."""
+    if os.environ.get("FO2_PATCH"):
+        return os.environ["FO2_PATCH"]
+    if sys.platform == "win32" and (git := shutil.which("git")):
+        for root in Path(git).resolve().parents:
+            candidate = root / "usr/bin/patch.exe"
+            if candidate.is_file():
+                return str(candidate)
+    return shutil.which("patch")
 
 
 def fingerprint(port, patches):
@@ -38,15 +55,17 @@ def prepare(port, patch_dir, out):
             and all((out / tree).is_dir() for tree in TREES)):
         return
 
+    program = patch_program()
+    if not program:
+        raise SystemExit("GNU patch is required to prepare the runtime")
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         stage = Path(tmp) / "src"
         for tree in TREES:
             shutil.copytree(port / tree, stage / tree)
         for patch in patches:
-            with patch.open("rb") as stream:
-                result = subprocess.run(["patch", "-s", "--batch", "--forward", "-p1"],
-                                        cwd=stage, stdin=stream)
+            result = subprocess.run([program, "-s", "--batch", "--forward", "-p1",
+                                     "-i", str(patch.resolve())], cwd=stage)
             if result.returncode:
                 raise SystemExit(f"Failed to apply {patch.name}")
 
