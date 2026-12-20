@@ -28,8 +28,8 @@ changes as patches in [tools/recomp/patches/](tools/recomp/patches/) (runtime), 
 
 - **Linux x86-64** and **Windows x64** (cross-built on Linux or built on Windows in Git Bash): intro videos, menus
   and races on Vulkan 1.3. Windows is tested to the menu on Windows 11 and in a race under Wine.
-- **Desktop use**: SDL3 window and input, 16:9 to 32:9 widescreen with the HUD at the screen edges, analog pad driving,
-  Xbox and PlayStation button icons, rumble, performance overlay (F3), screenshots (F12).
+- **Desktop use**: 16:9 to 32:9 widescreen with the HUD at the screen edges, pads without setup with Xbox and
+  PlayStation button icons, performance overlay (F3), screenshots (F12).
 - **Settings in the game's own options menu**: resolution, fullscreen, antialiasing up to 8x, HD textures, texture
   quality, view distance.
 - **Up to 24 cars in a race** (you and 23 AI) and up to 24 players in a **LAN** game, with this build on every machine.
@@ -49,17 +49,17 @@ A goal is checked when it is done and tested in the game.
 
 **Platform**
 
-- [x] **Native 64-bit on Linux and Windows**.
-- [x] **Vulkan rendering** through DXVK.
-- [x] **Settings in the game's own options menu** (resolution, fullscreen, antialiasing, HD textures, texture
-  quality, view distance), with the highest detail levels unlocked.
+- [x] **Native 64-bit on Linux and Windows**, rendering on Vulkan.
+- [x] **Display settings in the game's options menu** (resolution, fullscreen, antialiasing, HD textures) instead of
+  a setup dialog before the start.
+- [x] **More detail than the original allows**: antialiasing up to 8x, sharper car reflections, twice the view
+  distance, tyres, cones and other loose objects drawn from further away.
 - [x] **Performance overlay** (F3) and **screenshots** (F12).
 
 **Multiplayer and input**
 
-- [x] **LAN multiplayer** on the local network.
 - [x] **Up to 24 cars in a race** and up to 24 players in a LAN game.
-- [x] **Pad basics**: analog steering and throttle, Xbox and PlayStation button icons, rumble.
+- [x] **Pads without setup**: a connected pad drives right away, with Xbox or PlayStation button icons in the menus.
 - [ ] **Join a LAN game by IP address**: an address field in the join menu (with the port, and the last addresses
   remembered), so a game can be joined across subnets, over a VPN or when the broadcast search finds nothing.
   Hosting shows the address and port to give the others.
