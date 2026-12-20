@@ -179,6 +179,7 @@ static void check_product(const char *name, int n, void (*lift)(void), void (*ad
 #include "compare_overlap.inc"
 #include "compare_pose.inc"
 #include "compare_sweep.inc"
+#include "compare_triangles.inc"
 #include "compare_wheel.inc"
 
 static void compare_physics_adapters(int n, const float left[16], const float right[16])
@@ -275,6 +276,7 @@ int main(void)
         compare_overlap(n, left, right);
         compare_pose(n, left, right);
         compare_sweep(n, left, right);
+        compare_triangles(n, left, right);
         compare_wheel(n, left, right);
         compare_physics_adapters(n, left, right);
         compare_interpolation(n, left, right);

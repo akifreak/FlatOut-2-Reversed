@@ -122,6 +122,7 @@ def main():
                             ROOT / "tools/recomp/solver_guest.c",
                             ROOT / "tools/recomp/sweep_guest.c",
                             ROOT / "tools/recomp/constraint_guest.c",
+                            ROOT / "tools/recomp/triangle_guest.c",
                             HERE / "compare.c", "-lm", "-o", exe], check=True)
             subprocess.run([exe], input=guest_data(), check=True)
 

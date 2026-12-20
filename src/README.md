@@ -1,10 +1,10 @@
 # Lesbarer Spielcode
 
-Hier stehen 61 Funktionen von FlatOut 2, von Hand in C11 nachgebaut: die 3D-Mathematik
+Hier stehen 67 Funktionen von FlatOut 2, von Hand in C11 nachgebaut: die 3D-Mathematik
 unter [math/](math/), die Physik starrer Körper unter [physics/](physics/) und das Rad
 unter [vehicle/](vehicle/). Jede Funktion liefert für dieselben Eingaben bitgenau
 dasselbe Ergebnis wie der automatisch erzeugte Code aus `build/gen/`. Die Tests prüfen
-das. Alle 61 Funktionen ersetzen im Spiel ihren erzeugten Zwilling.
+das. Alle 67 Funktionen ersetzen im Spiel ihren erzeugten Zwilling.
 Der erzeugte Code dient als Referenz
 und kann bei jedem neuen Lauf von `lift.sh` überschrieben werden.
 
@@ -63,6 +63,7 @@ nennt ihre Adresse im Kommentar darüber.
 | [constraints.c](physics/constraints.c) | 4 | `0x00564B40`–`0x005657C0` | Zeilen für den Gleichungslöser |
 | [motor.c](physics/motor.c) | 1 | `0x0056DE30` | Motor und Anschläge eines Gelenks im Löser |
 | [overlap.c](physics/overlap.c) | 1 | `0x0056D830` | Überschneiden sich zwei gedrehte Quader? |
+| [triangles.c](physics/triangles.c) | 6 | `0x0056CE10`–`0x0056D330` | Gepackte Dreiecke eines Kollisionsnetzes entpacken |
 | [sweep.c](physics/sweep.c) | 8 | `0x0056D6D0`–`0x0056F060` | Sortierte Listen, um nahe Objekte schnell zu finden |
 | [solver.c](physics/solver.c) | 3 | `0x00572CE0`–`0x00572E60` | Hilfsrechnungen des Gleichungslösers |
 | [wheel.c](vehicle/wheel.c) | 4 | `0x0044D940`–`0x0044DFA0` | Rad: einrichten, zurücksetzen, drehen, Schwerkraft |
@@ -73,14 +74,15 @@ aus den Handling-Dateien liest. Felder, deren Bedeutung noch unklar ist, heißen
 
 ## Im Spiel eingebunden
 
-Linux und Windows binden die 61 Funktionen aus
+Linux und Windows binden die 67 Funktionen aus
 [readable_targets.sh](../tools/recomp/readable_targets.sh) ein. Die Adapter in
 [rotation_guest.c](../tools/recomp/rotation_guest.c),
 [matrix_guest.c](../tools/recomp/matrix_guest.c),
 [physics_guest.c](../tools/recomp/physics_guest.c),
 [pose_guest.c](../tools/recomp/pose_guest.c),
 [solver_guest.c](../tools/recomp/solver_guest.c),
-[sweep_guest.c](../tools/recomp/sweep_guest.c) und
+[sweep_guest.c](../tools/recomp/sweep_guest.c),
+[triangle_guest.c](../tools/recomp/triangle_guest.c) und
 [constraint_guest.c](../tools/recomp/constraint_guest.c) übernehmen die Register des Spiels,
 rufen die C-Funktion auf und stellen den erwarteten Zustand beim Rücksprung her.
 
@@ -125,6 +127,9 @@ verwenden weiter die vollständigen Dateien aus `build/gen/`.
 | `0x00565530` | `fo2_measure_hinge` |
 | `0x005657C0` | `fo2_hinge_align_rows` und die Adapter für Anker, Ebene und Motor |
 | `0x0056AA90` | `fo2_body_set_inertia` |
+| `0x0056CE10`, `0x0056CFA0` | `fo2_triangles_wide_each`, `fo2_triangles_wide` |
+| `0x0056D120`, `0x0056D1C0` | `fo2_triangles_byte_each`, `fo2_triangles_byte` |
+| `0x0056D250`, `0x0056D330` | `fo2_triangles_11bit`, `fo2_triangles_5bit` |
 | `0x0056D6D0` | `fo2_transform_bounds` |
 | `0x0056D830` | `fo2_test_box_axes` |
 | `0x0056DD90` | `fo2_limit_motor_init` |
@@ -136,6 +141,19 @@ verwenden weiter die vollständigen Dateien aus `build/gen/`.
 | `0x0056EFB0`, `0x0056F060` | `sweep_insert`, `sweep_remove` |
 | `0x00572CE0` | `fo2_subtract_gyroscopic_torque` |
 | `0x00572DA0`, `0x00572E60` | `fo2_apply_inverse_mass`, `fo2_apply_scaled_inverse_mass` |
+
+## Die Dreiecke der Strecke
+
+Die Kollision gegen Strecke und feste Objekte liest Dreiecke aus einem gepackten
+Netz. Jeder Block von Dreiecken steht in einem von sechs Formaten.
+[triangles.c](physics/triangles.c) entpackt sie in Datensätze zu 16 Byte: drei
+kleine Kennwerte und drei Eckpunkte. Ein Eckpunkt ist eine Adresse, nämlich
+die Basis der Eckpunkte plus zweimal sein Index. Die Formate 0 und 1 speichern
+Indizes mit 19 Bit. Die Formate 2 bis 5 zählen ab dem ersten Eckpunkt des Blocks
+und kommen mit 8, 11 oder 5 bis 6 Bit aus, also mit 3 bis 5 Byte pro Dreieck.
+Was die drei Kennwerte bedeuten, ist noch offen. Sie heißen deshalb `unknown_00`
+bis `unknown_02`. In einem Testrennen rufen die Kollisionsabfragen die sechs
+Funktionen zusammen etwa 4 Millionen Mal auf.
 
 ## Ein Fund unterwegs
 
@@ -182,8 +200,8 @@ Adressen in ein temporäres Verzeichnis und kompiliert sie mit den x87-Makros de
 Recomp. Als Speicher des Spiels dienen die Konstanten und Tabellen aus der EXE.
 [compare.c](../tests/math/compare.c) und die Dateien `compare_*.inc` übergeben die
 Eingaben über die ursprünglichen Register und den Stack und vergleichen die Ergebnisse
-bitweise: 10.000 reproduzierbare Eingabesätze, zusammen 870.008 Vergleiche. Dazu
-kommen 797.500 Prüfungen der 61 Adapter auf Register, Flags, Stack und x87-Zustand.
+bitweise: 10.000 reproduzierbare Eingabesätze, zusammen 930.008 Vergleiche. Dazu
+kommen 857.500 Prüfungen der 67 Adapter auf Register, Flags, Stack und x87-Zustand.
 
 Die Tests vergleichen endliche Eingaben mit der lokalen Recomp, nicht mit der
 originalen Windows-EXE zur Laufzeit. Eine eingebundene Funktion muss sich deshalb
