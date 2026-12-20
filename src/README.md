@@ -239,7 +239,13 @@ determinant with `1e-4f`. At or below that threshold it keeps the support corner
 The output normal points toward A, opposite to the axis used to choose the corners.
 The tests compare the position, normal and depth with the complete lifted call.
 
-For face contacts the call at `0x005686C7` clips the projected quad to a rectangle
+`fo2_box_contacts` reconstructs the complete list. For a face contact the box that supplied
+the winning axis becomes the reference box. The game projects the opposing face into its plane,
+clips the polygon, then inverts that projection to recover the points in 3D. Points with negative
+penetration drop out. When the remaining count exceeds the limit, the deepest point anchors the
+angular selection. The tests compare the count and every ordered position, normal and depth.
+
+The call at `0x005686C7` clips the projected quad to a rectangle
 (`fo2_clip_quad` in [contacts.c](physics/contacts.c)). Compare
 [ODE's `intersectRectQuad`](https://github.com/odedevs/ode/blob/0.5.0/ode/src/collision_std.cpp#L523-L575).
 The game clips against +x, −x, +y and −y in that order. Each pass starts with the edge
@@ -445,7 +451,7 @@ addresses into a temporary directory and compiles them with the recomp's x87
 macros. The constants and tables from the EXE serve as the game's memory.
 [compare.c](../tests/math/compare.c) and the `compare_*.inc` files pass the
 inputs through the original registers and the stack and compare the results
-bitwise: 10,000 reproducible input sets, 1,170,008 comparisons in total. On top of that
+bitwise: 10,000 reproducible input sets, 1,180,008 comparisons in total. On top of that
 come 1,087,500 checks of the 90 adapters for registers, flags, stack and x87 state.
 
 The tests compare finite inputs against the local recomp, not against the

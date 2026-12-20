@@ -158,6 +158,117 @@ Fo2BoxContact fo2_edge_contact(const float a[6], const float ta[16],
     return contact;
 }
 
+static double face_dot(const float a[3], const float b[3])
+{
+    return (double)a[2]*b[2] + (double)a[1]*b[1] + (double)a[0]*b[0];
+}
+
+/* Reference and incident boxes are in that order, even when B won. */
+static int face_contacts(const float ref[6], const float tr[16], const float inc[6],
+                         const float ti[16], Fo2ContactAxis axis, int limit, Fo2BoxContact *out)
+{
+    const int face = (axis.code - 1) % 3;
+    float origin[3], center[3], normal[3], alignment[3];
+    fo2_transform_point(origin, tr, ref);
+    fo2_transform_point(center, ti, inc);
+    for (int k = 0; k < 3; ++k)
+        normal[k] = axis.code <= 3 ? axis.normal[k] : -axis.normal[k];
+    for (int k = 0; k < 3; ++k)
+        alignment[k] = fabsf(project(normal, ti + 4*k, 1));
+    int opposite = alignment[1] > alignment[0] ? 1 : 0;
+    if (alignment[2] >= alignment[opposite])
+        opposite = 2;
+
+    const float *inward = ti + 4*opposite;
+    const float shift = project(normal, inward, 1) < 0 ? inc[3+opposite] : -inc[3+opposite];
+    for (int k = 0; k < 3; ++k) {
+        double delta = (double)center[k] - origin[k];
+        if (k == 1)
+            delta = (float)delta;
+        center[k] = (float)(delta + (double)shift * inward[k]);
+    }
+
+    /* Project the incident face onto the two remaining reference axes. */
+    const int x = face == 0 ? 1 : 0, y = face == 2 ? 1 : 2;
+    const int u = opposite == 0 ? 1 : 0, v = opposite == 2 ? 1 : 2;
+    const float *rx = tr + 4*x, *ry = tr + 4*y;
+    const float *iu = ti + 4*u, *iv = ti + 4*v;
+    const float cx = (float)face_dot(center, rx), cy = (float)face_dot(center, ry);
+    const float xu = (float)face_dot(iu, rx), xv = (float)face_dot(iv, rx);
+    const float yu = (float)face_dot(iu, ry), yv = (float)face_dot(iv, ry);
+    const double ux = (double)xu * inc[3+u], uy = (double)yu * inc[3+u];
+    const double vx = (double)xv * inc[3+v], vy = (float)(yv * inc[3+v]);
+    const float quad[8] = {
+        (float)(cx - ux - vx), (float)(cy - uy - vy),
+        (float)(cx - ux + vx), (float)(cy - uy + vy),
+        (float)(ux + vx + cx), (float)(uy + vy + cy),
+        (float)(ux + cx - vx), (float)(uy + cy - vy)
+    };
+    const float half[2] = {ref[3+x], ref[3+y]};
+    float clipped[16], points[8][3], depth[8];
+    const int count = fo2_clip_quad(half, quad, clipped, NULL);
+    if (!count)
+        return 0;
+
+    /* Invert the projection. The first coordinate rounds to float
+     * before the first offset is added, the other stays in double. */
+    const double det = (double)xu*yv - (double)xv*yu;
+    const double inverse = 1.0 / det;
+    const float a = (float)(xu*inverse), b = (float)(xv*inverse);
+    const float c = (float)(yu*inverse), d = (float)(yv*inverse);
+    int valid = 0;
+    for (int i = 0; i < count; ++i) {
+        const double dx = (double)clipped[2*i] - cx, dy = (double)clipped[2*i+1] - cy;
+        const float du = (float)(d*dx - b*dy);
+        const double dv = a*dy - c*dx;
+        for (int k = 0; k < 3; ++k) {
+            const float partial = (float)(center[k] + (double)du*iu[k]);
+            points[valid][k] = (float)(partial + dv*iv[k]);
+        }
+        const double penetration = ref[3+face] - face_dot(normal, points[valid]);
+        if (penetration >= 0) {
+            depth[valid] = (float)penetration;
+            clipped[2*valid] = clipped[2*i];
+            clipped[2*valid+1] = clipped[2*i+1];
+            ++valid;
+        }
+    }
+
+    int kept[8];
+    if (valid > limit) {
+        int deepest = 0;
+        for (int i = 1; i < valid; ++i)
+            if (depth[i] > depth[deepest])
+                deepest = i;
+        fo2_cull_points(valid, clipped, limit, deepest, kept, NULL);
+    }
+    const int written = valid > limit ? limit : valid;
+    for (int i = 0; i < written; ++i) {
+        const int index = valid > limit ? kept[i] : i;
+        for (int k = 0; k < 3; ++k) {
+            out[i].position[k] = origin[k] + points[index][k];
+            out[i].normal[k] = -axis.normal[k];
+        }
+        out[i].depth = depth[index];
+    }
+    return written;
+}
+
+int fo2_box_contacts(const float a[6], const float ta[16], const float b[6], const float tb[16],
+                     int limit, Fo2BoxContact out[8])
+{
+    const Fo2ContactAxis axis = fo2_box_contact_axis(a, ta, b, tb);
+    if (!axis.code)
+        return 0;
+    if (axis.code >= 8) {
+        out[0] = fo2_edge_contact(a, ta, b, tb, axis);
+        return 1;
+    }
+    if (axis.code <= 3)
+        return face_contacts(a, ta, b, tb, axis, limit, out);
+    return face_contacts(b, tb, a, ta, axis, limit, out);
+}
+
 int fo2_clip_quad(const float half[2], const float quad[8], float out[16], Fo2ClipTerms *terms)
 {
     Fo2ClipTerms local;

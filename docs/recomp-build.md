@@ -1213,7 +1213,7 @@ hinge and its limit motor, constraint rows, box overlap, sweep and prune, the co
 six unpackers and their two callers, the ray's test against the grid's box, cells against a rotated box, a triangle against a box, box contact clipping and culling, the joint solver's matrix, right-hand sides and impulse), the wheel, its tire and the car model's node update (`src/vehicle`, 7), a player's motion on the ground (`src/player`, 1)
 and the camera paths (`src/camera`, 7 functions at 9 addresses between `0x4CF710` and `0x4D0ED0`; two pairs are the
 same code on other fields). `src/README.md` explains them. `tests/math/check.py` runs their own tests; `--lift` compiles the
-lifted twin of each function from `build/gen/` and compares both bit for bit on 10,000 inputs (1,170,008 results including 10,000 box contact axis checks),
+lifted twin of each function from `build/gen/` and compares both bit for bit on 10,000 inputs (1,180,008 results including 10,000 box axis and 10,000 contact list checks),
 with the exe's `.rdata` and `.data` as guest memory, so constants and tables come from the same image.
 
 Both builds use 90 replacements listed in `tools/recomp/readable_targets.sh`. The table in

@@ -17,6 +17,22 @@ int main(void)
     other[1] = nextafterf(2, INFINITY);
     assert(fo2_box_contact_axis(box, identity, other, identity).code == 0);
 
+    /* A 45-degree rotation about Z leaves an octagon. The deepest
+     * contacts tie, so culling starts with the first output vertex. */
+    const float c = sqrtf(.5f);
+    const float turned[16] = {c, c, 0, 0, -c, c, 0, 0, 0, 0, 1, 0, 0, 0, 1.5f, 1};
+    Fo2BoxContact full[8], reduced[8];
+    assert(fo2_box_contacts(box, identity, box, turned, 8, full) == 8);
+    for (int i = 0; i < 8; ++i) {
+        assert(full[i].depth == .5f && full[i].normal[2] == -1);
+        assert(full[i].position[2] == .5f);
+    }
+    for (int limit = 1; limit < 8; ++limit) {
+        assert(fo2_box_contacts(box, identity, box, turned, limit, reduced) == limit);
+        for (int i = 0; i < 3; ++i)
+            assert(reduced[0].position[i] == full[0].position[i]);
+    }
+
     const float half[2] = {1, 1};
     float out[16];
     /* Four passes rotate the starting vertex four times. */

@@ -164,6 +164,16 @@ static void compare_contact_axis(int n, const float a[6], const float ta[16],
                                  const float b[6], const float tb[16])
 {
     static int hits[19];
+    /* Every limit from one to eight, with all eight vertices available. */
+    const float cube[6] = {0, 0, 0, 1, 1, 1};
+    const float c = sqrtf(.5f);
+    const float base[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    const float rotated[16] = {c, c, 0, 0, -c, c, 0, 0, 0, 0, 1, 0, 0, 0, 1.5f, 1};
+    if (n < 8) {
+        a = b = cube;
+        ta = base;
+        tb = rotated;
+    }
     reset_guest(ta, tb);
     g_ecx = OUT;
     g_eax = OUT + 24;
@@ -196,12 +206,17 @@ static void compare_contact_axis(int n, const float a[6], const float ta[16],
         compare_bytes("box contact axis", n, "normal", observed_normal,
                       axis.normal, sizeof axis.normal);
     }
-    if (axis.code >= 8) {
-        const Fo2BoxContact c = fo2_edge_contact(a, ta, b, tb, axis);
-        if (g_eax != 1) abort();
-        compare_bytes("box edge", n, "position", memory + CONTACTS, c.position, 12);
-        compare_bytes("box edge", n, "normal", memory + CONTACTS + 12, c.normal, 12);
-        compare_bytes("box edge", n, "depth", memory + CONTACTS + 48, &c.depth, 4);
+    Fo2BoxContact contacts[8];
+    const int count = fo2_box_contacts(a, ta, b, tb, 1 + n % 8, contacts);
+    if ((unsigned)count != g_eax) {
+        fprintf(stderr, "box contacts case %d: C %d, lift %u\n", n, count, g_eax);
+        exit(EXIT_FAILURE);
     }
-    ++comparisons;
+    for (int i = 0; i < count; ++i) {
+        const unsigned char *expected = memory + CONTACTS + 56*i;
+        compare_bytes("box contact", n, "position", expected, contacts[i].position, 12);
+        compare_bytes("box contact", n, "normal", expected + 12, contacts[i].normal, 12);
+        compare_bytes("box contact", n, "depth", expected + 48, &contacts[i].depth, 4);
+    }
+    comparisons += 2;
 }
