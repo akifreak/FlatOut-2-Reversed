@@ -89,3 +89,167 @@ void __wrap_sub_00572E60(void)
     }
     g_esp += 4;
 }
+
+/* Epilogue ADD ESP, 8 just before RET at the original esp - 8. */
+static void add_esp_8(uint32_t entry)
+{
+    g_flag_k = FK_ADD;
+    g_flag_a = entry - 8;
+    g_flag_b = 8;
+    g_flag_cf = entry - 8 > (uint32_t)-9;
+}
+
+/* 0x005720A0 and 0x00572250 share their loop and register use. */
+static void matrix_effects(uint32_t e)
+{
+    const uint32_t matrix = MEM32(e + 4), right = MEM32(e + 8);
+    const int count = (int)MEM32(e + 12);
+    MEM32(e - 12) = g_ebx;
+    MEM32(e - 16) = g_edi;
+    g_edx = matrix;
+    if (count > 0) {
+        MEM32(e - 20) = g_ebp;
+        MEM32(e - 24) = g_esi;
+        MEM32(e - 4) = count - 1;
+        MEM32(e - 8) = 0;
+        MEM32(e + 4) = g_edx = matrix + 0x24 * count;
+        MEM32(e + 8) = g_eax = right + 0x20 * count;
+        g_ecx += 8 + 0x20 * count;
+    }
+    add_esp_8(e);
+    g_esp = e + 4;
+}
+
+static void matrix_call(void (*fn)(Fo2SolverMatrixRow *, const Fo2ConstraintRow *,
+                                   const Fo2ConstraintRow *, int))
+{
+    const uint32_t e = g_esp;
+    fn((Fo2SolverMatrixRow *)ADDR(MEM32(e + 4)), (const Fo2ConstraintRow *)ADDR(g_ecx),
+       (const Fo2ConstraintRow *)ADDR(MEM32(e + 8)), (int)MEM32(e + 12));
+    matrix_effects(e);
+}
+
+void __wrap_sub_005720A0(void) { matrix_call(fo2_set_constraint_matrix); }
+void __wrap_sub_00572250(void) { matrix_call(fo2_add_constraint_matrix); }
+
+/* Both right-hand sides run a loop unrolled by four, then single rows. */
+typedef struct {
+    uint32_t blocks, done; /* blocks of four, rows in them */
+} Unrolled;
+
+static Unrolled unrolled(int count)
+{
+    const uint32_t blocks = count >= 4 ? (((uint32_t)count - 4) >> 2) + 1 : 0;
+    return (Unrolled){blocks, 4 * blocks};
+}
+
+/* The last flags of 0x00572420: DEC on the single-row counter after
+ * ADD EDX, 4, or the CMP that found no single rows left. */
+static void rhs_flags(int count, Unrolled u, uint32_t edx)
+{
+    if (count > 0 && (int)u.done < count) {
+        g_flag_k = FK_DEC;
+        g_flag_a = g_flag_b = 1;
+        g_flag_cf = edx < 4;
+    } else {
+        g_flag_k = FK_CMP;
+        g_flag_a = u.done;
+        g_flag_b = (uint32_t)count;
+        g_flag_cf = u.done < (uint32_t)count;
+    }
+}
+
+void __wrap_sub_00572420(void)
+{
+    const uint32_t e = g_esp, out = MEM32(e + 4), bias = MEM32(e + 8);
+    const int count = (int)MEM32(e + 16);
+    float scale;
+    memcpy(&scale, (void *)ADDR(e + 12), sizeof scale);
+    fo2_constraint_rhs((float *)ADDR(out), (const float *)ADDR(bias), scale, count,
+                       (const Fo2ConstraintRow *)ADDR(g_eax), (const Fo2ConstraintRow *)ADDR(g_ecx));
+    const Unrolled u = unrolled(count);
+    MEM32(e - 4) = g_ecx;
+    MEM32(e - 8) = g_ebx;
+    MEM32(e - 12) = g_ebp;
+    MEM32(e - 16) = g_esi;
+    MEM32(e - 20) = g_edi;
+    if (u.blocks) {
+        MEM32(e - 4) = g_ecx = u.done;
+        g_edx = out + 4 + 4 * u.done;
+    }
+    if (count > 0) {
+        g_eax += 0x20 * count;
+        if ((int)u.done < count)
+            g_edx = out + 4 * count;
+    }
+    rhs_flags(count, u, g_edx);
+    g_esp = e + 4;
+}
+
+void __wrap_sub_005725B0(void)
+{
+    const uint32_t e = g_esp, out = MEM32(e + 4), rows_a = MEM32(e + 8), bias = MEM32(e + 12);
+    const int count = (int)MEM32(e + 20);
+    float scale;
+    memcpy(&scale, (void *)ADDR(e + 16), sizeof scale);
+    fo2_constraint_rhs_pair((float *)ADDR(out), (const Fo2ConstraintRow *)ADDR(rows_a),
+                            (const float *)ADDR(bias), scale, count,
+                            (const Fo2ConstraintRow *)ADDR(g_eax), (const Fo2ConstraintRow *)ADDR(g_edx));
+    const Unrolled u = unrolled(count);
+    MEM32(e - 12) = g_ebx;
+    MEM32(e - 16) = g_ebp;
+    MEM32(e - 20) = g_esi;
+    MEM32(e - 24) = g_edi;
+    g_ecx = rows_a;
+    if (u.blocks) {
+        MEM32(e - 4) = 4 * u.blocks;
+        MEM32(e - 8) = bias - out;
+    }
+    if (count > 0) {
+        g_ecx += 0x20 * count;
+        g_edx += 0x20 * count;
+    }
+    add_esp_8(e);
+    g_esp = e + 4;
+}
+
+/* cdecl with EDI = count. The frame is aligned to 16 bytes below the saved
+ * EBP; its float locals hold sums, scaled results and copied body values. */
+void __wrap_sub_00572850(void)
+{
+    const uint32_t e = g_esp, body = MEM32(e + 4);
+    const int count = (int)g_edi;
+    const uint32_t lambda = MEM32(e + 16);
+    float scale;
+    memcpy(&scale, (void *)ADDR(e + 20), sizeof scale);
+    Fo2RigidBody *b = (Fo2RigidBody *)ADDR(body);
+    const uint32_t force_y = MEM32(body + 0xf4);
+    const Fo2ConstraintRow *applied = (const Fo2ConstraintRow *)ADDR(MEM32(e + 8));
+    const float block_x = fo2_apply_constraint_impulse(
+        b, (Fo2ConstraintRow *)ADDR(MEM32(e + 8)), (const Fo2ConstraintRow *)ADDR(MEM32(e + 12)),
+        (const float *)ADDR(lambda), scale, count);
+
+    const uint32_t s = (((e - 4) & ~15u) - 0x48) - 8;
+    MEM32(e - 4) = g_ebp;
+    MEM32(s + 4) = g_ebx;
+    MEM32(s) = g_esi;
+    const Unrolled u = unrolled(count);
+    if (u.blocks) {
+        MEM32(s + 0x14) = MEM32(lambda + 4 * (u.done - 1));
+        memcpy((void *)ADDR(s + 0x40), &block_x, sizeof block_x);
+    }
+    memcpy((void *)ADDR(s + 0x18), b->torque, sizeof b->torque);
+    MEM32(s + 0x28) = force_y;
+    memcpy((void *)ADDR(s + 0x2c), &b->force[2], sizeof(float));
+    memcpy((void *)ADDR(s + 0x30), applied->angular, sizeof applied->angular);
+    memcpy((void *)ADDR(s + 0x44), &applied->linear[1], 2 * sizeof(float));
+
+    g_eax = body;
+    g_edx = MEM32(body + 0x104);
+    g_ecx = MEM32(body + 0x108);
+    g_flag_k = FK_CMP;
+    g_flag_a = count > 0 ? (uint32_t)count : 0;
+    g_flag_b = (uint32_t)count;
+    g_flag_cf = g_flag_a < g_flag_b;
+    g_esp = e + 4;
+}

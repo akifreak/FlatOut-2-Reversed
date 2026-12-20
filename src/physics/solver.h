@@ -1,6 +1,8 @@
 #ifndef FO2_PHYSICS_SOLVER_H
 #define FO2_PHYSICS_SOLVER_H
 
+#include "physics/dynamics.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -29,6 +31,32 @@ void fo2_apply_inverse_mass(Fo2ConstraintRow **dst, const Fo2ConstraintRow **src
 Fo2ScaledMass fo2_apply_scaled_inverse_mass(Fo2ConstraintRow **dst, const Fo2ConstraintRow **src,
                                            int count, float inverse_mass,
                                            const float inverse_inertia[16], float scale);
+
+/* The solver's system matrix has up to six rows of eight floats. */
+typedef float Fo2SolverMatrixRow[8];
+
+/* 0x005720A0 sets and 0x00572250 adds matrix[i][j] = matrix[j][i] =
+ * left[i] . right[j] for j >= i. The solver passes the rows weighted by
+ * the inverse mass as left and the plain Jacobian rows as right. */
+void fo2_set_constraint_matrix(Fo2SolverMatrixRow *matrix, const Fo2ConstraintRow *left,
+                               const Fo2ConstraintRow *right, int count);
+void fo2_add_constraint_matrix(Fo2SolverMatrixRow *matrix, const Fo2ConstraintRow *left,
+                               const Fo2ConstraintRow *right, int count);
+
+/* out[i] = scale * bias[i] - rows[i] . velocity, for one or two bodies.
+ * The second form takes both bodies' velocities as one pair of rows. */
+void fo2_constraint_rhs(float *out, const float *bias, float scale, int count,
+                        const Fo2ConstraintRow *rows, const Fo2ConstraintRow *velocity);
+void fo2_constraint_rhs_pair(float *out, const Fo2ConstraintRow *rows_a, const float *bias, float scale,
+                             int count, const Fo2ConstraintRow velocity[2],
+                             const Fo2ConstraintRow *rows_b);
+
+/* Add scale * sum(lambda[i] * rows[i]) to the body's force and torque and
+ * store the added values in applied. The guest keeps the force's x in a
+ * float local during the last block of four rows; that value is returned. */
+float fo2_apply_constraint_impulse(Fo2RigidBody *body, Fo2ConstraintRow *applied,
+                                  const Fo2ConstraintRow *rows, const float *lambda, float scale,
+                                  int count);
 
 #ifdef __cplusplus
 }

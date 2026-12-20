@@ -1199,18 +1199,18 @@ online, never on LAN: a LAN lobby of 9 or more showed the first 8 only.
 
 ## Readable source in the game (src/, tests/math, tools/recomp/readable.sh, pcrecomp patch 0017)
 
-`src/` holds hand-written C11 for 69 game functions: the 3D math (`src/math`, 22 functions between `0x529F30`
-and `0x52AEA0`), the rigid-body physics (`src/physics`, 43 between `0x564240` and `0x572E60`: bodies, joints,
+`src/` holds hand-written C11 for 74 game functions: the 3D math (`src/math`, 22 functions between `0x529F30`
+and `0x52AEA0`), the rigid-body physics (`src/physics`, 48 between `0x564240` and `0x572E60`: bodies, joints,
 hinge and its limit motor, constraint rows, box overlap, sweep and prune, the collision mesh's packed triangles:
-six unpackers and their two callers) and the wheel (`src/vehicle`, 4).
+six unpackers and their two callers, the joint solver's matrix, right-hand sides and impulse) and the wheel (`src/vehicle`, 4).
 `src/README.md` explains them in German. `tests/math/check.py` runs their own tests; `--lift` compiles the
-lifted twin of each function from `build/gen/` and compares both bit for bit on 10,000 inputs (950,008 results),
+lifted twin of each function from `build/gen/` and compares both bit for bit on 10,000 inputs (1,000,008 results),
 with the exe's `.rdata` and `.data` as guest memory, so constants and tables come from the same image.
 
-Both builds use 69 replacements listed in `tools/recomp/readable_targets.sh`. The table in
+Both builds use 74 replacements listed in `tools/recomp/readable_targets.sh`. The table in
 `src/README.md` maps each address to the C implementation. Linker `--wrap` redirects undefined references.
 When caller and callee share a translation unit, the compiler can bind or inline the lifted function
-before the linker sees the call. For example, all direct calls to the three solver helpers are in
+before the linker sees the call. For example, all direct calls to the eight solver helpers are in
 `recomp_0022.c` alongside their definitions in the current lift.
 
 Before compiling, `readable_guest.py` removes the selected definitions from copies of affected units
@@ -1218,7 +1218,7 @@ under each platform's `guest-obj/readable/`. This keeps the calls external and l
 intact for comparison. The `host` build also refreshes affected guest objects when the list changes.
 An unchanged copy keeps its timestamp.
 
-`check.py --lift` runs 877,500 adapter checks. It restores the same CPU state, stack, object bytes
+`check.py --lift` runs 927,500 adapter checks. It restores the same CPU state, stack, object bytes
 and free-list head before each adapter call. Tests include overlapping matrix operands, all four
 word alignments of the solver stack, all four x87 rounding modes for the sweep markers and list
 nodes on either side of the sentinel address. The sweep query in the game checks its limit after
@@ -1230,6 +1230,12 @@ symbols to check that each adapter replaced its lifted definition. With `--sanit
 also check the lifted reference and the adapters under AddressSanitizer and UndefinedBehaviorSanitizer.
 This caught an eight-byte store at `0x56E26E` on a four-byte boundary. The guest memory access
 types now allow unaligned loads and stores on x86 hosts as well.
+
+The joint solver's impulse (`0x572850`) sums lambda times the Jacobian rows in a loop unrolled by four. Its x
+sum stays on the x87 stack except in the middle of each block, while y and z pass through float locals at other
+steps; `fo2_apply_constraint_impulse` repeats that pattern and returns the spilled x, which the adapter writes
+to the guest frame. `compare_solver.inc` runs all five new solver functions with 0 to 8 rows and negative
+counts; dropping a single float rounding in the C fails the comparison.
 
 The two callers of the triangle unpackers (`0x56D3D0`, `0x56D490`) call through the table at `0x69BD28`. In
 `compare_triangles.inc` the lifted callers resolve that table to the lifted unpackers. The adapters let the C

@@ -64,3 +64,152 @@ Fo2ScaledMass fo2_apply_scaled_inverse_mass(Fo2ConstraintRow **dst, const Fo2Con
     fo2_apply_inverse_mass(dst, src, count, scaled.inverse_mass, scaled.inertia);
     return scaled;
 }
+
+_Static_assert(sizeof(Fo2SolverMatrixRow) == 32, "matrix rows must be 32 bytes");
+
+/* Six products, summed in order and rounded once by the caller. */
+static double row_dot(const Fo2ConstraintRow *a, const Fo2ConstraintRow *b)
+{
+    double sum = (double)a->linear[0] * b->linear[0];
+    sum += (double)a->linear[1] * b->linear[1];
+    sum += (double)a->linear[2] * b->linear[2];
+    sum += (double)a->angular[0] * b->angular[0];
+    sum += (double)a->angular[1] * b->angular[1];
+    sum += (double)a->angular[2] * b->angular[2];
+    return sum;
+}
+
+/* 0x005720A0. ECX holds left; the matrix, right and count are stack
+ * arguments in that order. */
+void fo2_set_constraint_matrix(Fo2SolverMatrixRow *matrix, const Fo2ConstraintRow *left,
+                               const Fo2ConstraintRow *right, int count)
+{
+    for (int i = 0; i < count; ++i) {
+        for (int j = i; j < count; ++j) {
+            const float value = (float)row_dot(&right[j], &left[i]);
+            matrix[j][i] = value;
+            matrix[i][j] = value;
+        }
+    }
+}
+
+/* 0x00572250. Like 0x005720A0, but adds to both halves. The upper half is
+ * updated first, so each diagonal entry receives the value twice. */
+void fo2_add_constraint_matrix(Fo2SolverMatrixRow *matrix, const Fo2ConstraintRow *left,
+                               const Fo2ConstraintRow *right, int count)
+{
+    for (int i = 0; i < count; ++i) {
+        for (int j = i; j < count; ++j) {
+            const double value = row_dot(&right[j], &left[i]);
+            matrix[i][j] = (float)(matrix[i][j] + value);
+            matrix[j][i] = (float)(matrix[j][i] + value);
+        }
+    }
+}
+
+/* Subtract the six products of one row, in order. */
+static double subtract_row(double value, const Fo2ConstraintRow *row, const Fo2ConstraintRow *velocity)
+{
+    value -= (double)row->linear[0] * velocity->linear[0];
+    value -= (double)row->linear[1] * velocity->linear[1];
+    value -= (double)row->linear[2] * velocity->linear[2];
+    value -= (double)row->angular[0] * velocity->angular[0];
+    value -= (double)row->angular[1] * velocity->angular[1];
+    value -= (double)row->angular[2] * velocity->angular[2];
+    return value;
+}
+
+/* 0x00572420. EAX holds rows and ECX the velocity; out, bias, scale and
+ * count are stack arguments. */
+void fo2_constraint_rhs(float *out, const float *bias, float scale, int count,
+                        const Fo2ConstraintRow *rows, const Fo2ConstraintRow *velocity)
+{
+    for (int i = 0; i < count; ++i)
+        out[i] = (float)subtract_row((double)scale * bias[i], &rows[i], velocity);
+}
+
+/* 0x005725B0. EAX holds the velocity pair and EDX the second body's rows;
+ * out, rows_a, bias, scale and count are stack arguments. */
+void fo2_constraint_rhs_pair(float *out, const Fo2ConstraintRow *rows_a, const float *bias, float scale,
+                             int count, const Fo2ConstraintRow velocity[2],
+                             const Fo2ConstraintRow *rows_b)
+{
+    for (int i = 0; i < count; ++i) {
+        const double value = subtract_row((double)scale * bias[i], &rows_a[i], &velocity[0]);
+        out[i] = (float)subtract_row(value, &rows_b[i], &velocity[1]);
+    }
+}
+
+typedef struct {
+    double x; /* kept on the x87 stack */
+    float y, z;
+    float block_x; /* x in a float local in the middle of each block */
+} ImpulseSum;
+
+/* One half (linear or angular) of sum(lambda[i] * rows[i]), with the
+ * roundings of the exe's loop unrolled by four: x stays on the x87 stack
+ * except in the middle of each block, y and z go through float locals. */
+static ImpulseSum impulse_sum(const Fo2ConstraintRow *rows, const float *lambda, int count, int angular)
+{
+    ImpulseSum s = {0.0, 0.0f, 0.0f, 0.0f};
+#define AXIS(i) (angular ? rows[i].angular : rows[i].linear)
+    int i = 0;
+    for (; i + 4 <= count; i += 4) {
+        const float *r0 = AXIS(i), *r1 = AXIS(i + 1), *r2 = AXIS(i + 2), *r3 = AXIS(i + 3);
+        const double l0 = lambda[i], l1 = lambda[i + 1], l2 = lambda[i + 2], l3 = lambda[i + 3];
+        s.x += l0 * r0[0];
+        double y = s.y + l0 * r0[1];
+        s.z = (float)(s.z + l0 * r0[2]);
+
+        float x = (float)(s.x + l1 * r1[0]);
+        y += l1 * r1[1];
+        const double z = s.z + l1 * r1[2];
+
+        x = (float)(x + l2 * r2[0]);
+        s.y = (float)(y + l2 * r2[1]);
+        s.z = (float)(z + l2 * r2[2]);
+
+        s.block_x = x;
+        s.x = x + l3 * r3[0];
+        s.y = (float)(s.y + l3 * r3[1]);
+        s.z = (float)(s.z + l3 * r3[2]);
+    }
+    for (; i < count; ++i) {
+        const float *r = AXIS(i);
+        const double l = lambda[i];
+        s.x += l * r[0];
+        s.y = (float)(s.y + l * r[1]);
+        s.z = (float)(s.z + l * r[2]);
+    }
+#undef AXIS
+    return s;
+}
+
+/* 0x00572850. EDI holds count; body, applied, rows, lambda and scale are
+ * stack arguments. The force's x adds the unrounded product, all other
+ * components add the rounded values stored in applied. */
+float fo2_apply_constraint_impulse(Fo2RigidBody *body, Fo2ConstraintRow *applied,
+                                  const Fo2ConstraintRow *rows, const float *lambda, float scale,
+                                  int count)
+{
+    const ImpulseSum linear = impulse_sum(rows, lambda, count, 0);
+    const double force_x = linear.x * scale;
+    const float pad = (float)((double)scale * 0.0);
+    applied->linear[0] = (float)force_x;
+    applied->linear[1] = (float)((double)linear.y * scale);
+    applied->linear[2] = (float)((double)linear.z * scale);
+    applied->linear_pad = pad;
+
+    const ImpulseSum angular = impulse_sum(rows, lambda, count, 1);
+    applied->angular[0] = (float)(angular.x * scale);
+    applied->angular[1] = (float)((double)angular.y * scale);
+    applied->angular[2] = (float)((double)angular.z * scale);
+    applied->angular_pad = pad;
+
+    body->force[0] = (float)(force_x + body->force[0]);
+    body->force[1] = (float)((double)body->force[1] + applied->linear[1]);
+    body->force[2] = (float)((double)body->force[2] + applied->linear[2]);
+    for (int k = 0; k < 3; ++k)
+        body->torque[k] = (float)((double)body->torque[k] + applied->angular[k]);
+    return linear.block_x;
+}

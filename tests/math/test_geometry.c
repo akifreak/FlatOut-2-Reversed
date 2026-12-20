@@ -59,8 +59,51 @@ static void test_scaling_order(void)
     check_vector(output.angular, 0x1.24dd2ep+1f, 0, 0);
 }
 
+static void test_system(void)
+{
+    const Fo2ConstraintRow left[2] = {{{1, 2, 0}, 0, {0, 0, 1}, 0}, {{0, 1, 0}, 0, {2, 0, 0}, 0}};
+    const Fo2ConstraintRow right[2] = {{{3, 0, 0}, 0, {0, 0, 4}, 0}, {{1, 1, 1}, 0, {1, 1, 1}, 0}};
+    Fo2SolverMatrixRow matrix[2];
+    for (int i = 0; i < 16; ++i)
+        matrix[i / 8][i % 8] = -1;
+    fo2_set_constraint_matrix(matrix, left, right, 2);
+    assert(matrix[0][0] == 7 && matrix[0][1] == 4 && matrix[1][0] == 4 && matrix[1][1] == 3);
+    assert(matrix[0][2] == -1 && matrix[1][7] == -1);
+    /* The diagonal receives the added value twice. */
+    fo2_add_constraint_matrix(matrix, left, right, 2);
+    assert(matrix[0][0] == 21 && matrix[0][1] == 8 && matrix[1][0] == 8 && matrix[1][1] == 9);
+
+    const Fo2ConstraintRow velocity[2] = {{{1, 1, 1}, 0, {1, 1, 1}, 0}, {{1, 0, 0}, 0, {0, 0, 1}, 0}};
+    const float bias[2] = {10, 20};
+    float out[3] = {-1, -1, -1};
+    fo2_constraint_rhs(out, bias, 2, 2, left, &velocity[0]);
+    assert(out[0] == 16 && out[1] == 37 && out[2] == -1);
+    fo2_constraint_rhs_pair(out, left, bias, 2, 2, velocity, right);
+    assert(out[0] == 9 && out[1] == 35 && out[2] == -1);
+
+    Fo2RigidBody body = {0};
+    body.force[0] = body.force[1] = body.force[2] = 1;
+    Fo2ConstraintRow applied;
+    const float lambda[5] = {1, 2, 1, 1, 1};
+    fo2_apply_constraint_impulse(&body, &applied, left, lambda, 0.5f, 2);
+    check_vector(applied.linear, 0.5f, 2, 0);
+    check_vector(applied.angular, 2, 0, 0.5f);
+    assert(applied.linear_pad == 0 && applied.angular_pad == 0);
+    check_vector(body.force, 1.5f, 3, 1);
+    check_vector(body.torque, 2, 0, 0.5f);
+
+    /* Five rows: one block of four and one single row. */
+    const Fo2ConstraintRow ones[5] = {velocity[0], velocity[0], velocity[0], velocity[0], velocity[0]};
+    const float unit[5] = {1, 1, 1, 1, 1};
+    body = (Fo2RigidBody){0};
+    fo2_apply_constraint_impulse(&body, &applied, ones, unit, 1, 5);
+    check_vector(body.force, 5, 5, 5);
+    check_vector(body.torque, 5, 5, 5);
+}
+
 int main(void)
 {
+    test_system();
     test_gyroscopic_torque();
     test_rows();
     test_scaling_order();
