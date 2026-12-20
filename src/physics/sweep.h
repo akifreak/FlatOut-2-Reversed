@@ -23,6 +23,43 @@ typedef struct {
     uint32_t handle;
 } Fo2SweepBox;
 
+/* Each overlapping pair belongs to two address-sorted lists. The links
+ * contain 32-bit addresses relative to the same arena as the boxes. */
+typedef struct {
+    uint32_t tagged_other, next, prev;
+} Fo2PairLink;
+
+typedef struct {
+    uint32_t next_free;
+    Fo2PairLink links[2];
+} Fo2SweepPair;
+
+typedef struct {
+    int32_t position;
+    uint32_t prev, next, tagged_box;
+} Fo2SweepEndpoint;
+
+typedef struct {
+    Fo2SweepEndpoint endpoints[2][2]; /* axis, then lower/upper */
+    int32_t bounds[3][2];            /* center, half extent */
+    uint32_t first_pair, pair_count;
+} Fo2SweepProxy;
+
+typedef struct {
+    unsigned char *base; /* address zero in the guest, start of the arena in tests */
+    uint32_t *free_head;
+} Fo2PairStorage;
+
+/* Search the shorter list first. On a miss, link is the first larger
+ * entry or zero at the end. On a hit, pair is the recycled record. */
+typedef struct {
+    uint32_t other, link, last_other, pair;
+    bool opposite_has_next;
+} Fo2PairRemoval;
+
+Fo2PairRemoval fo2_sweep_remove_pair(Fo2PairStorage storage, uint32_t a, uint32_t b);
+void fo2_sweep_clear_pairs(Fo2PairStorage storage, uint32_t box);
+
 typedef struct Fo2SweepNode {
     int32_t position;
     struct Fo2SweepNode *prev, *next;

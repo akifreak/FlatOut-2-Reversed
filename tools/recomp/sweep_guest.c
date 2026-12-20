@@ -81,11 +81,7 @@ void __wrap_sub_0056E4E0(void)
 }
 
 typedef uint32_t SweepLink;
-typedef struct {
-    int32_t position;
-    SweepLink prev, next;
-    uint32_t tagged_box;
-} GuestSweepNode;
+typedef Fo2SweepEndpoint GuestSweepNode;
 
 static GuestSweepNode *sweep_node(SweepLink link)
 {
@@ -351,4 +347,66 @@ void __wrap_sub_00562DA0(void)
     g_flag_b = 0x38;
     g_flag_cf = g_flag_a + 0x38 < g_flag_a;
     g_esp = e + 4;
+}
+
+static Fo2PairStorage pair_storage(uint32_t grid)
+{
+    return (Fo2PairStorage){(unsigned char *)ADDR(0), (uint32_t *)ADDR(grid + 0x858)};
+}
+
+void __wrap_sub_0056F1F0(void)
+{
+    const uint32_t sp = g_esp;
+    MEM32(sp - 4) = g_ebx;
+    MEM32(sp - 8) = g_edi;
+    Fo2PairStorage storage = pair_storage(MEM32(sp + 4));
+    const uint32_t old_head = *storage.free_head;
+    const Fo2PairRemoval r = fo2_sweep_remove_pair(storage, g_eax, g_edx);
+    g_edx = r.other;
+    g_flag_cf = 0;
+    if (r.pair) {
+        MEM32(sp - 12) = g_esi;
+        if (r.opposite_has_next)
+            MEM32(sp - 16) = g_ebp;
+        g_eax = old_head;
+        g_ecx = r.pair;
+        g_flag_k = FK_DEC;
+        g_flag_a = MEM32(r.other + 0x5c) + 1u;
+        g_flag_b = 1;
+    } else {
+        g_eax = r.link;
+        g_ecx = r.last_other;
+        g_flag_k = r.link ? FK_CMP : FK_TEST;
+        g_flag_a = r.link ? r.last_other : 0;
+        g_flag_b = r.link ? r.other : 0;
+    }
+    g_esp += 8;
+}
+
+void __wrap_sub_0056E7F0(void)
+{
+    const uint32_t sp = g_esp, box = MEM32(sp + 4);
+    Fo2PairStorage storage = pair_storage(g_eax);
+    MEM32(sp - 4) = g_ebx;
+    MEM32(sp - 8) = g_ebp;
+    MEM32(sp - 12) = g_edi;
+    MEM32(sp - 16) = RECOMP_RETADDR;
+    MEM32(sp - 20) = g_esi;
+    for (unsigned i = 0; i < 4; ++i) {
+        const uint32_t endpoint = box + i * sizeof(Fo2SweepEndpoint);
+        g_ecx = sweep_node(endpoint)->next;
+        sweep_remove(axis_head(g_eax, i / 2), endpoint);
+    }
+    const bool had_pairs = MEM32(box + 0x58) != 0;
+    fo2_sweep_clear_pairs(storage, box);
+    if (had_pairs) {
+        MEM32(sp - 16) = g_esi;
+        g_ecx = MEM32(*storage.free_head);
+        g_flag_k = FK_TEST;
+    } else {
+        g_flag_k = FK_CMP;
+    }
+    g_eax = g_edx = 0;
+    g_flag_a = g_flag_b = g_flag_cf = 0;
+    g_esp += 8;
 }

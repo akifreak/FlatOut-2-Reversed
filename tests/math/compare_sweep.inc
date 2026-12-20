@@ -30,8 +30,69 @@ static void check_sweep_list(const Fo2Sweep *grid, int axis, int n)
     ++comparisons;
 }
 
+/* Enumerate the 1024 possible overlap graphs on five boxes. Appending
+ * edges in lexicographic order keeps each neighbor list sorted. */
+static void compare_sweep_pairs(int n, const float left[16], const float right[16])
+{
+    enum { BOXES = GRID + 0x900, PAIRS = GRID + 0xc00, END = GRID + 0xe00 };
+    uint32_t box[5], tail[5] = {0};
+    memset(memory + GRID, 0, END - GRID);
+    MEM32(GRID + 0x858) = n & 1 ? END - 32 : 0;
+    for (unsigned i = 0; i < 5; ++i)
+        box[i] = BOXES + 0x80 * i;
+    unsigned bit = 0;
+    for (unsigned i = 0; i < 5; ++i) {
+        for (unsigned j = i + 1; j < 5; ++j, ++bit) {
+            if (!(n & (1 << bit))) continue;
+            uint32_t pair = PAIRS + bit * 28;
+            for (unsigned side = 0; side < 2; ++side) {
+                unsigned owner = side ? j : i;
+                uint32_t link = pair + 4 + side * 12;
+                MEM32(link) = box[side ? i : j] | side;
+                MEM32(link + 8) = tail[owner];
+                if (tail[owner]) MEM32(tail[owner] + 4) = link;
+                else MEM32(box[owner] + 0x58) = link;
+                tail[owner] = link;
+                ++MEM32(box[owner] + 0x5c);
+            }
+        }
+    }
+
+    reset_guest(left, right);
+    g_ebx = 0x13572468;
+    g_ebp = 0x76543210;
+    g_esi = 0x12345678;
+    g_edi = 0x9abcdef0;
+    memset(memory + STACK - 24, 0x5a, 24);
+    const unsigned i = (unsigned)n % 5, j = (i + 1 + (unsigned)n / 5 % 4) % 5;
+    g_eax = box[i];
+    g_edx = box[j];
+    MEM32(STACK + 4) = GRID;
+    check_adapter("remove sweep pair", n, sub_0056F1F0, __wrap_sub_0056F1F0, GRID, END - GRID);
+
+    /* Each axis starts with a lower and upper endpoint. Vary whether
+     * unrelated nodes precede and follow the retiring box. */
+    for (unsigned axis = 0; axis < 2; ++axis) {
+        uint32_t lower = box[i] + axis * 32, upper = lower + 16;
+        uint32_t prev = n & (1 << axis) ? GRID + 0x48 + axis * 32 : 0;
+        uint32_t next = n & (4 << axis) ? GRID + 0x58 + axis * 32 : 0;
+        MEM32(GRID + 0x40 + axis * 4) = prev ? prev : lower;
+        if (prev) MEM32(prev + 8) = lower;
+        MEM32(lower + 4) = prev;
+        MEM32(lower + 8) = upper;
+        MEM32(upper + 4) = lower;
+        MEM32(upper + 8) = next;
+        if (next) MEM32(next + 4) = upper;
+    }
+    g_esp = STACK;
+    g_eax = GRID;
+    MEM32(STACK + 4) = box[i];
+    check_adapter("remove sweep box", n, sub_0056E7F0, __wrap_sub_0056E7F0, GRID, END - GRID);
+}
+
 static void compare_sweep(int n, const float left[16], const float right[16])
 {
+    compare_sweep_pairs(n, left, right);
     float out[6];
     reset_guest(left, right);
     const uint32_t bounds = n % 2 ? RIGHT : OUT;

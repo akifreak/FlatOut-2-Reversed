@@ -12,9 +12,53 @@ static void check_bounds(void)
     assert(bounds[3] == 15 && bounds[4] == 8 && bounds[5] == 6);
 }
 
+static void check_pairs(void)
+{
+    /* A -- B -- C. The two links in B's list live on opposite sides
+     * of their respective pairs. The pool already holds a spare. */
+    typedef struct {
+        uint32_t head;
+        Fo2SweepProxy a, b, c;
+        Fo2SweepPair ab, bc, spare;
+    } Scene;
+    enum {
+        A = offsetof(Scene, a), B = offsetof(Scene, b), C = offsetof(Scene, c),
+        AB = offsetof(Scene, ab), BC = offsetof(Scene, bc), SPARE = offsetof(Scene, spare),
+        AB0 = offsetof(Scene, ab.links[0]), AB1 = offsetof(Scene, ab.links[1]),
+        BC0 = offsetof(Scene, bc.links[0]), BC1 = offsetof(Scene, bc.links[1])
+    };
+    Scene scene = {
+        .head = SPARE,
+        .a = {.first_pair = AB0, .pair_count = 1},
+        .b = {.first_pair = AB1, .pair_count = 2},
+        .c = {.first_pair = BC1, .pair_count = 1},
+        .ab.links = {{B, 0, 0}, {A | 1, BC0, 0}},
+        .bc.links = {{C, 0, AB1}, {B | 1, 0, 0}},
+    };
+    Fo2PairStorage storage = {(unsigned char *)&scene, &scene.head};
+    assert(!fo2_sweep_remove_pair(storage, A, C).pair && scene.head == SPARE);
+    Scene full = scene;
+    Fo2PairRemoval removed = fo2_sweep_remove_pair(storage, B, A);
+    assert(removed.pair == AB && removed.other == B && removed.opposite_has_next);
+    assert(scene.a.first_pair == 0 && scene.a.pair_count == 0);
+    assert(scene.b.first_pair == BC0 && scene.b.pair_count == 1 && scene.bc.links[0].prev == 0);
+    assert(scene.head == AB && scene.ab.next_free == SPARE);
+    assert(!fo2_sweep_remove_pair(storage, B, A).pair);
+    assert(fo2_sweep_remove_pair(storage, C, B).pair == BC);
+    assert(scene.head == BC && scene.bc.next_free == AB);
+    assert(scene.b.first_pair == 0 && scene.c.first_pair == 0);
+
+    scene = full;
+    fo2_sweep_clear_pairs(storage, B);
+    assert(!scene.a.first_pair && !scene.b.first_pair && !scene.c.first_pair);
+    assert(!scene.a.pair_count && !scene.b.pair_count && !scene.c.pair_count);
+    assert(scene.head == BC && scene.bc.next_free == AB && scene.ab.next_free == SPARE);
+}
+
 int main(void)
 {
     check_bounds();
+    check_pairs();
     Fo2Sweep grid;
     fo2_sweep_init(&grid);
     assert(fo2_sweep_marker(&grid, 1, -1000000) == &grid.markers[1][0]);

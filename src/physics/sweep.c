@@ -66,7 +66,7 @@ void fo2_sweep_init_rounded(Fo2Sweep *grid, Fo2SweepRound round_value)
 {
     *grid = (Fo2Sweep){
         .transform = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1},
-        .pair_size = 28, .pair_capacity = 2048, .unknown_86c = 1,
+        .pair_size = sizeof(Fo2SweepPair), .pair_capacity = 2048, .unknown_86c = 1,
     };
     fo2_sweep_reset_rounded(grid, 768, round_value);
 }
@@ -156,4 +156,80 @@ uint32_t fo2_sweep_query(Fo2Sweep *grid, uint32_t *handles, uint32_t capacity,
     Fo2SweepNode *marker = fo2_sweep_marker(grid, 0, region.start);
     Fo2SweepNode *node = fo2_sweep_find(grid, 0, marker, region.start);
     return sweep_collect(node, &region, handles, capacity).count;
+}
+
+_Static_assert(sizeof(Fo2SweepPair) == 28, "pair pool stride");
+_Static_assert(offsetof(Fo2SweepProxy, first_pair) == 0x58, "first pair link");
+
+static Fo2SweepProxy *proxy(Fo2PairStorage storage, uint32_t address)
+{
+    return (Fo2SweepProxy *)(storage.base + address);
+}
+
+static Fo2PairLink *pair_link(Fo2PairStorage storage, uint32_t address)
+{
+    return (Fo2PairLink *)(storage.base + address);
+}
+
+static void unlink_pair(Fo2PairStorage storage, Fo2SweepProxy *box, const Fo2PairLink *link)
+{
+    if (link->next)
+        pair_link(storage, link->next)->prev = link->prev;
+    if (link->prev)
+        pair_link(storage, link->prev)->next = link->next;
+    else
+        box->first_pair = link->next;
+    --box->pair_count;
+}
+
+/* Bit zero tells which of the two links we followed. The other link
+ * belongs to the box at the remaining address bits. */
+static uint32_t recycle_pair(Fo2PairStorage storage, uint32_t address, bool *opposite_has_next)
+{
+    const uint32_t tag = pair_link(storage, address)->tagged_other;
+    const unsigned side = tag & 1;
+    const uint32_t record = address - offsetof(Fo2SweepPair, links) - side * sizeof(Fo2PairLink);
+    Fo2SweepPair *pair = (Fo2SweepPair *)(storage.base + record);
+    Fo2PairLink *opposite = &pair->links[1 - side];
+    if (opposite_has_next)
+        *opposite_has_next = opposite->next != 0;
+    unlink_pair(storage, proxy(storage, tag & ~1u), opposite);
+    pair->next_free = *storage.free_head;
+    *storage.free_head = record;
+    return record;
+}
+
+/* 0x0056F1F0. Equal lengths keep the caller's order. */
+Fo2PairRemoval fo2_sweep_remove_pair(Fo2PairStorage storage, uint32_t a, uint32_t b)
+{
+    Fo2SweepProxy *box = proxy(storage, a);
+    Fo2PairRemoval result = {.other = b, .last_other = proxy(storage, b)->pair_count};
+    if ((int32_t)box->pair_count > (int32_t)result.last_other) {
+        box = proxy(storage, b);
+        result.other = a;
+    }
+    result.link = box->first_pair;
+    while (result.link) {
+        const Fo2PairLink *link = pair_link(storage, result.link);
+        result.last_other = link->tagged_other & ~1u;
+        if (result.last_other > result.other)
+            break;
+        if (result.last_other == result.other) {
+            unlink_pair(storage, box, link);
+            result.pair = recycle_pair(storage, result.link, &result.opposite_has_next);
+            break;
+        }
+        result.link = link->next;
+    }
+    return result;
+}
+
+/* Pair teardown in 0x0056E7F0. The retiring box needs no intermediate
+ * repairs. Walk its old chain, unlinking only the surviving partners. */
+void fo2_sweep_clear_pairs(Fo2PairStorage storage, uint32_t address)
+{
+    Fo2SweepProxy *box = proxy(storage, address);
+    for (uint32_t link = box->first_pair; link; link = pair_link(storage, link)->next)
+        recycle_pair(storage, link, NULL);
+    box->first_pair = box->pair_count = 0;
 }

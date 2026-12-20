@@ -1,9 +1,9 @@
 # Readable game code
 
-This directory holds 94 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
+This directory holds 96 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
 [math/](math/), the rigid-body physics under [physics/](physics/), the wheel, its tire and the car model under
 [vehicle/](vehicle/) and the camera paths under [camera/](camera/). For the same inputs, every function returns a bit-exact copy of
-the result of the generated code in `build/gen/`. The tests check this. All 94 functions
+the result of the generated code in `build/gen/`. The tests check this. All 96 functions
 replace their generated twin in the game.
 The generated code serves as the reference
 and can be overwritten by any new run of `lift.sh`.
@@ -66,7 +66,7 @@ names its address in the comment above it.
 | [overlap.c](physics/overlap.c) | 3 | `0x00562BB0`–`0x0056D830` | Do two rotated boxes overlap? Grid cells or a triangle against a rotated box |
 | [ray.c](physics/ray.c) | 1 | `0x0056AAD0` | Does a ray hit the box around a range of grid cells? |
 | [triangles.c](physics/triangles.c) | 8 | `0x0056CE10`–`0x0056D490` | Unpack the packed triangles of a collision mesh |
-| [sweep.c](physics/sweep.c) | 8 | `0x0056D6D0`–`0x0056F060` | Sorted lists for finding nearby objects quickly |
+| [sweep.c](physics/sweep.c) | 10 | `0x0056D6D0`–`0x0056F1F0` | Sorted endpoints and overlapping box pairs |
 | [solver.c](physics/solver.c) | 8 | `0x005720A0`–`0x00572E60` | The solver's system of equations and its helper calculations |
 | [wheel.c](vehicle/wheel.c) | 4 | `0x0044D940`–`0x0044DFA0` | Wheel: setup, reset, rotation, gravity |
 | [tire.c](vehicle/tire.c) | 2 | `0x0044E0F0`–`0x0044F080` | Tire forces from slip and load, the wheel's spin |
@@ -80,7 +80,7 @@ from the handling files. Fields whose meaning is still unclear are named
 
 ## Linked into the game
 
-Linux and Windows link in the 94 functions from
+Linux and Windows link in the 96 functions from
 [readable_targets.sh](../tools/recomp/readable_targets.sh). The adapters in
 [rotation_guest.c](../tools/recomp/rotation_guest.c),
 [matrix_guest.c](../tools/recomp/matrix_guest.c),
@@ -163,7 +163,9 @@ keep using the complete files from `build/gen/`.
 | `0x0056E180`, `0x0056E210` | `fo2_sweep_init_rounded`, `fo2_sweep_reset_rounded` |
 | `0x0056E2F0` | `fo2_sweep_region`, `sweep_collect` |
 | `0x0056E480`, `0x0056E4E0` | `sweep_find`, `fo2_sweep_marker_index` |
+| `0x0056E7F0` | `sweep_remove` on both axes and `fo2_sweep_clear_pairs` |
 | `0x0056EFB0`, `0x0056F060` | `sweep_insert`, `sweep_remove` |
+| `0x0056F1F0` | `fo2_sweep_remove_pair` |
 | `0x005720A0`, `0x00572250` | `fo2_set_constraint_matrix`, `fo2_add_constraint_matrix` |
 | `0x00572420`, `0x005725B0` | `fo2_constraint_rhs`, `fo2_constraint_rhs_pair` |
 | `0x00572850` | `fo2_apply_constraint_impulse` |
@@ -273,6 +275,20 @@ tie (`<=` where ODE uses `<`). The search starts with positive infinity (`0x7F80
 `0x00698C14`) where ODE uses `1e9`. This common floating-point value alone cannot identify
 the source of the code. The compiler unrolled the centroid's loop four times and keeps other sums in x87 registers in each step, which
 the C follows. In the test race the box-box collider (`0x00566C40`) ran 808 times and never needed it.
+
+## Overlapping box pairs
+
+Each box in the sweep has two endpoints on X and two on Z. At offsets `0x58` and `0x5C`
+it also holds a list head and a count of possible partners. The list is ordered by the
+other box's address. One 28-byte record belongs to both boxes. It has a free-list pointer
+and two 12-byte links. Bit zero of the partner address identifies the link, so either
+box can locate the record and the opposite link without scanning a second list.
+
+Removing a pair (`0x0056F1F0`) searches the shorter list and stops once addresses pass
+the target. Removing an entire box (`0x0056E7F0`) first unlinks its four endpoints,
+then walks its pairs once. Only the surviving partners' lists need repairs. Both routines
+return records to the pool at grid offset `0x858`. The comparison tests cover all 1,024
+possible pair combinations among five boxes.
 
 ## Body groups and list storage
 
@@ -478,7 +494,7 @@ macros. The constants and tables from the EXE serve as the game's memory.
 [compare.c](../tests/math/compare.c) and the `compare_*.inc` files pass the
 inputs through the original registers and the stack and compare the results
 bitwise: 10,000 reproducible input sets, 1,210,008 comparisons in total. On top of that
-come 1,127,500 checks of the 94 adapters for registers, flags, stack and x87 state.
+come 1,147,500 checks of the 96 adapters for registers, flags, stack and x87 state.
 
 The tests compare finite inputs against the local recomp, not against the
 original Windows EXE at runtime. A linked-in function must therefore
