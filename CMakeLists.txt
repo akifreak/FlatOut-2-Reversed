@@ -1,11 +1,12 @@
 cmake_minimum_required(VERSION 3.21)
 project(FlatOut2Recomp LANGUAGES C)
 
-# The readable source (src/), guest adapters and tests. The runtime and the lifted
-# game are still built by tools/recomp/build.sh and build-win64.sh.
+# The standalone tests need only a C compiler. The optional runtime target
+# uses the dependencies prepared by build.sh and build-win64.sh.
 
 option(FO2_WERROR "Treat warnings as errors" ON)
 option(FO2_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+option(FO2_BUILD_RUNTIME "Compile the prepared runtime for the host linker" OFF)
 option(FO2_BUILD_TESTS "Build the tests" ON)
 option(FO2_TEST_LIFT "Compare against the local lift on Linux" OFF)
 if(FO2_TEST_LIFT AND NOT FO2_BUILD_TESTS)
@@ -52,6 +53,10 @@ target_compile_options(fo2_adapters PRIVATE ${fo2_flags} ${fo2_warnings} ${fo2_s
 file(GENERATE OUTPUT "readable-$<CONFIG>.txt"
      CONTENT "$<JOIN:$<TARGET_OBJECTS:fo2_readable>,\n>\n$<JOIN:$<TARGET_OBJECTS:fo2_adapters>,\n>\n"
      NEWLINE_STYLE UNIX)
+
+if(FO2_BUILD_RUNTIME)
+    include(cmake/Runtime.cmake)
+endif()
 
 if(FO2_BUILD_TESTS)
     enable_testing()
