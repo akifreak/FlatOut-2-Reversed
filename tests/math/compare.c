@@ -181,6 +181,7 @@ static void check_product(const char *name, int n, void (*lift)(void), void (*ad
 #include "compare_pose.inc"
 #include "compare_solver.inc"
 #include "compare_sweep.inc"
+#include "compare_tire.inc"
 #include "compare_triangles.inc"
 #include "compare_vehicle.inc"
 #include "compare_wheel.inc"
@@ -281,6 +282,7 @@ int main(void)
         compare_pose(n, left, right);
         compare_solver(n, left, right);
         compare_sweep(n, left, right);
+        compare_tire(n, left, right);
         compare_triangles(n, left, right);
         compare_triangle_blocks(n, left, right);
         compare_vehicle(n, left, right);

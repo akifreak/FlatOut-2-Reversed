@@ -1,9 +1,9 @@
 # Readable game code
 
-This directory holds 82 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
-[math/](math/), the rigid-body physics under [physics/](physics/), the wheel and the car model under
+This directory holds 84 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
+[math/](math/), the rigid-body physics under [physics/](physics/), the wheel, its tire and the car model under
 [vehicle/](vehicle/) and the camera paths under [camera/](camera/). For the same inputs, every function returns a bit-exact copy of
-the result of the generated code in `build/gen/`. The tests check this. All 82 functions
+the result of the generated code in `build/gen/`. The tests check this. All 84 functions
 replace their generated twin in the game.
 The generated code serves as the reference
 and can be overwritten by any new run of `lift.sh`.
@@ -67,6 +67,7 @@ names its address in the comment above it.
 | [sweep.c](physics/sweep.c) | 8 | `0x0056D6D0`–`0x0056F060` | Sorted lists for finding nearby objects quickly |
 | [solver.c](physics/solver.c) | 8 | `0x005720A0`–`0x00572E60` | The solver's system of equations and its helper calculations |
 | [wheel.c](vehicle/wheel.c) | 4 | `0x0044D940`–`0x0044DFA0` | Wheel: setup, reset, rotation, gravity |
+| [tire.c](vehicle/tire.c) | 2 | `0x0044E0F0`–`0x0044F080` | Tire forces from slip and load, the wheel's spin |
 | [nodes.c](vehicle/nodes.c) | 1 | `0x0043D200` | Move the car model's nodes after the physics step |
 | [path.c](camera/path.c) | 7 | `0x004CF710`–`0x004D0ED0` | Camera paths: position, target and field of view along keyframes |
 
@@ -76,7 +77,7 @@ from the handling files. Fields whose meaning is still unclear are named
 
 ## Linked into the game
 
-Linux and Windows link in the 82 functions from
+Linux and Windows link in the 84 functions from
 [readable_targets.sh](../tools/recomp/readable_targets.sh). The adapters in
 [rotation_guest.c](../tools/recomp/rotation_guest.c),
 [matrix_guest.c](../tools/recomp/matrix_guest.c),
@@ -86,7 +87,8 @@ Linux and Windows link in the 82 functions from
 [sweep_guest.c](../tools/recomp/sweep_guest.c),
 [triangle_guest.c](../tools/recomp/triangle_guest.c),
 [constraint_guest.c](../tools/recomp/constraint_guest.c),
-[vehicle_guest.c](../tools/recomp/vehicle_guest.c) and
+[vehicle_guest.c](../tools/recomp/vehicle_guest.c),
+[tire_guest.c](../tools/recomp/tire_guest.c) and
 [camera_guest.c](../tools/recomp/camera_guest.c) take over the game's registers,
 call the C function and restore the expected state on return.
 
@@ -100,6 +102,7 @@ keep using the complete files from `build/gen/`.
 | --- | --- |
 | `0x0044D940`, `0x0044DB20` | `fo2_wheel_setup`, `fo2_wheel_update_rotation` |
 | `0x0044DBF0`, `0x0044DFA0` | `fo2_wheel_reset`, `fo2_wheel_apply_gravity` |
+| `0x0044E0F0`, `0x0044F080` | `fo2_tire_update`, `fo2_wheel_integrate_spin` |
 | `0x0043D200` | `fo2_vehicle_update_nodes` |
 | `0x004CF710`, `0x004D0950` | `fo2_path_point_in_frame` |
 | `0x004CFC90`, `0x004D0630` | `fo2_path_point` |
@@ -189,6 +192,44 @@ and torque. The game computes the sum in a loop that takes four rows
 at a time. Along the way it rounds some intermediate values to float and
 others not, depending on whether they stay in a register. The C code follows this
 pattern step by step; otherwise the results would not be bit-exact.
+
+## The tire
+
+Each wheel carries a small tire object at +0xF0 with its own method table (`0x0066AA20`). Two of its
+methods decide how a FlatOut 2 car drives. [tire.c](vehicle/tire.c) holds both. In a test race the forces ran
+about 50,000 times in some 1,430 race frames with eight cars, four to five times per car and frame.
+
+`fo2_tire_update` (`0x0044E0F0`) computes what the tire does to the car in one physics step:
+
+- The contact point lies one radius below the wheel's center. The car body's velocity there, plus its spin,
+  gives the speed of the ground under the tire.
+- Along the tire runs the axle crossed with the ground normal, across it the normal crossed with the wheel's
+  heading. If either is too short, as on a wall, the wheel's own axes take over.
+- The slip ratio compares how fast the tread moves with how fast the ground moves. The slip angle is the
+  angle between the tire's heading and its path. At speed both follow directly. Slowly, they relax towards
+  that value over a distance tied to the tire's circumference, so a standing car does not jitter.
+- The load decides the stiffness and the grip. The game reads them per surface from the
+  `Data.Physics.TireDynamics` settings (`Fo2TireDynamics`): `ZStiffness` and `ZFriction` along the tire,
+  `XStiffness` and `XFriction` across it, a camber stiffness, `PneumaticTrail` and `PneumaticOffset`.
+- Two curves of the form sin(c · atan(b − e · atan(b))) shape the result, as in Pacejka's "magic formula": one
+  for the combined slip, one for a second lateral force from the pneumatic trail. The force stays within a
+  friction circle, so braking hard leaves less grip for steering.
+- The forces act at the contact point and add a torque to the body. Near standstill the tire also damps the
+  speed at the contact. A static friction part, set by `FrictionBoost`, acts at the point below the wheel's
+  center.
+- Back on the wheel go the torque of the longitudinal force, a drag from the lateral force (`InducedDragCoeff`),
+  the rolling resistance and the brake. A wheel that is neither driven nor braked simply rolls with the ground.
+
+`fo2_wheel_integrate_spin` (`0x0044F080`) then turns the wheel: the tire's torque accelerates it, the
+resistance slows it down to zero at most, and the angle stays within one turn. A free wheel that would cross
+zero speed in one step stops at ±0.0001 rad/s. A wheel tied to a `Fo2WheelSpinControl` takes a fixed
+acceleration per side instead. Which part of the car that control is remains open.
+
+For the rebuild this is the core of the handling. The x87 keeps many intermediate values in double, and the C
+does the same where the game does. The lifted code differs from the CPU in one place: its `fdivp` leaves the
+dividend unchanged when the divisor is zero, where the CPU yields infinity. Two divisions here use `fdivp`,
+by the friction coefficient times the stiffness or the load. The C divides as the CPU does, and the
+comparison keeps those divisors nonzero, as they are in the game's data.
 
 ## The car model after the physics step
 
@@ -283,8 +324,8 @@ addresses into a temporary directory and compiles them with the recomp's x87
 macros. The constants and tables from the EXE serve as the game's memory.
 [compare.c](../tests/math/compare.c) and the `compare_*.inc` files pass the
 inputs through the original registers and the stack and compare the results
-bitwise: 10,000 reproducible input sets, 1,080,008 comparisons in total. On top of that
-come 1,007,500 checks of the 82 adapters for registers, flags, stack and x87 state.
+bitwise: 10,000 reproducible input sets, 1,100,008 comparisons in total. On top of that
+come 1,027,500 checks of the 84 adapters for registers, flags, stack and x87 state.
 
 The tests compare finite inputs against the local recomp, not against the
 original Windows EXE at runtime. A linked-in function must therefore

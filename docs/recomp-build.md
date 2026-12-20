@@ -1199,16 +1199,16 @@ online, never on LAN: a LAN lobby of 9 or more showed the first 8 only.
 
 ## Readable source in the game (src/, tests/math, tools/recomp/readable.sh, pcrecomp patch 0017)
 
-`src/` holds hand-written C11 for 82 game functions: the 3D math (`src/math`, 22 functions between `0x529F30`
+`src/` holds hand-written C11 for 84 game functions: the 3D math (`src/math`, 22 functions between `0x529F30`
 and `0x52AEA0`), the rigid-body physics (`src/physics`, 48 between `0x564240` and `0x572E60`: bodies, joints,
 hinge and its limit motor, constraint rows, box overlap, sweep and prune, the collision mesh's packed triangles:
-six unpackers and their two callers, the joint solver's matrix, right-hand sides and impulse), the wheel and the car model's node update (`src/vehicle`, 5)
+six unpackers and their two callers, the joint solver's matrix, right-hand sides and impulse), the wheel, its tire and the car model's node update (`src/vehicle`, 7)
 and the camera paths (`src/camera`, 7 functions at 9 addresses between `0x4CF710` and `0x4D0ED0`; two pairs are the
 same code on other fields). `src/README.md` explains them. `tests/math/check.py` runs their own tests; `--lift` compiles the
-lifted twin of each function from `build/gen/` and compares both bit for bit on 10,000 inputs (1,080,008 results),
+lifted twin of each function from `build/gen/` and compares both bit for bit on 10,000 inputs (1,100,008 results),
 with the exe's `.rdata` and `.data` as guest memory, so constants and tables come from the same image.
 
-Both builds use 82 replacements listed in `tools/recomp/readable_targets.sh`. The table in
+Both builds use 84 replacements listed in `tools/recomp/readable_targets.sh`. The table in
 `src/README.md` maps each address to the C implementation. Linker `--wrap` redirects undefined references.
 When caller and callee share a translation unit, the compiler can bind or inline the lifted function
 before the linker sees the call. For example, all direct calls to the eight solver helpers are in
@@ -1219,7 +1219,7 @@ under each platform's `guest-obj/readable/`. This keeps the calls external and l
 intact for comparison. The `host` build also refreshes affected guest objects when the list changes.
 An unchanged copy keeps its timestamp.
 
-`check.py --lift` runs 1,007,500 adapter checks. It restores the same CPU state, stack, object bytes
+`check.py --lift` runs 1,027,500 adapter checks. It restores the same CPU state, stack, object bytes
 and free-list head before each adapter call. Tests include overlapping matrix operands, all four
 word alignments of the solver stack, all four x87 rounding modes for the sweep markers and list
 nodes on either side of the sentinel address. The sweep query in the game checks its limit after
@@ -1243,6 +1243,27 @@ The two callers of the triangle unpackers (`0x56D3D0`, `0x56D490`) call through 
 do the unpacking, then replay each unpacker call for its stack and register effects (an earlier call can reach
 deeper into the stack than the last one), and record the target in `g_cpu.icall_va` as the guest's indirect
 call does.
+
+The tire (`0x44E0F0` forces, `0x44F080` spin; slots 2 and 3 of the tire's method table at `0x66AA20`, `this` at
+wheel + 0xF0) is the largest function so far: 3,970 bytes, 838 x87 instructions, no calls. Its adapter writes the
+whole 0xC0-byte frame (contact point, axes, the static force and its arm, the friction coefficients), the four saved
+registers, and EAX from the last `fnstsw` with its upper half from whatever EAX held before (the body's torque
+address after contact, the contact flag without). `0x44F080`'s final status word depends on whether the angle was
+raised by whole turns: `fcomp` pops before `fnstsw`, the loop's `fcom` does not, so TOP differs by one. The
+parameters come from `Data.Physics.TireDynamics` (loader loop at `0x43ABA2`, one 0x58-byte record per surface at
+vehicle + 0x1E5C). `compare_tire.inc` mixes driving situations (a rotated body, a steered wheel, near-level ground,
+loader-like parameters, every fourth nearly at rest) with arbitrary finite values, and builds three rounding edges
+by hand: a relaxation just below 1 that rounds to 1.0f, a driven wheel whose double speed falls to -2^-155 (9273 ×
+3705353 = 2^35 + 1), and an angle just above 2π. Each fails when the C rounds there; dropping one of six other
+float roundings fails too. Two `fdivp` here divide by friction times stiffness or load. The lifter emits
+`_v == 0.0 ? st0 : st0 / _v` for `fdivp`, so a zero divisor would leave the dividend where the CPU gives infinity; the C
+follows the CPU and the test keeps those divisors nonzero, as the game's data does.
+
+Checked (2026-12-20): `check.py --lift --sanitize`; Linux headless race (Timberlands, `build/rotation-check`) under gdb:
+`0x44E0F0` 50,025 hits and `0x44F080` 50,016 next to 11,448 of the node update (eight cars, about 1,430 race frames); 70 to 131 km/h, the guard
+rail, off the track in the first bend as the key script steers nowhere. The Windows build under Wine: 70 to 122 km/h,
+the same bend. The `[FO2 ENGINE] ... nan ... repaired` lines of upstream's engine guard appear in every earlier log
+as well.
 
 The comparison found a lifter bug. The hinge's limit motor (`0x56DE30`) adds a rebound when a joint hits a
 stop. The exe picks the stop with `cmp ebp, 1` (the active limit), computes the speed, then

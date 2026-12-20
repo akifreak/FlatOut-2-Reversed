@@ -16,15 +16,18 @@ _Static_assert(sizeof(Fo2Wheel) == 0x3A0, "wheel array stride");
 void fo2_wheel_reset(Fo2Wheel *wheel)
 {
     wheel->angular_speed = wheel->unknown_120 = 0;
-    memset(wheel->unknown_31c, 0, sizeof wheel->unknown_31c);
-    wheel->spin_angle = wheel->unknown_334 = wheel->unknown_344 = 0;
-    memset(wheel->unknown_348, 0, sizeof wheel->unknown_348);
-    wheel->unknown_348[2] = 1;
-    memset(wheel->unknown_358, 0, sizeof wheel->unknown_358);
-    memset(wheel->unknown_364, 0, sizeof wheel->unknown_364);
-    wheel->unknown_370 = 0;
-    memset(wheel->unknown_384, 0, sizeof wheel->unknown_384);
-    wheel->unknown_398[0] = wheel->unknown_398[1] = 1;
+    wheel->unknown_31c = wheel->brake_torque = wheel->slip_speed = wheel->lateral_speed = 0;
+    wheel->spin_angle = wheel->load = 0;
+    wheel->contact = 0;
+    wheel->tire_dynamics_address = 0;
+    wheel->normal[0] = wheel->normal[2] = 0;
+    wheel->normal[1] = 1;
+    wheel->lateral_force = wheel->unknown_35c = wheel->longitudinal_force = 0;
+    wheel->unknown_364 = wheel->unknown_368 = wheel->rolling_drag = 0;
+    wheel->rolling_resistance = 0;
+    wheel->lateral_slip = wheel->slip_angle = wheel->slip_ratio = 0;
+    wheel->slip_speed_copy = wheel->lateral_speed_copy = 0;
+    wheel->relaxation = wheel->unknown_39c = 1;
 }
 
 /* 0x0044D940. The tire property reads at 0x00455888 and 0x0045589C
