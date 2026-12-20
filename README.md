@@ -103,7 +103,7 @@ cmake --preset sanitize && cmake --build --preset sanitize && ctest --preset san
 ```
 
 On Linux the `win64` preset cross-compiles the same tests with llvm-mingw (set `MINGW` to its installation
-directory if needed). Only the test run requires Wine. The Python cache test runs on the Linux host.
+directory if needed). Only the test run requires Wine. The cache and build script tests run on the Linux host.
 
 ```sh
 cmake --preset win64 && cmake --build --preset win64 && ctest --preset win64

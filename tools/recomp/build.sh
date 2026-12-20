@@ -126,8 +126,9 @@ build_host() {
     unit "$CC" "$rt/native/fo2_video.c" "${opt[@]}" "${appdef[@]}" "${appinc[@]}" "-I$ffdir/include" "-DFO2_FFMPEG_LIBDIR=\"$ffdir/lib\"" 
     source "$root/tools/recomp/readable.sh"
     finish_units
+    source "$root/tools/recomp/guest-objects.sh"
 
-    "$CXX" -o "$out" $ARCH_FLAGS "${readable_link[@]}" "$hobj"/*.o "$gobj"/*.o \
+    "$CXX" -o "$out" $ARCH_FLAGS "${readable_link[@]}" "$hobj"/*.o "${guest_objects[@]}" \
         $(pkg-config --libs sdl3) "-L$dxvkdir/lib" -ldxvk_d3d9 "-Wl,-rpath,$dxvkdir/lib" \
         -lpthread -ldl -lm -rdynamic -no-pie
     # the runtime's own game files: fo2recomp.bfs, an archive the runtime adds to the game's (pad icons, graphics

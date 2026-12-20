@@ -47,6 +47,11 @@ if(FO2_BUILD_TESTS)
         add_test(NAME ${test_name} COMMAND ${test_name})
     endforeach()
 
+    if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+        add_test(NAME test_build_inputs
+                 COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/math/test_build_inputs.sh ${CMAKE_C_COMPILER})
+    endif()
+
     find_package(Python3 COMPONENTS Interpreter)
     if(Python3_FOUND)
         add_test(NAME test_readable_guest

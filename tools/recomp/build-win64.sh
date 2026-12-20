@@ -133,6 +133,7 @@ build_host() {
     unit "$CC" "$w64/win64_compat.c" "${opt[@]}" -Wall "-I$w64/compat"
     source "$root/tools/recomp/readable.sh"
     finish_units
+    source "$root/tools/recomp/guest-objects.sh"
 
     # - image base below 4 GiB, no ASLR: the indirect-call cache (arm64_guest.h) keeps host function
     #   addresses in 32 bits, as the Linux build's -no-pie does. MinGW's default base is 0x140000000.
@@ -142,7 +143,7 @@ build_host() {
     # - -mwindows: no console window behind the game. The log still reaches a redirect (run-win.ps1) or the terminal
     #   the exe was started from (win64_compat.c attaches to its console). main() stays the entry (mingw-w64's CRT).
     mkdir -p "$pkg"
-    "$CXX" -o "$pkg/FlatOut2.exe" $ARCH_FLAGS "${readable_link[@]}" "$hobj"/*.o "$gobj"/*.o \
+    "$CXX" -o "$pkg/FlatOut2.exe" $ARCH_FLAGS "${readable_link[@]}" "$hobj"/*.o "${guest_objects[@]}" \
         "$sdl/lib/libSDL3.dll.a" -lpthread -lws2_32 -liphlpapi \
         -lkernel32 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lversion -luuid -ladvapi32 \
         -lsetupapi -lshell32 \

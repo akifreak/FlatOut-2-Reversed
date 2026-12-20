@@ -1264,3 +1264,17 @@ AI car on top of it). All four had the desk's pad connected; two runs with the p
 wrap, two of them). Every run without the pad drove: two with all seven wraps, one each with `0x56AA90` and
 `0x56DD90` alone. Scripted runs hide pads now: `SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT=0x0000/0x0000`.
 
+## Incremental builds and standalone tests
+
+The Linux and Windows host builds use the same source patterns as CMake and the comparison tests.
+Modules under `src/*/*.c` include their subsystem in the object name. The adapter sources match
+`tools/recomp/*_guest.c`. Register the symbols to wrap in `tools/recomp/readable_targets.sh`.
+
+When rebuilding after a lift, `readable_guest.py` stages changed units until all adapter targets have been
+found exactly once. Changed and retired copies invalidate their objects even if the timestamps are out of
+order. The linker takes its object list from the current generated sources, so objects left over from an
+older lift with more units stay out of the executable.
+
+The CMake presets in the [README](../README.md#building) exercise the C code and build scripts with
+synthetic inputs. On Linux, `test_build_inputs` checks missing and stale objects and compiles two files
+with the same basename in different subsystems. The `win64` preset runs the C tests under Wine.
