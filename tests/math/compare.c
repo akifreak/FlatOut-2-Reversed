@@ -180,6 +180,7 @@ static void check_product(const char *name, int n, void (*lift)(void), void (*ad
 #include "compare_overlap.inc"
 #include "compare_player.inc"
 #include "compare_pose.inc"
+#include "compare_ray.inc"
 #include "compare_solver.inc"
 #include "compare_sweep.inc"
 #include "compare_tire.inc"
@@ -282,6 +283,7 @@ int main(void)
         compare_overlap(n, left, right);
         compare_player(n, left, right);
         compare_pose(n, left, right);
+        compare_ray(n, left, right);
         compare_solver(n, left, right);
         compare_sweep(n, left, right);
         compare_tire(n, left, right);

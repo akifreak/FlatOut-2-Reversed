@@ -1199,16 +1199,16 @@ online, never on LAN: a LAN lobby of 9 or more showed the first 8 only.
 
 ## Readable source in the game (src/, tests/math, tools/recomp/readable.sh, pcrecomp patch 0017)
 
-`src/` holds hand-written C11 for 85 game functions: the 3D math (`src/math`, 22 functions between `0x529F30`
-and `0x52AEA0`), the rigid-body physics (`src/physics`, 48 between `0x564240` and `0x572E60`: bodies, joints,
+`src/` holds hand-written C11 for 86 game functions: the 3D math (`src/math`, 22 functions between `0x529F30`
+and `0x52AEA0`), the rigid-body physics (`src/physics`, 49 between `0x564240` and `0x572E60`: bodies, joints,
 hinge and its limit motor, constraint rows, box overlap, sweep and prune, the collision mesh's packed triangles:
-six unpackers and their two callers, the joint solver's matrix, right-hand sides and impulse), the wheel, its tire and the car model's node update (`src/vehicle`, 7), a player's motion on the ground (`src/player`, 1)
+six unpackers and their two callers, the ray's test against the grid's box, the joint solver's matrix, right-hand sides and impulse), the wheel, its tire and the car model's node update (`src/vehicle`, 7), a player's motion on the ground (`src/player`, 1)
 and the camera paths (`src/camera`, 7 functions at 9 addresses between `0x4CF710` and `0x4D0ED0`; two pairs are the
 same code on other fields). `src/README.md` explains them. `tests/math/check.py` runs their own tests; `--lift` compiles the
-lifted twin of each function from `build/gen/` and compares both bit for bit on 10,000 inputs (1,110,008 results),
+lifted twin of each function from `build/gen/` and compares both bit for bit on 10,000 inputs (1,120,008 results),
 with the exe's `.rdata` and `.data` as guest memory, so constants and tables come from the same image.
 
-Both builds use 85 replacements listed in `tools/recomp/readable_targets.sh`. The table in
+Both builds use 86 replacements listed in `tools/recomp/readable_targets.sh`. The table in
 `src/README.md` maps each address to the C implementation. Linker `--wrap` redirects undefined references.
 When caller and callee share a translation unit, the compiler can bind or inline the lifted function
 before the linker sees the call. For example, all direct calls to the eight solver helpers are in
@@ -1219,7 +1219,7 @@ under each platform's `guest-obj/readable/`. This keeps the calls external and l
 intact for comparison. The `host` build also refreshes affected guest objects when the list changes.
 An unchanged copy keeps its timestamp.
 
-`check.py --lift` runs 1,037,500 adapter checks. It restores the same CPU state, stack, object bytes
+`check.py --lift` runs 1,047,500 adapter checks. It restores the same CPU state, stack, object bytes
 and free-list head before each adapter call. Tests include overlapping matrix operands, all four
 word alignments of the solver stack, all four x87 rounding modes for the sweep markers and list
 nodes on either side of the sentinel address. The sweep query in the game checks its limit after
@@ -1276,6 +1276,17 @@ between `1e-5f` and `1e-5`, an odometer as small as the distance (rounding the d
 horizontal heading at all (infinity times zero gives NaN in the heading's y). Each of these fails when its comparison
 or rounding changes. Checked (2026-12-20): Linux headless race under gdb, 11,720 hits next to 50,080 tire updates;
 the Windows build under Wine raced at 70 to 73 km/h, from fourth place to first.
+
+The ray-versus-grid-box test (`0x56AAD0`, registers EAX cell size, ECX last cell, EDX first cell, EDI direction;
+origin and 1 / |direction| on the stack, cdecl) writes its whole 0x28-byte frame and reuses the origin's argument
+slot for the entry distance. ECX ends as the z slab's sign test or, when z was not tested, as the cell height's bits
+with the inside flag in CL; EDX holds whether the y slab won. The x87 keeps the low corner's x and y, several sums
+and the x center in double. `compare_ray.inc` builds the edges by hand: an origin exactly on a face, x and y giving
+the same entry distance, an entry point less than half a float step outside the far face (only the double sum
+sees the miss), and cells a few denormal steps wide, where halving rounds. The random draws for these use the
+generator's high bits: the low bits of the LCG cycle with a short period and gave the doubled center only even
+values. Checked (2026-12-20): Linux headless race under gdb, 38,316 hits in 1,431 frames, all from `0x4D8080`
+(once per frame; its sibling `0x4D7F10` never ran); the Windows build under Wine raced the same way.
 
 The comparison found a lifter bug. The hinge's limit motor (`0x56DE30`) adds a rebound when a joint hits a
 stop. The exe picks the stop with `cmp ebp, 1` (the active limit), computes the speed, then
