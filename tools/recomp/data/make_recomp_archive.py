@@ -228,24 +228,45 @@ def languages_bed(text: str, first: int) -> str:
     return text.rstrip("\n") + "\n" + "\n".join(lines) + "\n"
 
 
-def language_file(path: Path, language: int) -> int:
+def read_language(path: Path) -> list[str]:
     data = path.read_bytes()
-    count, = struct.unpack_from("<I", data, 0)
+    if len(data) < 4:
+        raise ValueError(f"{path}: missing language text count")
+    count, = struct.unpack_from("<I", data)
+    body_start = 4 + 8 * count
+    if body_start > len(data):
+        raise ValueError(f"{path}: truncated language offset table")
     texts = []
     for i in range(count):
         offset, length = struct.unpack_from("<II", data, 4 + 8 * i)
-        texts.append(data[offset:offset + 2 * length].decode("utf-16-le"))
+        end = offset + 2 * length
+        if offset < body_start or end > len(data):
+            raise ValueError(f"{path}: language text {i} outside the string table")
+        texts.append(data[offset:end].decode("utf-16-le"))
+    return texts
+
+
+def encode_language(texts: list[str]) -> bytes:
+    data = bytearray(4 + 8 * len(texts))
+    struct.pack_into("<I", data, 0, len(texts))
+    for i, text in enumerate(texts):
+        encoded = text.encode("utf-16-le")
+        struct.pack_into("<II", data, 4 + 8 * i, len(data), len(encoded) // 2)
+        data.extend(encoded)
+        data.extend(b"\0\0")
+    return bytes(data)
+
+
+def language_file(path: Path, language: int) -> int:
+    texts = read_language(path)
+    count = len(texts)
+    if count <= max(FORCEFEEDBACK, FORCELEVEL, UI_VIBRATION):
+        raise ValueError(f"{path}: missing vibration settings in language table")
     texts[FORCEFEEDBACK] = texts[UI_VIBRATION]
     if language in VIBRATION_STRENGTH:
         texts[FORCELEVEL] = VIBRATION_STRENGTH[language]
     texts += [german if language == GERMAN else english for _, english, german in TEXTS]
-    header = struct.pack("<I", len(texts))
-    body = b""
-    offset = 4 + 8 * len(texts)
-    for text in texts:
-        header += struct.pack("<II", offset + len(body), len(text))
-        body += text.encode("utf-16-le") + b"\0\0"
-    path.write_bytes(header + body)
+    path.write_bytes(encode_language(texts))
     return count
 
 

@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import struct
 import sys
 import tempfile
 import unittest
@@ -26,6 +27,25 @@ class ArchiveTest(unittest.TestCase):
             os.utime(self.output, (100, 100))
             archive.publish_archive(self.game, self.out)
             self.assertEqual(self.output.stat().st_mtime, 100)
+
+    def test_utf16_lengths(self):
+        # A non-BMP character takes two UTF-16 units. The next offset must
+        # also include the terminating zero, which the length excludes.
+        data = archive.encode_language(["A\U0001f3c1", "", "ö"])
+        self.assertEqual(struct.unpack_from("<7I", data), (3, 28, 3, 36, 0, 38, 1))
+        self.output.parent.mkdir()
+        self.output.write_bytes(data)
+        self.assertEqual(archive.read_language(self.output), ["A\U0001f3c1", "", "ö"])
+
+    def test_incomplete_language_file(self):
+        self.out.mkdir()
+        for data in (b"", struct.pack("<I", 2), struct.pack("<III", 1, 0, 0),
+                     struct.pack("<III", 1, 12, 4) + b"x\0"):
+            with self.subTest(data=data):
+                self.output.write_bytes(data)
+                with self.assertRaisesRegex(ValueError, "fo2recomp.bfs"):
+                    archive.language_file(self.output, archive.ENGLISH)
+                self.assertEqual(self.output.read_bytes(), data)
 
     def test_interrupted_pack(self):
         self.out.mkdir()
