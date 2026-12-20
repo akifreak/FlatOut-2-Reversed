@@ -277,6 +277,7 @@ int main(void)
         compare_pose(n, left, right);
         compare_sweep(n, left, right);
         compare_triangles(n, left, right);
+        compare_triangle_blocks(n, left, right);
         compare_wheel(n, left, right);
         compare_physics_adapters(n, left, right);
         compare_interpolation(n, left, right);

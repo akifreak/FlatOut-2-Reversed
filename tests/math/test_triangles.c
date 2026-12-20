@@ -22,7 +22,7 @@ static void expect_triangle(const Fo2Triangle *t, int a, int b, int c, uint32_t 
 
 int main(void)
 {
-    Fo2Triangle out[4];
+    Fo2Triangle out[8];
     /* Block: value 5 in bits 7-12, first vertex 3 in bits 13-31. */
     const uint32_t block = 3u << 13 | 5u << 7 | 2;
     const uint32_t base = 0x1000;
@@ -63,6 +63,19 @@ int main(void)
     /* Vertex addresses wrap at 32 bits like the guest's LEA. */
     fo2_triangles_byte(out, bytes, 0xfffffff0u, block, 1);
     expect(out[0].vertices[0] == 0xfffffff0u + 8, "wrapped address");
+
+    /* Blocks: format 3 at offset 0 with 2 triangles, format 5 at offset 8
+     * with 5. A limit of 4 takes both of the first and 2 of the second. */
+    uint8_t mesh[32] = {0x87, 1, 2, 4, 0x41, 0, 0, 255, 0x40, 0x3f, 0xfd, 0x40, 0x3f, 0xfd};
+    const Fo2TriangleBlock blocks[] = {
+        {3u << 6, 2u | 5u << 7}, {8u << 9 | 5u << 6, 5u | 5u << 7 | 3u << 13},
+    };
+    memset(out, 0xee, sizeof out);
+    expect(fo2_unpack_triangle_blocks(out, blocks, 2, mesh, base, 4) == 4, "limit across blocks");
+    expect_triangle(&out[0], 5, 7, 2, base + 2, base + 4, base + 8, "first block");
+    expect_triangle(&out[3], 5, 0, 1, base + 6 + 62, base + 6 + 18, base + 6 + 126, "second block");
+    expect(fo2_unpack_triangle_block(out, &blocks[1], mesh, base, 9) == 5, "one block");
+    expect(fo2_unpack_triangle_blocks(out, blocks, 2, mesh, base, 0) == 0, "no limit");
 
     /* The table follows the format numbers. */
     expect(fo2_triangle_formats[0] == fo2_triangles_wide_each &&

@@ -146,3 +146,41 @@ Fo2TriangleUnpacker *const fo2_triangle_formats[6] = {
     fo2_triangles_wide_each, fo2_triangles_wide, fo2_triangles_byte_each,
     fo2_triangles_byte, fo2_triangles_11bit, fo2_triangles_5bit,
 };
+
+/* The block's own count, cut to what the caller still takes. */
+static uint32_t block_count(const Fo2TriangleBlock *block, uint32_t limit)
+{
+    const uint32_t count = block->block & 127;
+    return count > limit ? limit : count;
+}
+
+static Fo2Triangle *unpack_block(Fo2Triangle *out, const Fo2TriangleBlock *block,
+                                 const uint8_t *packed, uint32_t vertex_base, uint32_t count)
+{
+    return fo2_triangle_formats[block->format_offset >> 6 & 7](
+        out, packed + (block->format_offset >> 9), vertex_base, block->block, count);
+}
+
+/* 0x0056D490. Mesh in EDI (packed bytes at +0x38, vertex base at +0x3C),
+ * the block in ECX, the limit in EBX. */
+uint32_t fo2_unpack_triangle_block(Fo2Triangle *out, const Fo2TriangleBlock *block,
+                                   const uint8_t *packed, uint32_t vertex_base, uint32_t limit)
+{
+    return (uint32_t)(unpack_block(out, block, packed, vertex_base, block_count(block, limit)) - out);
+}
+
+/* 0x0056D3D0. A wide block whose count is cut to zero still writes one
+ * triangle, but takes nothing from the limit. */
+uint32_t fo2_unpack_triangle_blocks(Fo2Triangle *out, const Fo2TriangleBlock *blocks, uint32_t count,
+                                    const uint8_t *packed, uint32_t vertex_base, uint32_t limit)
+{
+    Fo2Triangle *end = out;
+    for (uint32_t i = 0; i < count; ++i) {
+        const uint32_t taken = block_count(&blocks[i], limit);
+        end = unpack_block(end, &blocks[i], packed, vertex_base, taken);
+        limit -= taken;
+        if (!limit)
+            break;
+    }
+    return (uint32_t)(end - out);
+}

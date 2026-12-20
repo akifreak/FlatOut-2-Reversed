@@ -66,3 +66,88 @@ static void compare_triangles(int n, const float left[16], const float right[16]
         ++comparisons;
     }
 }
+
+/* The lifted callers reach the unpackers through the dispatch table. */
+uint32_t g_icall_trace[ICALL_TRACE_SIZE], g_icall_from[ICALL_TRACE_SIZE], g_icall_count;
+recomp_func_t recomp_lookup(uint32_t va) { (void)va; return NULL; }
+recomp_func_t recomp_lookup_import(uint32_t va) { (void)va; return NULL; }
+recomp_func_t recomp_lookup_manual(uint32_t va)
+{
+    switch (va) {
+    case 0x0056CE10: return sub_0056CE10;
+    case 0x0056CFA0: return sub_0056CFA0;
+    case 0x0056D120: return sub_0056D120;
+    case 0x0056D1C0: return sub_0056D1C0;
+    case 0x0056D250: return sub_0056D250;
+    case 0x0056D330: return sub_0056D330;
+    }
+    fprintf(stderr, "Unexpected indirect call to 0x%08x\n", va);
+    exit(EXIT_FAILURE);
+}
+
+/* A mesh with packed bytes at TRIANGLES, its block pairs, and the output. */
+enum { MESH = 0x12200, BLOCKS = 0x12240, BLOCK_OUT = 0x12300, MAX_BLOCKS = 4 };
+
+static void compare_triangle_blocks(int n, const float left[16], const float right[16])
+{
+    _Alignas(16) unsigned char expected[0x400];
+    for (int single = 0; single <= 1; ++single) {
+        reset_guest(left, right);
+        unsigned char packed[0x200];
+        for (size_t i = 0; i < sizeof packed; ++i)
+            packed[i] = (unsigned char)triangle_random();
+        Fo2TriangleBlock blocks[MAX_BLOCKS + 1];
+        for (int i = 0; i <= MAX_BLOCKS; ++i) {
+            /* Formats 0-5, packed bytes within the first 0x80, counts up to
+             * 16 with the high bits of the count field set at times. */
+            blocks[i].format_offset = (triangle_random() % 0x80) << 9 | (triangle_random() % 6) << 6 |
+                                      (triangle_random() & 63);
+            blocks[i].block = (triangle_random() & ~127u) | triangle_random() % 17 |
+                              (n % 7 == 0 ? 0x70 : 0);
+        }
+        const uint32_t count = n < 2 ? (uint32_t)n : triangle_random() % (MAX_BLOCKS + 1);
+        const uint32_t limit = n % 11 == 0 ? 0 : triangle_random() % 24;
+        const uint32_t vertex_base = triangle_random();
+        memcpy(memory + TRIANGLES, packed, sizeof packed);
+        memcpy(memory + BLOCKS, blocks, sizeof blocks);
+        memset(memory + MESH, 0x77, 0x40);
+        MEM32(MESH + 0x38) = TRIANGLES;
+        MEM32(MESH + 0x3c) = vertex_base;
+        memset(memory + BLOCK_OUT, n & 255, sizeof expected);
+        memcpy(expected, memory + BLOCK_OUT, sizeof expected);
+        g_eax = 0x13572468;
+        g_edx = 0x11223344;
+        g_ebp = 0x99aabbcc;
+        g_esi = 0x12340000u + n;
+        g_flag_k = FK_CMP;
+        g_flag_a = 3;
+        g_flag_b = 5;
+        g_flag_cf = 1;
+        uint32_t written;
+        if (single) {
+            const uint32_t i = n % MAX_BLOCKS;
+            g_ecx = BLOCKS + 8 * i;
+            g_edi = MESH;
+            g_ebx = limit;
+            MEM32(STACK + 4) = BLOCK_OUT;
+            check_adapter("triangle block", n, sub_0056D490, __wrap_sub_0056D490, TRIANGLES, 0x700);
+            written = fo2_unpack_triangle_block((Fo2Triangle *)expected, &blocks[i], packed, vertex_base, limit);
+        } else {
+            g_ecx = MESH;
+            g_ebx = 0x55667788;
+            g_edi = 0xddeeff00;
+            MEM32(STACK + 4) = BLOCK_OUT;
+            MEM32(STACK + 8) = BLOCKS;
+            MEM32(STACK + 12) = count;
+            MEM32(STACK + 16) = limit;
+            check_adapter("triangle blocks", n, sub_0056D3D0, __wrap_sub_0056D3D0, TRIANGLES, 0x700);
+            written = fo2_unpack_triangle_blocks((Fo2Triangle *)expected, blocks, count, packed,
+                                                 vertex_base, limit);
+        }
+        if (g_eax != written || memcmp(expected, memory + BLOCK_OUT, sizeof expected)) {
+            fprintf(stderr, "triangle block%s case %d: C and lift differ\n", single ? "" : "s", n);
+            exit(EXIT_FAILURE);
+        }
+        ++comparisons;
+    }
+}
