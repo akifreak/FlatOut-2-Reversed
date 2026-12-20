@@ -101,8 +101,42 @@ static void test_system(void)
     check_vector(body.torque, 5, 5, 5);
 }
 
+/* At 2^24 a float rounds an increment of one away. These cases distinguish
+ * the solver's float stores from the calculations it keeps in double. */
+static void test_rounding(void)
+{
+    const float large = 0x1p24f;
+    const Fo2ConstraintRow unit = {{1, 1, 1}, 0, {1, 1, 1}, 0};
+
+    /* The two diagonal additions round separately. */
+    Fo2SolverMatrixRow matrix[1] = {{large}};
+    const Fo2ConstraintRow axis = {.linear = {1, 0, 0}};
+    fo2_add_constraint_matrix(matrix, &axis, &axis, 1);
+    assert(matrix[0][0] == large);
+
+    /* No float store between the two bodies: (large + 1) - large. */
+    const Fo2ConstraintRow velocity[2] = {{.linear = {-1, 0, 0}}, {.linear = {large, 0, 0}}};
+    float out;
+    fo2_constraint_rhs_pair(&out, &axis, &large, 1, 1, velocity, &axis);
+    assert(out == 1);
+
+    /* The fourth row adds one after the block's last float store for x.
+     * Only force.x retains that bit when the initial force cancels large. */
+    const Fo2ConstraintRow rows[4] = {unit, unit, unit, unit};
+    const float lambda[4] = {large - 2, 1, 1, 1};
+    Fo2RigidBody body = {.force = {-large, -large, -large}, .torque = {-large, -large, -large}};
+    Fo2ConstraintRow applied;
+    const float block_x = fo2_apply_constraint_impulse(&body, &applied, rows, lambda, 1, 4);
+    assert(block_x == large);
+    check_vector(applied.linear, large, large, large);
+    check_vector(applied.angular, large, large, large);
+    check_vector(body.force, 1, 0, 0);
+    check_vector(body.torque, 0, 0, 0);
+}
+
 int main(void)
 {
+    test_rounding();
     test_system();
     test_gyroscopic_torque();
     test_rows();

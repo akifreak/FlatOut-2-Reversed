@@ -68,7 +68,7 @@ but is not what the lift is checked against. Put the game in `assets/FlatOut2/` 
 folder.
 
 ```sh
-git clone --recurse-submodules <this repository>
+git clone --recurse-submodules https://github.com/akifreak/FlatOut-2-Reversed.git FlatOut2Recomp
 cd FlatOut2Recomp
 ```
 
@@ -93,7 +93,9 @@ on Linux, `MINGW` points at it) and produces `build/win64/FlatOut2/`. On Windows
 `tools/recomp/win64/setup-windows-host.sh` once in Git Bash to fetch the toolchain. `tools/recomp/run-win.ps1` runs the
 result and `tools/recomp/package-win.ps1` packs it into a zip.
 
-The readable source and its tests build with CMake (3.21 or newer, any C11 compiler):
+The readable source and its tests build with CMake 3.21 or newer and GCC or Clang. They need no game files or
+submodules. [GitHub Actions](.github/workflows/readable.yml) runs them on Linux and Windows for pushes and pull
+requests. Python 3 enables the additional test for the replacement cache.
 
 ```sh
 cmake --preset default && cmake --build --preset default && ctest --preset default
