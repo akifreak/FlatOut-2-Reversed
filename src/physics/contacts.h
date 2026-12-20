@@ -7,6 +7,18 @@ extern "C" {
 
 enum { FO2_CULL_MAX_POINTS = 8 };
 
+/* Intermediate writes needed by the guest adapter. */
+typedef struct {
+    float scratch[16];
+    int scratch_count;
+    int side, next_inside, remaining, crossing;
+    float bound;
+} Fo2ClipTerms;
+
+/* 0x00566260. Clip four ordered xy pairs to a centered rectangle.
+ * out holds up to eight pairs. Only the returned prefix is valid. */
+int fo2_clip_quad(const float half[2], const float quad[8], float out[16], Fo2ClipTerms *terms);
+
 /* Values the game leaves in its stack frame. */
 typedef struct {
     float centroid_x;    /* the centroid's x; its y stays in an x87 register */

@@ -127,3 +127,35 @@ static void compare_contacts(int n_case, const float left[16], const float right
         }
     }
 }
+
+static void compare_clip(int n, const float left[16], const float right[16])
+{
+    reset_guest(left, right);
+    cull_state = 0x566260u + (uint32_t)n * 2654435761u;
+    float *half = (float *)(memory + LEFT), *quad = (float *)(memory + RIGHT);
+    half[0] = half[1] = 1;
+    const float x = cull_uniform(-2, 2), y = cull_uniform(-2, 2);
+    const float a = cull_uniform(-2, 2), b = cull_uniform(-2, 2);
+    for (int i = 0; i < 4; ++i) {
+        const int u = i < 2 ? 1 : -1, v = i == 1 || i == 2 ? 1 : -1;
+        quad[2*i] = x + a*u - b*v;
+        quad[2*i+1] = y + b*u + a*v;
+    }
+    if (n % 3 == 0) {
+        /* Include nonconvex input to exercise early eight-point exits. */
+        for (int i = 0; i < 8; ++i)
+            quad[i] = (float)(int)(cull_next() % 7) - 3;
+    }
+    float mine[16];
+    memset(mine, n & 255, sizeof mine);
+    memcpy(memory + OUT, mine, sizeof mine);
+    g_esp -= 16;
+    MEM32(g_esp) = RECOMP_RETADDR;
+    MEM32(g_esp + 4) = LEFT;
+    MEM32(g_esp + 8) = RIGHT;
+    MEM32(g_esp + 12) = OUT;
+    check_adapter("clip quad", n, sub_00566260, __wrap_sub_00566260, LEFT, OUT + 64 - LEFT);
+    int count = fo2_clip_quad(half, quad, mine, NULL);
+    if ((uint32_t)count != g_eax) abort();
+    check_values("clip quad", n, OUT, mine, 16);
+}

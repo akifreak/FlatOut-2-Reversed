@@ -354,6 +354,43 @@ void __wrap_sub_00562DA0(void)
     g_esp = e + 4;
 }
 
+/* 0x00566260. The second and third arguments double as scratch slots. */
+void __wrap_sub_00566260(void)
+{
+    const uint32_t e = g_esp, f = e - 0x58, out = MEM32(e + 12);
+    Fo2ClipTerms t;
+    const int count = fo2_clip_quad((const float *)ADDR(MEM32(e + 4)),
+                                    (const float *)ADDR(MEM32(e + 8)), (float *)ADDR(out), &t);
+    MEM32(f) = g_edi;
+    MEM32(f + 4) = g_esi;
+    MEM32(f + 8) = g_ebp;
+    MEM32(f + 12) = g_ebx;
+    MEM32(f + 16) = (uint32_t)t.next_inside;
+    for (int i = 0; i < 2 * t.scratch_count; ++i)
+        MEMF(f + 24 + 4 * i) = t.scratch[i];
+    MEMF(e + 8) = t.bound;
+    if (t.side == 3) {
+        MEM32(e + 12) = (uint32_t)t.remaining;
+        g_edx = out + 8 * (uint32_t)count;
+    } else if (t.side == 1) {
+        g_edx = t.crossing ? MEM32(e + 8) : 1;
+    } else {
+        /* Eight points in the temporary buffer trigger an unrolled copy. */
+        const uint32_t delta = f + 24 - out;
+        MEM32(e + 4) = delta + 4;
+        MEM32(e + 8) = delta + 16;
+        MEM32(f + 16) = delta + 12;
+        MEM32(f + 20) = delta + 24;
+        g_edx = delta + 20;
+    }
+    g_eax = g_ecx = (uint32_t)count;
+    g_flag_k = FK_ADD;
+    g_flag_a = e - 0x48;
+    g_flag_b = 0x48;
+    g_flag_cf = g_flag_a + 0x48 < g_flag_a;
+    g_esp = e + 4;
+}
+
 /* 0x00566840: the points in EDX; n, m, i0 and the output on the stack,
  * popped by the caller. The game reuses n's argument slot as scratch. */
 void __wrap_sub_00566840(void)

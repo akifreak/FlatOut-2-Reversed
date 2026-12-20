@@ -2,9 +2,28 @@
 
 #include <assert.h>
 #include <math.h>
+#include <stddef.h>
 
 int main(void)
 {
+    const float half[2] = {1, 1};
+    float out[16];
+    /* Four passes rotate the starting vertex four times. */
+    const float inner[8] = {0, 0, .5f, 0, .5f, .5f, 0, .5f};
+    assert(fo2_clip_quad(half, inner, out, NULL) == 4);
+    for (int i = 0; i < 8; ++i)
+        assert(out[i] == inner[i]);
+
+    const float tangent[8] = {1, 0, 2, 0, 2, 1, 1, 1};
+    assert(fo2_clip_quad(half, tangent, out, NULL) == 0);
+
+    const float diamond[8] = {0, 1.5f, 1.5f, 0, 0, -1.5f, -1.5f, 0};
+    assert(fo2_clip_quad(half, diamond, out, NULL) == 8);
+    for (int i = 0; i < 16; i += 2) {
+        const float x = fabsf(out[i]), y = fabsf(out[i + 1]);
+        assert((x == 1 && y == .5f) || (x == .5f && y == 1));
+    }
+
     Fo2CullTerms t;
     int kept[8];
 

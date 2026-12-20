@@ -278,6 +278,7 @@ int main(void)
         compare_camera(n, left, right);
         compare_constraints(n, left, right);
         compare_contacts(n, left, right);
+        compare_clip(n, left, right);
         compare_conversion(n, left, right);
         compare_dynamics(n, left, right);
         compare_geometry(n, left, right);

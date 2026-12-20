@@ -1,9 +1,9 @@
 # Readable game code
 
-This directory holds 89 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
+This directory holds 90 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
 [math/](math/), the rigid-body physics under [physics/](physics/), the wheel, its tire and the car model under
 [vehicle/](vehicle/) and the camera paths under [camera/](camera/). For the same inputs, every function returns a bit-exact copy of
-the result of the generated code in `build/gen/`. The tests check this. All 89 functions
+the result of the generated code in `build/gen/`. The tests check this. All 90 functions
 replace their generated twin in the game.
 The generated code serves as the reference
 and can be overwritten by any new run of `lift.sh`.
@@ -59,7 +59,7 @@ names its address in the comment above it.
 | [dynamics.c](physics/dynamics.c) | 5 | `0x00564240`–`0x0056AA90` | Rigid body: setup, inertia, one time step |
 | [joint_list.c](physics/joint_list.c) | 3 | `0x00564A20`–`0x00564AA0` | Maintain a body's joint list |
 | [body.c](physics/body.c) | 3 | `0x00564ED0`–`0x005650C0` | Joint anchors and axes in body coordinates |
-| [contacts.c](physics/contacts.c) | 1 | `0x00566840` | Keep m of n contact points, spread around their centroid (ODE's `cullPoints`) |
+| [contacts.c](physics/contacts.c) | 2 | `0x00566260`, `0x00566840` | Clip a quad to the contact face and select points around the centroid |
 | [hinge.c](physics/hinge.c) | 7 | `0x00565220`–`0x0056DDD0` | Hinge joint and its limit motor |
 | [constraints.c](physics/constraints.c) | 4 | `0x00564B40`–`0x005657C0` | Rows for the equation solver |
 | [motor.c](physics/motor.c) | 1 | `0x0056DE30` | A joint's motor and stops in the solver |
@@ -80,7 +80,7 @@ from the handling files. Fields whose meaning is still unclear are named
 
 ## Linked into the game
 
-Linux and Windows link in the 89 functions from
+Linux and Windows link in the 90 functions from
 [readable_targets.sh](../tools/recomp/readable_targets.sh). The adapters in
 [rotation_guest.c](../tools/recomp/rotation_guest.c),
 [matrix_guest.c](../tools/recomp/matrix_guest.c),
@@ -144,6 +144,7 @@ keep using the complete files from `build/gen/`.
 | `0x005653F0` | `fo2_hinge_store_relative_rotation` |
 | `0x00565530` | `fo2_measure_hinge` |
 | `0x005657C0` | `fo2_hinge_align_rows` and the adapters for anchor, plane and motor |
+| `0x00566260`, `0x00566840` | `fo2_clip_quad`, `fo2_cull_points` |
 | `0x0056AA90` | `fo2_body_set_inertia` |
 | `0x0056CE10`, `0x0056CFA0` | `fo2_triangles_wide_each`, `fo2_triangles_wide` |
 | `0x0056D120`, `0x0056D1C0` | `fo2_triangles_byte_each`, `fo2_triangles_byte` |
@@ -220,6 +221,13 @@ The box collider (`0x00566C40`) follows the same broad sequence as
 Both use codes 1–6 for the face axes. For edge axes with zero-based indices i and j, ODE uses
 `7 + 3*i + j` and the game uses `8 + 4*i + j`. At `0x0056801E` the game recovers the indices
 with `(code - 8) >> 2` and `code & 3`. Preserve the game's codes when translating this routine.
+
+For face contacts the call at `0x005686C7` clips the projected quad to a rectangle
+(`fo2_clip_quad` in [contacts.c](physics/contacts.c)). Compare
+[ODE's `intersectRectQuad`](https://github.com/odedevs/ode/blob/0.5.0/ode/src/collision_std.cpp#L523-L575).
+The game clips against +x, −x, +y and −y in that order. Each pass starts with the edge
+from the last vertex to the first. A vertex on the boundary counts as outside, but a crossing
+can put it back in the polygon. The order matters because the caller uses vertex indices.
 
 The call at `0x00568F59` leads to [contacts.c](physics/contacts.c) (`0x00566840`), which implements
 [ODE's `cullPoints` algorithm](https://github.com/odedevs/ode/blob/0.5.0/ode/src/collision_std.cpp#L585-L642).
@@ -420,8 +428,8 @@ addresses into a temporary directory and compiles them with the recomp's x87
 macros. The constants and tables from the EXE serve as the game's memory.
 [compare.c](../tests/math/compare.c) and the `compare_*.inc` files pass the
 inputs through the original registers and the stack and compare the results
-bitwise: 10,000 reproducible input sets, 1,150,008 comparisons in total. On top of that
-come 1,077,500 checks of the 89 adapters for registers, flags, stack and x87 state.
+bitwise: 10,000 reproducible input sets, 1,160,008 comparisons in total. On top of that
+come 1,087,500 checks of the 90 adapters for registers, flags, stack and x87 state.
 
 The tests compare finite inputs against the local recomp, not against the
 original Windows EXE at runtime. A linked-in function must therefore

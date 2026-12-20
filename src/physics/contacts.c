@@ -3,6 +3,65 @@
 #include <math.h>
 #include <string.h>
 
+int fo2_clip_quad(const float half[2], const float quad[8], float out[16], Fo2ClipTerms *terms)
+{
+    Fo2ClipTerms local;
+    Fo2ClipTerms *t = terms ? terms : &local;
+    t->scratch_count = 0;
+    t->remaining = 0;
+    const float *src = quad;
+    int count = 4;
+    /* Alternate buffers across +x, -x, +y, -y. Each pass starts with
+     * the closing edge and emits its starting point before a crossing. */
+    for (int side = 0; side < 4; ++side) {
+        const int axis = side / 2, other = 1 - axis;
+        const int lower = side & 1;
+        float *dst = lower ? out : t->scratch;
+        t->side = side;
+        t->bound = lower ? -half[axis] : half[axis];
+        int written = 0;
+        int i;
+        for (i = 0; i < count; ++i) {
+            const float *a = src + 2 * (i ? i - 1 : count - 1);
+            const float *b = src + 2 * i;
+            const int inside = lower ? a[axis] > t->bound : a[axis] < t->bound;
+            const int next = lower ? b[axis] > t->bound : b[axis] < t->bound;
+            if (side < 3)
+                t->next_inside = next;
+            t->crossing = 0;
+            if (inside) {
+                memcpy(dst + 2 * written, a, 2 * sizeof(float));
+                if (++written == 8)
+                    break;
+            }
+            if (inside != next) {
+                t->crossing = 1;
+                const double fraction = ((double)t->bound - a[axis]) / ((double)b[axis] - a[axis]);
+                dst[2 * written + axis] = t->bound;
+                dst[2 * written + other] = (float)(a[other] + fraction * ((double)b[other] - a[other]));
+                if (++written == 8)
+                    break;
+            }
+        }
+        if (!lower && written > t->scratch_count)
+            t->scratch_count = written;
+        if (written == 8) {
+            if (!lower)
+                memcpy(out, dst, 16 * sizeof(float));
+            /* The last pass decrements its stack counter in groups of four. */
+            if (side == 3) {
+                const int grouped = count - count % 4;
+                const int done = i < grouped ? i - i % 4 : i;
+                t->remaining = count - done;
+            }
+            return written;
+        }
+        count = written;
+        src = dst;
+    }
+    return count;
+}
+
 static const float pi = 3.14159274f, two_pi = 6.28318548f;
 
 void fo2_cull_points(int n, const float *points, int m, int i0, int *kept, Fo2CullTerms *terms)
