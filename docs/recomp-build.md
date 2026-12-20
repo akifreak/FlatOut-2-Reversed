@@ -1336,3 +1336,11 @@ cache, use `FO2_CMAKE=1` or leave the variable unset.
 Checked against the original shell compilation with Clang and llvm-mingw. All 59 Linux objects
 matched byte for byte. All 59 Windows objects matched after excluding the COFF timestamp.
 The linked binaries passed the 74 adapter checks and the scripted headless shutdown on both platforms.
+
+## Shared runtime patch preparation
+
+`prepare_runtime.py` fingerprints the two upstream directories and the ordered top-level runtime patches.
+Removing a patch or restoring older source files now invalidates the cache. Editing a lifter patch under
+`patches/pcrecomp/` leaves it alone. Both build scripts stage patch application under `build/` before
+replacing `build/src`. A failed patch leaves the last working source tree available. Identical files retain
+their timestamps so unrelated objects do not need recompiling.

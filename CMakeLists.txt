@@ -112,6 +112,8 @@ if(FO2_BUILD_TESTS)
     endif()
 
     if(Python3_FOUND)
+        add_test(NAME test_prepare_runtime
+                 COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_prepare_runtime.py)
         add_test(NAME test_runtime_archive
                  COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_runtime_archive.py)
         add_test(NAME test_readable_guest

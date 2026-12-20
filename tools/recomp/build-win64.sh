@@ -48,14 +48,7 @@ export CC gobj
 command -v $CC > /dev/null || { echo "no $CC: install llvm-mingw (MINGW=$MINGW)" >&2; exit 1; }
 [[ -f $gen/nfs_lw.h && -f $inc/fo2_exe_profile.h ]] || { echo "no lift in build/: run tools/recomp/lift.sh" >&2; exit 1; }
 
-# the patched runtime copy, shared with build.sh
-stamp=$src/.patched
-if [[ ! -f $stamp ]] || [[ -n $(find "$port/runtime" "$port/third_party" "$root/tools/recomp/patches" -newer "$stamp" -print -quit) ]]; then
-    rm -rf "$src"; mkdir -p "$src"
-    cp -a "$port/runtime" "$port/third_party" "$src/"
-    for p in "$root"/tools/recomp/patches/*.patch; do patch -s -d "$src" -p1 < "$p"; done
-    touch "$stamp"
-fi
+"${PYTHON:-python3}" -I "$root/tools/recomp/prepare_runtime.py" "$port" "$root/tools/recomp/patches" "$src"
 
 source "$root/tools/recomp/readable_targets.sh"
 
