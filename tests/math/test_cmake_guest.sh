@@ -60,3 +60,31 @@ build_guest
 [[ ${#guest_objects[@]} == 2 ]]
 grep -F '/readable/recomp_0003.c.' "$tmp/objects"
 grep -F '/d3dx_recomp_0001.c.' "$tmp/objects"
+
+# Switch to the shell compiler with the same inputs. A host relink must
+# pick up an edited unfiltered source even when its old object is present.
+export CC
+export gobj="$root/build/shell objects"
+rinc=$tools/include
+rt=$root/build/src/runtime
+what=host
+source "$tools/readable_targets.sh"
+source "$project/tools/recomp/shell-guest.sh"
+source "$project/tools/recomp/guest-objects.sh"
+[[ ${#guest_objects[@]} == 2 ]]
+dll=$gobj/d3dx_recomp_0001.o
+cp "$dll" "$tmp/old"
+echo 'int changed_dll;' > "$gen/d3dx_recomp_0001.c"
+source "$project/tools/recomp/shell-guest.sh"
+if cmp -s "$dll" "$tmp/old"; then exit 1; fi
+
+# A compiler failure leaves the last successful object intact.
+cp "$dll" "$tmp/old"
+echo '#error intentional failure' > "$gen/d3dx_recomp_0001.c"
+if (source "$project/tools/recomp/shell-guest.sh") > "$tmp/failure.log" 2>&1; then
+    echo "Expected the guest compiler to fail" >&2
+    exit 1
+fi
+grep -F 'FAILED d3dx_recomp_0001' "$tmp/failure.log"
+cmp "$dll" "$tmp/old"
+[[ ! -e $dll.tmp ]]

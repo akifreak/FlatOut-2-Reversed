@@ -72,34 +72,9 @@ build_guest() {
         "-I$rinc" "-I$pc/runtime/recomp32" "-I$gen" -Wa,-mbig-obj)
     if [[ ${FO2_CMAKE:-0} == full ]]; then
         source "$root/tools/recomp/cmake-guest.sh" win64
-        return
+    else
+        source "$root/tools/recomp/shell-guest.sh"
     fi
-    mkdir -p "$gobj"
-    "${PYTHON:-python3}" -I "$root/tools/recomp/readable_guest.py" "$gen" "$gobj" "${readable_targets[@]}"
-    export GUEST_FLAGS="${guest_flags[*]@Q}" OPT
-    find "$gen" -maxdepth 1 -name '*recomp_*.c' -printf '%s %p\n' | sort -rn | cut -d' ' -f2- |
-    while read -r s; do
-        o=$gobj/$(basename "${s%.c}").o
-        input=$s
-        if [[ -f $gobj/readable/${s##*/} ]]; then
-            input=$gobj/readable/${s##*/}
-        fi
-        # The guest access types and x87 annotations affect every unit.
-        if [[ -f $o && $o -nt $rinc/recomp_types.h && $o -nt $rinc/recomp_simd.h &&
-              $o -nt $rt/guest/arm64_guest.h && $o -nt $gen/nfs_lw.h ]]; then
-            [[ $what == host && $input == "$s" ]] && continue
-            [[ $o -nt $input ]] && continue
-        fi
-        printf '%s\0' "$input"
-    done | xargs -0 -r -P "$JOBS" -I{} bash -c '
-        s=$1; base=$(basename "${s%.c}"); o=$gobj/$base.o
-        eval "flags=($GUEST_FLAGS)"
-        if "$CC" -c "$s" -o "$o.tmp" $OPT "${flags[@]}" 2> "$gobj/$base.log"; then
-            mv -f "$o.tmp" "$o"; echo "  CC $base"
-        else
-            echo "  FAILED $base: $(head -5 "$gobj/$base.log")"; exit 255
-        fi' _ {}
-    echo "guest objects complete ($gobj)"
 }
 
 fetch_sdl() {
