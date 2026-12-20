@@ -203,8 +203,10 @@ corner; it only filters.
 
 ## Contact points
 
-The physics engine is built on ODE, the Open Dynamics Engine: the joints, the solver and the box-box
-collider follow its structure. [contacts.c](physics/contacts.c) holds ODE's `cullPoints` (`0x00566840`).
+The physics engine looks like a build of ODE, the Open Dynamics Engine: [contacts.c](physics/contacts.c)
+holds a function that matches ODE's `cullPoints` (`0x00566840`) step for step, the global it starts from is
+an infinity like ODE's `dInfinity`, and the hinge's limit motor and the solver's rows with lower and upper
+bounds use ODE's scheme. How far the rest follows ODE is still open.
 When two boxes touch in more points than the caller wants, it keeps point i0 and then, step by step around
 the polygon's centroid, the points whose angles lie closest to i0's angle plus whole multiples of 2π / m.
 Three details differ from ODE's source: a single point is answered at once with index 0, of two equally
