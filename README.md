@@ -56,8 +56,8 @@ pad and audio, a full session on Windows. Display mode and antialiasing apply af
 
 - The game as readable source: functions named and understood, rewritten in C11 one subsystem at a time, each rewrite
   replacing its lifted twin while the game plays the same. 2,213 of 7,818 functions have a name so far.
-- CMake as the build system for Linux and Windows, in place of the shell scripts: the readable source, guest adapters and tests
-  are done, the runtime and the lifted code follow.
+- CMake as the build system for Linux and Windows, in place of the shell scripts: CMake can compile the readable
+  source, guest adapters, runtime and tests. The generated code and final link still use the scripts.
 - Tests for every rewritten subsystem, bit for bit against the lift.
 
 ## Building
@@ -93,7 +93,7 @@ on Linux, `MINGW` points at it) and produces `build/win64/FlatOut2/`. On Windows
 `tools/recomp/win64/setup-windows-host.sh` once in Git Bash to fetch the toolchain. `tools/recomp/run-win.ps1` runs the
 result and `tools/recomp/package-win.ps1` packs it into a zip.
 
-For incremental builds of `src/` and the guest adapters, set `FO2_CMAKE=1` on either build script. This
+For incremental builds of `src/`, the guest adapters and the runtime, set `FO2_CMAKE=1` on either build script. This
 requires CMake 3.21 or newer and Ninja. After the initial build, use these commands for host-side edits.
 
 ```sh
@@ -101,7 +101,8 @@ FO2_CMAKE=1 tools/recomp/build.sh host
 FO2_CMAKE=1 tools/recomp/build-win64.sh host
 ```
 
-The scripts still compile the runtime and link the executable. Omitting `FO2_CMAKE` keeps the original build path.
+The scripts prepare dependencies, compile the generated code, link the executable and package the runtime files.
+Omitting `FO2_CMAKE` keeps the original build path.
 
 The readable source, guest adapters and tests build with CMake 3.21 or newer and GCC or Clang. They need no
 game files or submodules. The link test checks that every [registered adapter](tools/recomp/readable_targets.sh)
@@ -137,7 +138,7 @@ The standalone `python3 tests/math/check.py --lift` runs the same comparison wit
 |---|---|
 | [src/](src/README.md) | The readable C11 source of 74 game functions (documented in German) |
 | [tests/math/](tests/math) | Tests for it, with a bit-exact comparison against the lift |
-| [CMakeLists.txt](CMakeLists.txt) | CMake build of `src/`, the guest adapters and their tests |
+| [CMakeLists.txt](CMakeLists.txt) | CMake build of `src/`, the guest adapters, the runtime and tests |
 | [tools/recomp/](tools/recomp) | Lift, build and run scripts, the patches, hooks and lift patches, the DXVK additions, the texture-pack tools |
 | [tools/bfstool/](tools/bfstool/VENDORED.md) | `.bfs` archive tool with write support |
 | [external/](external) | The submodules listed above |

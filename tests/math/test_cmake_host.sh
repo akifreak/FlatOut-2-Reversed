@@ -12,14 +12,14 @@ echo 'int physics_value;' > "$root/src/physics/shared.c"
 echo 'int adapter;' > "$root/tools/recomp/example_guest.c"
 
 build_inputs() {
-    local CC=$1 JOBS=2 FO2_CMAKE=1 opt=(-O2 -g -DNDEBUG)
+    local CC=$1 JOBS=2 host_objects=() opt=(-O2 -g -DNDEBUG)
     local object
-    source "$project/tools/recomp/readable.sh" "$2"
-    [[ ${#readable_objects[@]} == "$3" ]]
-    for object in "${readable_objects[@]}"; do
+    source "$project/tools/recomp/cmake-host.sh" "$2"
+    [[ ${#host_objects[@]} == "$3" ]]
+    for object in "${host_objects[@]}"; do
         [[ -s $object ]]
     done
-    stat -c '%n %y' "${readable_objects[@]}" > "$tmp/objects"
+    stat -c '%n %y' "${host_objects[@]}" > "$tmp/objects"
 }
 
 build_inputs "$1" "$2" 3

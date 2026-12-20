@@ -10,7 +10,7 @@
 # Env: MINGW (default /opt/llvm-mingw), JOBS (default nproc), ARCH_FLAGS (default -march=x86-64-v2),
 #      OPT (default -O2), SDL3_VERSION (default 3.4.22; the MinGW dev package is downloaded once into
 #      build/deps).
-# FO2_CMAKE=1 uses CMake and Ninja for incremental builds of src/ and its adapters.
+# FO2_CMAKE=1 uses CMake and Ninja for incremental host builds.
 # Result: build/win64/FlatOut2/: FlatOut2.exe, SDL3.dll, the VP3-only FFmpeg (avcodec-62.dll, avutil-60.dll) and DXVK's d3d9.dll and dxgi.dll. Copy the
 # game's files into a folder named gamedata next to the exe (or start it from a directory that has one).
 set -euo pipefail
@@ -105,12 +105,9 @@ fetch_sdl() {
     tar xzf "$tgz" -C "$root/build/deps"
 }
 
-build_host() {
-    fetch_sdl
-    "$root/tools/recomp/build-dxvk.sh" win64
-    [[ -f $ffdir/bin/avcodec-62.dll ]] || "$root/tools/recomp/build-ffmpeg.sh" win64
+# The original host compiler path, also used without CMake installed.
+build_shell_host() {
     rm -rf "$hobj"; mkdir -p "$hobj"   # whole host side every time: seconds, and no stale objects
-    local opt=(-O2 -g -DNDEBUG -fno-strict-aliasing -ffp-contract=off -ffunction-sections $ARCH_FLAGS)
     # The POSIX shims first. MinGW's own windows.h and d3d9.h, not the dxvk "native" copies (they hide Win32).
     local compat=(-include "$w64/win64_compat.h" "-I$w64/compat")
     local sdlinc=("-I$sdl/include")   # SDL3's headers (<SDL3/SDL.h>)
@@ -121,7 +118,7 @@ build_host() {
         -DFO2_D3DX_LIFTED)
 
     source "$root/tools/recomp/host-units.sh"
-    source "$root/tools/recomp/readable.sh" win64
+    source "$root/tools/recomp/readable.sh"
     unit "$CXX" "$root/tools/recomp/dxvk/dxvk_host.cpp" -std=c++17 "${opt[@]}" "${compat[@]}" "${appdef[@]}" "-I$rt/d3d9_gles" "${sdlinc[@]}"
     # the performance overlay; its font is DXVK's HUD font (dxvk_hud_font.cpp)
     unit "$CXX" "$root/tools/recomp/dxvk/perf_overlay.cpp" -std=c++17 "${opt[@]}" "${compat[@]}" "${appdef[@]}" "-I$root/external/dxvk/src/dxvk/hud" "${sdlinc[@]}"
@@ -134,6 +131,20 @@ build_host() {
     unit "$CC" "$rt/native/fo2_video.c" "${opt[@]}" "${compat[@]}" "${appdef[@]}" "${appinc[@]}" "-I$ffdir/include"
     unit "$CC" "$w64/win64_compat.c" "${opt[@]}" -Wall "-I$w64/compat"
     finish_units
+    host_objects=("$hobj"/*.o)
+}
+
+build_host() {
+    fetch_sdl
+    "$root/tools/recomp/build-dxvk.sh" win64
+    [[ -f $ffdir/bin/avcodec-62.dll ]] || "$root/tools/recomp/build-ffmpeg.sh" win64
+    local opt=(-O2 -g -DNDEBUG -fno-strict-aliasing -ffp-contract=off -ffunction-sections $ARCH_FLAGS)
+    local host_objects=()
+    if [[ ${FO2_CMAKE:-0} == 1 ]]; then
+        source "$root/tools/recomp/cmake-host.sh" win64 runtime
+    else
+        build_shell_host
+    fi
     source "$root/tools/recomp/guest-objects.sh"
 
     # - image base below 4 GiB, no ASLR: the indirect-call cache (arm64_guest.h) keeps host function
@@ -144,7 +155,7 @@ build_host() {
     # - -mwindows: no console window behind the game. The log still reaches a redirect (run-win.ps1) or the terminal
     #   the exe was started from (win64_compat.c attaches to its console). main() stays the entry (mingw-w64's CRT).
     mkdir -p "$pkg"
-    "$CXX" -o "$pkg/FlatOut2.exe" $ARCH_FLAGS "${readable_link[@]}" "$hobj"/*.o "${readable_objects[@]}" "${guest_objects[@]}" \
+    "$CXX" -o "$pkg/FlatOut2.exe" $ARCH_FLAGS "${readable_link[@]}" "${host_objects[@]}" "${guest_objects[@]}" \
         "$sdl/lib/libSDL3.dll.a" -lpthread -lws2_32 -liphlpapi \
         -lkernel32 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lversion -luuid -ladvapi32 \
         -lsetupapi -lshell32 \

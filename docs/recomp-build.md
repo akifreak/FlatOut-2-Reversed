@@ -1289,3 +1289,11 @@ readable sources uncompiled until a CMake executable needs them.
 CMake writes the object paths for both targets to `readable-RelWithDebInfo.txt`. The host linker receives
 each path as one argument. Only the objects from the current source list participate in the link. The
 standalone test presets use separate directories so sanitizer flags cannot leak into a host link.
+
+## Runtime compilation with CMake
+
+The same `FO2_CMAKE=1` path now builds the runtime as well. The host scripts prepare the patched tree,
+SDL3, DXVK and FFmpeg and enable `FO2_BUILD_RUNTIME`. Only this option enables C++ in CMake. The
+`fo2_runtime` target compiles the host, guest runtime, D3D9 bridge, native C files and DXVK glue.
+On Windows, `fo2_win64_compat` compiles the POSIX shims separately so their definitions see the original
+system headers. The host scripts pass both object lists to the existing linker.
