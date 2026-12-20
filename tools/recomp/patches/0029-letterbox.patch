@@ -1,55 +1,20 @@
 diff -ru a/runtime/guest/d3d9_bridge.cpp b/runtime/guest/d3d9_bridge.cpp
 --- a/runtime/guest/d3d9_bridge.cpp	2026-12-11 12:18:01.615911100 +0100
 +++ b/runtime/guest/d3d9_bridge.cpp	2026-12-11 12:18:01.647535200 +0100
-@@ -39,6 +39,24 @@
+@@ -39,6 +39,7 @@
  
  #if defined(NFS_DXVK)
  void dxvkMaybeDumpFrame(IDirect3DDevice9* device,uint32_t frame);   // tools/recomp/dxvk/dxvk_host.cpp (FO2_DUMP_FRAMES)
-+extern "C" bool dxvkHostWindowPixels(unsigned* w, unsigned* h);      // tools/recomp/dxvk/dxvk_host.cpp
-+// Letterbox: the back buffer the game asked for (CreateDevice, Reset) is presented into the window at its own aspect,
-+// centred, the rest black (DXVK clears what a destination rectangle leaves out), not stretched to a window or a
-+// fullscreen of another shape (a 16:9 mode on a 16:10 or 4:3 screen).
-+static std::atomic<uint64_t> s_letterboxSize{0};
-+static void letterboxNoteBackBuffer(unsigned w,unsigned h){s_letterboxSize=(uint64_t(w)<<32)|h;}
-+static const RECT* letterboxRect(RECT& rect){
-+    const uint64_t size=s_letterboxSize.load();
-+    const unsigned bw=unsigned(size>>32),bh=unsigned(size&0xffffffffu);
-+    unsigned ww=0,wh=0;
-+    if(!bw||!bh||!dxvkHostWindowPixels(&ww,&wh))return nullptr;
-+    const double screen=double(ww)/wh,picture=double(bw)/bh;
-+    if(std::abs(screen/picture-1.0)<0.005)return nullptr;
-+    unsigned w=ww,h=wh;
-+    if(screen>picture)w=unsigned(wh*picture+0.5);else h=unsigned(ww/picture+0.5);
-+    rect.left=LONG((ww-w)/2);rect.top=LONG((wh-h)/2);rect.right=rect.left+LONG(w);rect.bottom=rect.top+LONG(h);
-+    return &rect;
-+}
++const RECT* dxvkHostPresentRect(RECT& rect);
  extern "C" void fo2PerfAfterPresent();                              // tools/recomp/dxvk/perf_overlay.cpp
  // tools/recomp/dxvk/texture_pack.cpp: the HD texture pack (level 0 hashed when filled, the replacement bound at
  // SetTexture, given back as the original at GetTexture, made after Present)
-@@ -243,7 +261,7 @@
-     auto p=static_cast<const uint32_t*>(pointer(address));if(!p)throw std::runtime_error("Null D3D9 presentation parameters");
-     D3DPRESENT_PARAMETERS result{};result.BackBufferWidth=p[0];result.BackBufferHeight=p[1];result.BackBufferFormat=static_cast<D3DFORMAT>(p[2]);result.BackBufferCount=hostBackBufferCount(p[3]);
-     result.MultiSampleType=static_cast<D3DMULTISAMPLE_TYPE>(p[4]);result.MultiSampleQuality=p[5];result.SwapEffect=static_cast<D3DSWAPEFFECT>(p[6]);result.hDeviceWindow=dxvkAndroidGetWindowHandle();
--    result.Windowed=TRUE;dxvkHostBackBufferSize(p[0],p[1]);fo2NoteBackBuffer(p[0],p[1]);/* SDL owns window/fullscreen (F11): DXVK presents into the window */result.EnableAutoDepthStencil=p[9];result.AutoDepthStencilFormat=static_cast<D3DFORMAT>(p[10]);result.Flags=p[11];result.FullScreen_RefreshRateInHz=0;result.PresentationInterval=D3DPRESENT_INTERVAL_IMMEDIATE;return result;
-+    result.Windowed=TRUE;dxvkHostBackBufferSize(p[0],p[1]);letterboxNoteBackBuffer(p[0],p[1]);fo2NoteBackBuffer(p[0],p[1]);/* SDL owns window/fullscreen (F11): DXVK presents into the window */result.EnableAutoDepthStencil=p[9];result.AutoDepthStencilFormat=static_cast<D3DFORMAT>(p[10]);result.Flags=p[11];result.FullScreen_RefreshRateInHz=0;result.PresentationInterval=D3DPRESENT_INTERVAL_IMMEDIATE;return result;
- }
- #include "d3d9_locks.inc"
- bool compressedFormat(D3DFORMAT format){return format>=D3DFMT_DXT1&&format<=D3DFMT_DXT5;}
-@@ -394,6 +412,8 @@
+@@ -394,6 +395,8 @@
  #endif
  #if defined(NFS_DXVK)
          if(kind==2)dxvkMaybeDumpFrame(static_cast<IDirect3DDevice9*>(object),s_presentCount.load(std::memory_order_relaxed));
 +        RECT letterbox;
-+        if(kind==2&&!destination)destination=letterboxRect(letterbox);
++        if(kind==2&&!destination)destination=dxvkHostPresentRect(letterbox);
          if(kind==2){const HRESULT presented=static_cast<IDirect3DDevice9*>(object)->Present(source,destination,window,dirty);fo2PerfAfterPresent();
              fo2TexturePackFrame(static_cast<IDirect3DDevice9*>(object));return presented;}
  #endif
-@@ -476,7 +496,7 @@
-             if(!window)return D3DERR_DEVICELOST;
-             D3DPRESENT_PARAMETERS parameters{};parameters.BackBufferWidth=p[0];parameters.BackBufferHeight=p[1];parameters.BackBufferFormat=static_cast<D3DFORMAT>(p[2]);parameters.BackBufferCount=hostBackBufferCount(p[3]);
-             parameters.MultiSampleType=static_cast<D3DMULTISAMPLE_TYPE>(p[4]);parameters.MultiSampleQuality=p[5];parameters.SwapEffect=static_cast<D3DSWAPEFFECT>(p[6]);parameters.hDeviceWindow=window;
--            parameters.Windowed=TRUE;dxvkHostBackBufferSize(p[0],p[1]);fo2NoteBackBuffer(p[0],p[1]);parameters.EnableAutoDepthStencil=p[9];parameters.AutoDepthStencilFormat=static_cast<D3DFORMAT>(p[10]);parameters.Flags=p[11];parameters.FullScreen_RefreshRateInHz=0;parameters.PresentationInterval=D3DPRESENT_INTERVAL_IMMEDIATE;
-+            parameters.Windowed=TRUE;dxvkHostBackBufferSize(p[0],p[1]);letterboxNoteBackBuffer(p[0],p[1]);fo2NoteBackBuffer(p[0],p[1]);parameters.EnableAutoDepthStencil=p[9];parameters.AutoDepthStencilFormat=static_cast<D3DFORMAT>(p[10]);parameters.Flags=p[11];parameters.FullScreen_RefreshRateInHz=0;parameters.PresentationInterval=D3DPRESENT_INTERVAL_IMMEDIATE;
-             IDirect3DDevice9* device=nullptr;HRESULT status=d3d->CreateDevice(args[1],static_cast<D3DDEVTYPE>(args[2]),window,args[4],&parameters,&device);
-             NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","D3D9 backbuffer %ux%u, %u samples, CreateDevice result=%08x",parameters.BackBufferWidth,parameters.BackBufferHeight,unsigned(parameters.MultiSampleType),uint32_t(status));
-             // Without a device the game carries on and faults later in its own

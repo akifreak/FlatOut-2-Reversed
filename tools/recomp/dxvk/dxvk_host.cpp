@@ -8,6 +8,7 @@
 //   instance).
 #include <SDL3/SDL.h>
 #include <d3d9.h>
+#include "presentation.h"
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -88,12 +89,15 @@ extern "C" void dxvkAndroidSetWindow(void* window) {
 #endif
 }
 
-extern "C" bool dxvkHostWindowPixels(unsigned* w, unsigned* h) {
-    const uint64_t size = g_windowPixels.load();
-    if (!size) return false;
-    *w = unsigned(size >> 32);
-    *h = unsigned(size);
-    return true;
+const RECT* dxvkHostPresentRect(RECT& rect) {
+    const uint64_t buffer = g_backBuffer.load();
+    const uint64_t window = g_windowPixels.load();
+    Fo2PresentRect fit;
+    if (!fo2_present_rect(unsigned(buffer >> 32), unsigned(buffer),
+                          unsigned(window >> 32), unsigned(window), &fit))
+        return nullptr;
+    rect = {LONG(fit.left), LONG(fit.top), LONG(fit.right), LONG(fit.bottom)};
+    return &rect;
 }
 
 extern "C" HWND dxvkAndroidGetWindowHandle() { return g_window.load(); }

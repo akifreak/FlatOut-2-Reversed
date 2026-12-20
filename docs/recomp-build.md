@@ -380,7 +380,7 @@ Patch `0007-desktop-window.patch` (the handheld's "window = whole panel" does no
 - **F11 or Alt+Enter** switch to borderless fullscreen on the desktop's mode and back (the game does not see
   the keys). `FO2_FULLSCREEN=1` or `--fullscreen` start in fullscreen. The picture keeps its aspect (patch
   0029-letterbox): the bridge presents the back buffer into a centred rectangle of the window at the back buffer's
-  shape (`dxvkHostWindowPixels`), and DXVK clears the rest black, so a 16:9 mode on a 16:10 or 4:3 screen gets bars
+  shape (`dxvkHostPresentRect`), and DXVK clears the rest black, so a 16:9 mode on a 16:10 or 4:3 screen gets bars
   instead of being stretched. Checked on Windows: the window pulled to 2.3:1, bars at the sides.
 - **`flatout2.cfg`** (working directory or `gamedata/`): `KEY=value` lines, `#` comments. The keys are the
   `FO2_*` / `NFSU2_*` environment variables (`FO2_FULLSCREEN=1`, `FO2_VIDEO=0`, `FO2_AUDIO_SAMPLES=512`,
@@ -1356,3 +1356,8 @@ until the first windowed frame, so the window takes the right aspect after F11 o
 with a 1280×720 back buffer, `FO2_FULLSCREEN=1`, `NFSU2_KEY_SCRIPT='0;120:f11:20,270:f11:20'` and
 `NFSU2_TEST_QUIT=420`. Both Linux and Wine reported presentation sizes of 1280×800, 1088×612 and
 1280×800 in that order and exited cleanly.
+
+The bridge now uses the same back buffer size as the main window loop. The rectangle calculation in
+`tools/recomp/dxvk/presentation.h` has standalone tests for 4:3, 16:10, 16:9 and 32:9 displays, odd
+pixel counts, minimized windows and very small client areas. A nonzero client area always gets at
+least one destination pixel in each dimension.
