@@ -48,8 +48,21 @@ setups, more hand testing of pad and audio, and a full session on Windows. Displ
 
 A goal is checked when it is done and tested in the game.
 
+**Platform**
+
+- [x] **Native 64-bit on Linux and Windows**, from one lift, cross-built on Linux or built on Windows.
+- [x] **Vulkan everywhere** through DXVK; the handheld port's GLES renderer is gone.
+- [x] **Physics in double precision**, as the original computes it.
+- [x] **SDL3** for the window, input and audio.
+- [x] **Settings in the game's own options menu** (resolution, fullscreen, antialiasing, HD textures, texture
+  quality, view distance), with the highest detail levels unlocked.
+- [x] **Performance overlay** (F3) and **screenshots** (F12).
+
 **Multiplayer and input**
 
+- [x] **LAN games that find each other** on the local network.
+- [x] **Up to 24 cars in a race** and up to 24 players in a LAN game, with a paged lobby.
+- [x] **Pad basics**: analog driving, controls by button, Xbox and PlayStation button icons, rumble.
 - [ ] **Join a LAN game by IP address**: an address field in the join menu (with the port, and the last addresses
   remembered), so a game can be joined across subnets, over a VPN or when the broadcast search finds nothing.
   Hosting shows the address and port to give the others.
@@ -65,6 +78,9 @@ A goal is checked when it is done and tested in the game.
 
 **Sound, video and screen**
 
+- [x] **Widescreen from 16:9 to 32:9**, with the race HUD at the screen edges, the intro videos in 16:9 and no
+  objects popping up at the sides.
+- [x] **HD texture pack**: the game's textures upscaled 4x with an AI model, with 16x anisotropic filtering.
 - [ ] **Your own music**: a music menu with a list of sources that can each be enabled or disabled. The game's own
   tracks are one source that can be disabled but not removed; folders of your own audio files can be added and
   removed as further sources.
@@ -78,6 +94,9 @@ A goal is checked when it is done and tested in the game.
 
 **For development**
 
+- [x] **Function names** from the Ghidra database in the lifted C.
+- [x] **Tests in CI** on Linux and Windows for the readable source; the bit-exact comparison with the lift runs
+  locally.
 - [ ] **The game as readable source**: functions named and understood, rewritten in C11 one subsystem at a time,
   each rewrite replacing its lifted twin while the game plays the same. Progress, updated by
   [tools/recomp/progress.py](tools/recomp/progress.py):
