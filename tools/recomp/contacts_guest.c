@@ -243,7 +243,8 @@ static void face_frame(uint32_t f, uint32_t bp, uint32_t incident, const Fo2Face
         MEMF(f + 0x108) = contacts[count-1].position[2];
         if (count < s->valid) {
             /* The deepest-point scan unrolls four comparisons at a time. */
-            saved_esi = s->valid < 5 ? iu : 3 + 4*((s->valid-1)/4);
+            if (s->valid >= 5)
+                saved_esi = 3 + 4 * ((s->valid - 1) / 4);
             cull_frame(f - 20, s->valid, count, &s->cull, count, saved_esi, bp, s->valid);
             for (int i = 0; i < count; ++i)
                 MEM32(f + 0xe0 + 4*i) = s->kept[i];
