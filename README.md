@@ -50,7 +50,7 @@ A goal is checked when it is done and tested in the game.
 
 **Platform**
 
-- [x] **Native 64-bit on Linux and Windows**, from one lift, cross-built on Linux or built on Windows.
+- [x] **Native 64-bit on Linux and Windows**.
 - [x] **Vulkan everywhere** through DXVK; the handheld port's GLES renderer is gone.
 - [x] **Physics in double precision**, as the original computes it.
 - [x] **SDL3** for the window, input and audio.
