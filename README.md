@@ -28,7 +28,6 @@ changes as patches in [tools/recomp/patches/](tools/recomp/patches/) (runtime), 
 
 - **Linux x86-64** and **Windows x64** (cross-built on Linux or built on Windows in Git Bash): intro videos, menus
   and races on Vulkan 1.3. Windows is tested to the menu on Windows 11 and in a race under Wine.
-- **Physics in double precision**, as the original computes it.
 - **Desktop use**: SDL3 window and input, 16:9 to 32:9 widescreen with the HUD at the screen edges, analog pad driving,
   Xbox and PlayStation button icons, rumble, performance overlay (F3), screenshots (F12).
 - **Settings in the game's own options menu**: resolution, fullscreen, antialiasing up to 8x, HD textures, texture
@@ -52,7 +51,6 @@ A goal is checked when it is done and tested in the game.
 
 - [x] **Native 64-bit on Linux and Windows**.
 - [x] **Vulkan rendering** through DXVK.
-- [x] **Physics in double precision**, as the original computes it.
 - [x] **Settings in the game's own options menu** (resolution, fullscreen, antialiasing, HD textures, texture
   quality, view distance), with the highest detail levels unlocked.
 - [x] **Performance overlay** (F3) and **screenshots** (F12).
