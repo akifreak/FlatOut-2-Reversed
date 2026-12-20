@@ -1,0 +1,265 @@
+/* Translate native search markers to the two 32-bit guest lists. */
+#include "recomp_types.h"
+#include "physics/sweep.h"
+#include "physics/overlap.h"
+
+static double round_position(double value)
+{
+    return fp_round_cw(value, g_fpu_cw);
+}
+
+static uint32_t marker_address(uint32_t grid, uint32_t axis, uint32_t index)
+{
+    return grid + 0x48 + (axis * 64 + index) * 16;
+}
+
+static void store_markers(uint32_t address, const Fo2Sweep *grid, uint32_t sp)
+{
+    for (uint32_t axis = 0; axis < 2; ++axis) {
+        MEM32(address + 0x40 + axis * 4) = marker_address(address, axis, 0);
+        for (uint32_t i = 0; i < 64; ++i) {
+            uint32_t node = marker_address(address, axis, i);
+            MEM32(node) = grid->markers[axis][i].position;
+            MEM32(node + 4) = i ? node - 16 : 0;
+            MEM32(node + 8) = i < 63 ? node + 16 : 0;
+            MEM32(node + 12) = 0;
+        }
+    }
+    memcpy((void *)ADDR(address + 0x848), grid->offset, sizeof grid->offset);
+    memcpy((void *)ADDR(address + 0x850), grid->inverse_spacing, sizeof grid->inverse_spacing);
+    MEM32(sp - 12) = g_edi;
+    MEM32(sp - 8) = 64;
+    MEM32(sp - 4) = grid->markers[0][63].position < 0 ? UINT32_MAX : 0;
+    g_eax = marker_address(address, 0, 0);
+    g_ecx = marker_address(address, 1, 0);
+    g_edx = marker_address(address, 1, 62);
+    g_flag_k = FK_ADD;
+    g_flag_a = sp - 8;
+    g_flag_b = 8;
+    g_flag_cf = sp < 8;
+}
+
+void __wrap_sub_0056E180(void)
+{
+    Fo2Sweep grid;
+    fo2_sweep_init_rounded(&grid, round_position);
+    const uint32_t address = g_eax;
+    memcpy((void *)ADDR(address), grid.transform, sizeof grid.transform);
+    const uint32_t pool[] = {grid.free_pair, grid.pair_size, grid.pair_capacity,
+                             grid.unknown_864, grid.unknown_868, grid.unknown_86c};
+    memcpy((void *)ADDR(address + 0x858), pool, sizeof pool);
+    MEM32(g_esp - 4) = g_esi;
+    *(float *)ADDR(g_esp - 8) = 768;
+    MEM32(g_esp - 12) = RECOMP_RETADDR;
+    store_markers(address, &grid, g_esp - 12);
+    g_eax = address;
+    g_esp += 4;
+}
+
+void __wrap_sub_0056E210(void)
+{
+    Fo2Sweep grid;
+    fo2_sweep_reset_rounded(&grid, *(float *)ADDR(g_esp + 4), round_position);
+    store_markers(g_esi, &grid, g_esp);
+    g_esp += 8;
+}
+
+void __wrap_sub_0056E4E0(void)
+{
+    const uint32_t axis_data = g_edx + 4 * g_eax;
+    const Fo2MarkerIndex marker = fo2_sweep_marker_index(
+        (int32_t)MEM32(g_esp + 4), *(float *)ADDR(axis_data + 0x848),
+        *(float *)ADDR(axis_data + 0x850), round_position);
+    MEM64(g_esp - 8) = (uint64_t)marker.rounded;
+    g_ecx = marker.index;
+    g_eax = marker_address(g_edx, g_eax, marker.index);
+    g_flag_k = FK_ADD;
+    g_flag_a = g_esp - 8;
+    g_flag_b = 8;
+    g_flag_cf = g_esp < 8;
+    g_esp += 8;
+}
+
+typedef uint32_t SweepLink;
+typedef struct {
+    int32_t position;
+    SweepLink prev, next;
+    uint32_t tagged_box;
+} GuestSweepNode;
+
+static GuestSweepNode *sweep_node(SweepLink link)
+{
+    return (GuestSweepNode *)ADDR(link);
+}
+
+static bool sweep_candidate(SweepLink link, Fo2SweepBox *box)
+{
+    const uint32_t tag = sweep_node(link)->tagged_box;
+    if (!(tag & 2))
+        return false;
+    const uint32_t address = tag & ~3u;
+    for (int i = 0; i < 3; ++i) {
+        box->center[i] = MEM32(address + 0x40 + i * 8);
+        box->half_size[i] = MEM32(address + 0x44 + i * 8);
+    }
+    box->handle = MEM32(address + 0x6c);
+    return true;
+}
+
+#include "physics/sweep_list.inc"
+
+static SweepLink *axis_head(uint32_t grid, uint32_t axis)
+{
+    return (SweepLink *)ADDR(grid + 0x40 + axis * 4);
+}
+
+void __wrap_sub_0056E480(void)
+{
+    MEM32(g_esp - 4) = g_esi;
+    SweepLink head = *axis_head(MEM32(g_esp + 4), MEM32(g_esp + 8));
+    SweepSearch result = sweep_find(head, g_eax, (int32_t)g_edx);
+    g_eax = result.node;
+    g_ecx = result.neighbor;
+    g_flag_k = g_ecx ? FK_CMP : FK_TEST;
+    g_flag_a = g_ecx ? MEM32(g_eax) : 0;
+    g_flag_b = g_ecx ? g_edx : 0;
+    g_flag_cf = g_flag_a < g_flag_b;
+    g_esp += 12;
+}
+
+void __wrap_sub_0056EFB0(void)
+{
+    MEM32(g_esp - 4) = g_ebx;
+    MEM32(g_esp - 8) = g_ebp;
+    SweepLink *head = axis_head(MEM32(g_esp + 4), MEM32(g_esp + 8));
+    SweepSearch result = sweep_insert(head, g_eax, g_ecx);
+    if (result.node) {
+        MEM32(g_esp - 12) = g_esi;
+        g_eax = result.node;
+    }
+    g_edx = result.neighbor;
+    g_flag_k = FK_TEST;
+    g_flag_a = g_flag_b = g_edx;
+    g_flag_cf = 0;
+    g_esp += 12;
+}
+
+void __wrap_sub_0056F060(void)
+{
+    MEM32(g_esp - 4) = g_esi;
+    g_edx = sweep_node(g_eax)->prev;
+    g_ecx = sweep_node(g_eax)->next;
+    sweep_remove(axis_head(g_edi, g_ebx), g_eax);
+    g_flag_k = FK_CMP;
+    g_flag_a = g_ecx;
+    g_flag_b = g_flag_cf = 0;
+    g_esp += 4;
+}
+
+void __wrap_sub_0056E2F0(void)
+{
+    const uint32_t sp = g_esp;
+    const uint32_t grid = MEM32(sp + 4), output = MEM32(sp + 8), capacity = MEM32(sp + 12);
+    const Fo2SweepRegion region = fo2_sweep_region((const float *)ADDR(grid),
+        (const float *)ADDR(sp + 16), *(float *)ADDR(sp + 28), round_position);
+    MEM32(sp - 52) = g_ebx;
+    MEM32(sp - 56) = g_ebp;
+    MEM32(sp - 60) = g_esi;
+    MEM32(sp - 64) = g_edi;
+    MEM32(sp - 48) = sp - 36;
+    MEM64(sp - 44) = (uint64_t)(int64_t)region.extent;
+    memcpy((void *)ADDR(sp - 36), region.point, sizeof region.point);
+    MEM32(sp - 16) = region.center[1];
+    MEM32(sp - 8) = region.center[2];
+
+    /* The two calls share the axis argument. The second saves the
+     * extent in ESI over the high word of the first call's local. */
+    g_esp = sp - 76;
+    MEM32(sp - 68) = 0;
+    MEM32(sp - 72) = region.start;
+    MEM32(sp - 76) = RECOMP_RETADDR;
+    g_eax = 0;
+    g_edx = grid;
+    __wrap_sub_0056E4E0();
+    g_esp = sp - 76;
+    MEM32(sp - 72) = grid;
+    g_edx = region.start;
+    g_esi = region.extent;
+    __wrap_sub_0056E480();
+    g_esi = MEM32(sp - 60);
+
+    /* The guest checks capacity after writing the first hit. */
+    SweepHits hits = sweep_collect(g_eax, &region, (uint32_t *)ADDR(output), capacity);
+    if (hits.candidate) {
+        uint32_t box = sweep_node(hits.candidate)->tagged_box & ~3u;
+        uint32_t delta = (uint32_t)region.center[0] - MEM32(box + 0x40);
+        g_edx = (int32_t)delta < 0 ? UINT32_MAX : 0;
+        if (hits.candidate_hit)
+            g_edx = output;
+    }
+    if (hits.last) {
+        const GuestSweepNode *last = sweep_node(hits.last);
+        g_ecx = last->tagged_box;
+        if (last->position > region.end)
+            g_ecx = last->position;
+        else if (g_ecx & 2)
+            g_ecx = hits.candidate_hit ? capacity : g_ecx & ~3u;
+    }
+    MEM32(sp + 4) = g_eax = hits.count;
+    g_flag_k = FK_ADD;
+    g_flag_a = sp - 48;
+    g_flag_b = 48;
+    g_flag_cf = sp < 48;
+    g_esp = sp + 32;
+}
+
+extern void __wrap_sub_0052A850(void);
+
+void __wrap_sub_0056D830(void)
+{
+    const uint32_t sp = g_esp, frame = ((sp - 4) & ~15u) - 0xa0;
+    MEM32(sp - 4) = g_ebp;
+    g_ebp = sp - 4;
+    MEM32(frame - 4) = g_eax;
+    MEM32(frame - 8) = frame + 0x60;
+    MEM32(frame - 12) = RECOMP_RETADDR;
+    g_esp = frame - 12;
+    g_eax = MEM32(sp + 4);
+    __wrap_sub_0052A850();
+
+    Fo2BoxProjections projections;
+    const bool overlap = fo2_test_box_axes((const float *)ADDR(g_esi), (const float *)ADDR(g_edi),
+                                           (const float *)ADDR(frame + 0x60), &projections);
+    for (int i = 0; i < 3; ++i)
+        memcpy((void *)ADDR(frame + 0x20 + 16 * i), projections.magnitude[i], 12);
+
+    /* Each group of three axes uses EDX, EAX, ECX in that order. */
+    const int tested = projections.tested;
+    const uint32_t slots[] = {24, 20, 28};
+    uint32_t *registers[] = {&g_edx, &g_eax, &g_ecx};
+    g_eax = 0x30;
+    for (int i = 0; i < 3 && i < tested; ++i) {
+        *(float *)ADDR(frame + slots[i]) = projections.delta[i];
+        uint32_t bits;
+        memcpy(&bits, &projections.distance[i], sizeof bits);
+        *registers[i] = bits & 0x7fffffffu;
+    }
+    if (tested <= 3) {
+        *(float *)ADDR(frame + 12) = projections.radius;
+    } else {
+        *(float *)ADDR(frame + 12) = projections.distance[(tested - 1) % 3];
+        *(float *)ADDR(frame + 16) = projections.radius;
+    }
+    if (tested == 15) {
+        g_flag_k = FK_CMP;
+        g_flag_a = g_ecx;
+        g_flag_b = MEM32(frame + 16);
+        g_flag_cf = g_flag_a < g_flag_b;
+    } else {
+        g_flag_k = FK_NARROW(FK_TEST, 24);
+        g_flag_a = g_flag_b = g_flag_cf = 0;
+    }
+    g_eax = (g_eax & ~255u) | overlap;
+    g_ebp = MEM32(sp - 4);
+    g_esp = sp + 8;
+}

@@ -1,6 +1,7 @@
 #ifndef FO2_PHYSICS_DYNAMICS_H
 #define FO2_PHYSICS_DYNAMICS_H
 
+#include "math/quaternion.h"
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -55,6 +56,27 @@ void fo2_body_reset_motion(Fo2RigidBody *body);
 /* Integrate using a precomputed inverse world tensor, consuming the
  * accumulated forces and torques. The orientation must be nonzero. */
 void fo2_body_integrate(Fo2RigidBody *body, float dt, const float inverse_inertia[16]);
+
+typedef struct {
+    float linear_delta[3], torque_impulse[3], spin_delta[3];
+    float spin[3], lower_bounded[3];
+    float dx, dy, dw;
+    Fo2QuaternionTerms rotation;
+} Fo2Integration;
+
+/* Per-axis minima followed by maxima, from the active simulation. */
+Fo2Integration fo2_body_integrate_limits(Fo2RigidBody *body, float dt,
+                                         const float inverse_inertia[16], const float limits[6]);
+
+/* The aligned working space is reused for both world tensors. */
+typedef struct {
+    float momentum[3], padding_0c;
+    float inverse_diagonal[3], padding_1c;
+    float scaled[16], world[16], inverse[16];
+} Fo2BodyTensors;
+
+void fo2_body_prepare_step(Fo2RigidBody *body, const Fo2BodyInertia *inertia,
+                           Fo2BodyTensors *tensors);
 
 /* Construct the world tensors from the orientation, account for gyroscopic
  * torque and integrate. Pass the resolved inertia from body->inertia_address. */

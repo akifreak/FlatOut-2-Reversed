@@ -1,6 +1,7 @@
 #ifndef FO2_VEHICLE_WHEEL_H
 #define FO2_VEHICLE_WHEEL_H
 
+#include "math/euler.h"
 #include "physics/dynamics.h"
 
 #ifdef __cplusplus
@@ -38,9 +39,14 @@ void fo2_wheel_reset(Fo2Wheel *wheel);
  * The vehicle supplies positive mass, moment of inertia and tire radius. */
 void fo2_wheel_setup(Fo2Wheel *wheel, float mass, float moment_of_inertia, float radius);
 
+typedef struct {
+    float tilt[16], spin[16];
+    Fo2EulerTerms terms;
+} Fo2WheelRotation;
+
 /* Pass the node's local transform at node_address + 0x40, or NULL if absent.
  * The rotation update preserves its translation. */
-void fo2_wheel_update_rotation(const Fo2Wheel *wheel, float *local_transform);
+Fo2WheelRotation fo2_wheel_update_rotation(const Fo2Wheel *wheel, float *local_transform);
 void fo2_wheel_apply_gravity(Fo2Wheel *wheel);
 
 #ifdef __cplusplus

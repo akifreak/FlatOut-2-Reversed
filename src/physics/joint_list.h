@@ -29,12 +29,19 @@ typedef struct {
 /* Convert the circular list of attachments into a reverse solver chain. */
 void fo2_body_rebuild_joint_chain(Fo2JointStorage storage, uint32_t body_address);
 
-/* Remove the first matching attachment and return its node to the pool. */
-void fo2_body_remove_joint_link(Fo2JointStorage storage, uint32_t body_address,
-                                uint32_t link_address, uint32_t *free_head);
+/* Remove the first matching attachment and return its node to the pool.
+ * Return the removed node address, or zero when no match was found. */
+uint32_t fo2_body_remove_joint_link(Fo2JointStorage storage, uint32_t body_address,
+                                    uint32_t link_address, uint32_t *free_head);
+
+/* Addresses of the last attached joint visited and the last contact
+ * reversed during detachment. Zero denotes an empty result. */
+typedef struct {
+    uint32_t last_joint, last_reversed;
+} Fo2DetachedContacts;
 
 /* Convert type-zero contacts to one-body contacts. */
-void fo2_body_detach_contacts(Fo2JointStorage storage, const Fo2RigidBody *body);
+Fo2DetachedContacts fo2_body_detach_contacts(Fo2JointStorage storage, const Fo2RigidBody *body);
 
 #ifdef __cplusplus
 }

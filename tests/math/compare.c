@@ -20,13 +20,20 @@ static _Alignas(16) unsigned char memory[0x904000];
 ptrdiff_t g_mem_base;
 RECOMP_TLS RecompCpu g_cpu;
 
-void __wrap_sub_0052A5E0(void);
-void __wrap_sub_0052A630(void);
-void __wrap_sub_0052A680(void);
-void __wrap_sub_005643B0(void);
-void __wrap_sub_00565220(void);
-void __wrap_sub_0056AA90(void);
-void __wrap_sub_0056DD90(void);
+#define ADAPTER(name) void __wrap_##name(void);
+#include "adapters.inc"
+#undef ADAPTER
+
+static struct {
+    const char *name;
+    void (*reference)(void);
+    void (*adapter)(void);
+    int checks;
+} targets[] = {
+#define ADAPTER(name) {#name, name, __wrap_##name, 0},
+#include "adapters.inc"
+#undef ADAPTER
+};
 
 /* The lifted asin should never need CRT error handling or mode changes
  * for the finite inner products passed by slerp. Fail if that changes. */
@@ -78,16 +85,67 @@ static void reset_guest(const float left[16], const float right[16])
     memcpy(memory + OUT, right, 16 * sizeof(float));
 }
 
+static void compare_bytes(const char *name, int n, const char *region,
+                          const void *reference, const void *actual, size_t size)
+{
+    if (!memcmp(reference, actual, size))
+        return;
+    const unsigned char *expected = reference, *got = actual;
+    for (size_t i = 0; i < size; ++i) {
+        if (expected[i] == got[i])
+            continue;
+        fprintf(stderr, "%s case %d, %s+0x%zx: lift %02x, adapter %02x\n",
+                name, n, region, i, expected[i], got[i]);
+        exit(EXIT_FAILURE);
+    }
+}
+
+/* Replay an entry from the same CPU, stack, object and free-list state.
+ * Leave the verified result in memory for the standalone C comparison. */
+static void check_adapter(const char *name, int n, void (*lift)(void), void (*adapter)(void),
+                          uint32_t object, size_t size)
+{
+    enum { FREE_HEAD = 0x69d2fc, STACK_BYTES = 448 };
+    unsigned char *stack = memory + STACK - 384;
+    unsigned char before[0x1200], after[0x1200], saved[STACK_BYTES], expected_stack[STACK_BYTES];
+    if (size > sizeof before) abort();
+    const RecompCpu entry = g_cpu;
+    const uint32_t head = MEM32(FREE_HEAD);
+    memcpy(before, memory + object, size);
+    memcpy(saved, stack, sizeof saved);
+    lift();
+    const RecompCpu expected = g_cpu;
+    const uint32_t expected_head = MEM32(FREE_HEAD);
+    memcpy(after, memory + object, size);
+    memcpy(expected_stack, stack, sizeof saved);
+
+    g_cpu = entry;
+    MEM32(FREE_HEAD) = head;
+    memcpy(memory + object, before, size);
+    memcpy(stack, saved, sizeof saved);
+    adapter();
+    compare_bytes(name, n, "CPU", &expected, &g_cpu, sizeof expected);
+    compare_bytes(name, n, "free list", &expected_head, memory + FREE_HEAD, sizeof head);
+    compare_bytes(name, n, "stack", expected_stack, stack, sizeof saved);
+    compare_bytes(name, n, "object", after, memory + object, size);
+
+    for (size_t i = 0; i < sizeof targets / sizeof targets[0]; ++i) {
+        if (targets[i].adapter == adapter && targets[i].reference == lift) {
+            ++targets[i].checks;
+            return;
+        }
+    }
+    fprintf(stderr, "Unregistered adapter/reference pair for %s\n", name);
+    exit(EXIT_FAILURE);
+}
+
 /* Test the actual host replacement as well as the standalone math.
  * The stack, all registers, flags and x87 state must match on return. */
 static void check_rotation_adapter(const char *name, int n, void (*lift)(void),
                                    void (*adapter)(void), float angle)
 {
-    unsigned char before[96], after[96];
-    unsigned char *stack = memory + STACK - 32;
-    memset(stack, 0x5a, sizeof before);
+    memset(memory + STACK - 32, 0x5a, 96);
     memcpy(memory + STACK + 4, &angle, sizeof angle);
-    memcpy(before, stack, sizeof before);
     g_ecx = 0x1234;
     g_edx = 0x76543210;
     g_flag_k = FK_CMP;
@@ -96,22 +154,18 @@ static void check_rotation_adapter(const char *name, int n, void (*lift)(void),
     g_flag_cf = 1;
     g_fpu_cw = 0x27f;
     g_cpu.st_win[g_fp_sp] = 123.5;
-    const RecompCpu entry = g_cpu;
-    lift();
-    const RecompCpu expected = g_cpu;
-    memcpy(after, stack, sizeof after);
-    float result[16];
-    memcpy(result, memory + OUT, sizeof result);
+    memset(memory + OUT, 0xa5, 64);
+    check_adapter(name, n, lift, adapter, OUT, 64);
+}
 
-    g_cpu = entry;
-    memcpy(stack, before, sizeof before);
-    memset(memory + OUT, 0xa5, sizeof result);
-    adapter();
-    if (memcmp(&expected, &g_cpu, sizeof expected) || memcmp(after, stack, sizeof after) ||
-        memcmp(result, memory + OUT, sizeof result)) {
-        fprintf(stderr, "Guest adapter %s differs from lift at case %d\n", name, n);
-        exit(EXIT_FAILURE);
-    }
+static void check_product(const char *name, int n, void (*lift)(void), void (*adapter)(void))
+{
+    g_ebp = 0x12340000u + n;
+    g_ebx = 0x55667788;
+    g_esi = 0x98765432;
+    g_edi = 0x2468ace0;
+    memset(memory + STACK - 16, n & 255, 16);
+    check_adapter(name, n, lift, adapter, LEFT, OUT + 64 - LEFT);
 }
 
 #include "compare_angles.inc"
@@ -133,38 +187,30 @@ static void compare_physics_adapters(int n, const float left[16], const float ri
         const char *name;
         void (*lift)(void);
         void (*adapter)(void);
+        uint32_t ecx;
     } cases[] = {
-        {"reset motion", sub_005643B0, __wrap_sub_005643B0},
-        {"joint", sub_00565220, __wrap_sub_00565220},
-        {"inertia", sub_0056AA90, __wrap_sub_0056AA90},
-        {"limit motor", sub_0056DD90, __wrap_sub_0056DD90},
+        {"body init", sub_00564240, __wrap_sub_00564240, OUT},
+        {"reset motion", sub_005643B0, __wrap_sub_005643B0, LEFT},
+        {"joint", sub_00565220, __wrap_sub_00565220, OUT},
+        {"hinge", sub_00565250, __wrap_sub_00565250, OUT},
+        {"inertia", sub_0056AA90, __wrap_sub_0056AA90, LEFT},
+        {"limit motor", sub_0056DD90, __wrap_sub_0056DD90, LEFT},
     };
     for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
         reset_guest(left, right);
-        g_ecx = i == 1 ? OUT : LEFT;
+        g_ecx = cases[i].ecx;
+        if (g_ecx == OUT) g_eax = RIGHT;  /* Distinguish the two possible object registers. */
+        g_esi = 0x12340000u + n;
+        g_edi = 0x87654321;
+        g_ebx = 0x15467892;
         g_edx = 0x76543210;
         g_flag_k = FK_ADD;
         g_flag_a = g_flag_b = g_flag_cf = 1;
         g_cpu.st_win[g_fp_sp] = -12.25;
         g_fpu_cw = 0x27f;
-        const RecompCpu entry = g_cpu;
-        unsigned char before[0x200], result[0x200], stack[64];
-        memset(memory + OUT, n & 255, sizeof before);
-        memcpy(before, memory + OUT, sizeof before);
-        memcpy(stack, memory + STACK - 32, sizeof stack);
-        cases[i].lift();
-        const RecompCpu expected = g_cpu;
-        memcpy(result, memory + OUT, sizeof result);
-
-        g_cpu = entry;
-        memcpy(memory + OUT, before, sizeof before);
-        cases[i].adapter();
-        if (memcmp(&expected, &g_cpu, sizeof expected) ||
-            memcmp(stack, memory + STACK - 32, sizeof stack) ||
-            memcmp(result, memory + OUT, sizeof result)) {
-            fprintf(stderr, "Guest adapter %s differs at case %d\n", cases[i].name, n);
-            exit(EXIT_FAILURE);
-        }
+        memset(memory + OUT, n & 255, 0x200);
+        memset(memory + STACK - 32, ~n & 255, 64);
+        check_adapter(cases[i].name, n, cases[i].lift, cases[i].adapter, OUT, 0x200);
     }
 }
 
@@ -195,7 +241,9 @@ static void compare_interpolation(int n, const float left[16], const float right
     memcpy(memory + LEFT, from, sizeof from);
     memcpy(memory + RIGHT, to, sizeof to);
     memcpy(memory + STACK + 4, &t, sizeof t);
-    sub_0052AEA0();
+    g_fp_top = n % 8;
+    g_eax = 0x1234abcd;
+    check_adapter("slerp", n, sub_0052AEA0, __wrap_sub_0052AEA0, LEFT, OUT + 64 - LEFT);
     fo2_quat_slerp(actual, from, to, t);
     check_values("slerp", n, OUT, actual, 4);
 }
@@ -233,14 +281,14 @@ int main(void)
 
         reset_guest(left, right);
         g_ecx = LEFT;
-        sub_0052A170();
+        check_product("quaternion", n, sub_0052A170, __wrap_sub_0052A170);
         memcpy(out, right, sizeof out);  /* translation must survive */
         fo2_quat_to_matrix(out, left);
         check("quaternion", n, OUT, out);
 
         reset_guest(left, right);
         memcpy(memory + STACK + 4, left, 3 * sizeof(float));
-        sub_0052A6D0();
+        check_product("Euler", n, sub_0052A6D0, __wrap_sub_0052A6D0);
         fo2_euler_to_matrix(out, left[0], left[1], left[2]);
         check("Euler", n, OUT, out);
 
@@ -265,7 +313,7 @@ int main(void)
             reset_guest(left, right);
             g_ecx = LEFT;
             MEM32(STACK + 4) = same ? LEFT : RIGHT;
-            sub_0052A250();
+            check_product("matrix in place", n, sub_0052A250, __wrap_sub_0052A250);
             memcpy(out, left, sizeof out);
             fo2_multiply_matrix_in_place(out, same ? out : right);
             check(same ? "matrix (self)" : "matrix", n, LEFT, out);
@@ -287,14 +335,22 @@ int main(void)
             g_ecx = dst;
             MEM32(STACK + 4) = layouts[i].lhs;
             MEM32(STACK + 8) = layouts[i].rhs;
-            sub_0052AA70();
+            check_product("affine", n, sub_0052AA70, __wrap_sub_0052AA70);
             memcpy(out, dst == LEFT ? left : right, sizeof out);
             fo2_multiply_affine(out, dst == layouts[i].lhs ? out : left,
                                 dst == layouts[i].rhs ? out : right);
             check(layouts[i].name, n, dst, out);
         }
     }
+    int adapter_checks = 0;
+    for (size_t i = 0; i < sizeof targets / sizeof targets[0]; ++i) {
+        if (targets[i].checks < CASES) {
+            fprintf(stderr, "%s only ran %d adapter checks\n", targets[i].name, targets[i].checks);
+            return EXIT_FAILURE;
+        }
+        adapter_checks += targets[i].checks;
+    }
     printf("%d results matched the local lift bit for bit.\n", comparisons);
-    printf("%d rotation and physics adapter checks passed.\n", CASES * 7);
+    printf("%d guest adapter checks passed.\n", adapter_checks);
     return 0;
 }

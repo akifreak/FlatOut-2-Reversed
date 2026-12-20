@@ -33,7 +33,10 @@ static void check_row_count(void)
 
     /* A quarter turn relative to the world engages the upper stop. */
     const float s = 0x1.6a09e6p-1f;
-    rows = fo2_hinge_row_count(&hinge, (float[]){0,0,s,s}, NULL);
+    const Fo2HingeMeasurement measurement = fo2_measure_hinge(&hinge, (float[]){0,0,s,s}, NULL);
+    rows = measurement.rows;
+    assert(hinge.angle == (float)measurement.angle);
+    assert(measurement.delta[2] == -s && measurement.delta[3] == s);
     assert(fabsf(hinge.angle - 1.5707963f) < 1e-6f);
     assert(hinge.motor.active_limit == FO2_LIMIT_UPPER && rows.total == 6);
 

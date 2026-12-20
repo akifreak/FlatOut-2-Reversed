@@ -18,7 +18,7 @@ static void compare_body(int n, const float left[16], const float right[16])
     g_esi = JOINT_ADDRESS;
     g_ecx = INPUT_ADDRESS;
     MEM32(STACK + 4) = OUT;
-    sub_00564F40();
+    check_adapter("anchors", n, sub_00564F40, __wrap_sub_00564F40, LEFT, OUT + 0x100 - LEFT);
     memcpy(out, right, sizeof out);
     fo2_joint_local_anchors(out, body_a, body_b, point);
     check_values("joint anchors", n, OUT, out, 8);
@@ -29,7 +29,7 @@ static void compare_body(int n, const float left[16], const float right[16])
     g_esi = INPUT_ADDRESS;
     MEM32(STACK + 4) = (n & 2) ? 0 : OUT;
     MEM32(STACK + 8) = (n & 4) ? 0 : OUT + 16;
-    sub_005650C0();
+    check_adapter("joint axes", n, sub_005650C0, __wrap_sub_005650C0, LEFT, OUT + 0x100 - LEFT);
     memcpy(out, right, sizeof out);
     fo2_joint_local_axes((n & 2) ? NULL : out, (n & 4) ? NULL : out + 4,
                          body_a, body_b, axis);
@@ -38,7 +38,7 @@ static void compare_body(int n, const float left[16], const float right[16])
     reset_guest(left, right);
     g_eax = LEFT;
     g_ecx = RIGHT;
-    sub_00564ED0();
+    check_adapter("angle", n, sub_00564ED0, __wrap_sub_00564ED0, LEFT, OUT + 0x100 - LEFT);
     if (g_fp_sp != RECOMP_X87_SLOTS / 2 - 1) {
         fprintf(stderr, "joint angle case %d: unexpected x87 depth\n", n);
         exit(EXIT_FAILURE);

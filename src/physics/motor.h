@@ -23,6 +23,15 @@ typedef struct {
     float angular_velocity[3], torque[3];
 } Fo2MotorBody;
 
+typedef struct {
+    int added;
+    bool torque_applied, tested_rebound;
+    float torque_delta[3], correction;
+} Fo2MotorResult;
+
+Fo2MotorResult fo2_build_motor_row(Fo2JointRows *rows, int row, const Fo2LimitMotor *motor,
+                                   const float axis[3], Fo2MotorBody *first, Fo2MotorBody *second);
+
 /* Add the angular constraint about a world-space axis. Returns one if
  * the motor or a stop needs the row, zero if the row is untouched.
  * A null second body attaches the joint to the world. */

@@ -72,13 +72,17 @@ void fo2_body_reset_motion(Fo2RigidBody *body)
 
 /* Advance q by dt/2 * (omega, 0) * q. Only the Z increment stays on
  * the x87 stack until addition, the other three pass through floats. */
-static void advance_orientation(float q[4], const float omega[3], double half_dt)
+static void advance_orientation(float q[4], const float omega[3], double half_dt,
+                                Fo2Integration *step)
 {
     const double x = omega[0], y = omega[1], z = omega[2];
     const float dx = (float)((y*q[2] + x*q[3] - z*q[1]) * half_dt);
     const float dy = (float)((y*q[3] - x*q[2] + z*q[0]) * half_dt);
     const double dz = (x*q[1] - y*q[0] + z*q[3]) * half_dt;
     const float dw = (float)((-x*q[0] - y*q[1] - z*q[2]) * half_dt);
+    step->dx = dx;
+    step->dy = dy;
+    step->dw = dw;
     q[0] += dx;
     q[1] += dy;
     q[2] = (float)(dz + q[2]);
@@ -94,23 +98,33 @@ static void advance_orientation(float q[4], const float omega[3], double half_dt
  * data at 0x69D36C and 0x69D378 apply to each component separately. */
 void fo2_body_integrate(Fo2RigidBody *body, float dt, const float inverse_inertia[16])
 {
+    static const float limits[6] = {-20, -20, -20, 20, 20, 20};
+    fo2_body_integrate_limits(body, dt, inverse_inertia, limits);
+}
+
+Fo2Integration fo2_body_integrate_limits(Fo2RigidBody *body, float dt,
+                                         const float inverse_inertia[16], const float limits[6])
+{
+    Fo2Integration step;
     const double impulse_scale = (double)dt * body->inverse_mass;
-    float torque_impulse[3], spin_delta[3];
     for (int i = 0; i < 3; ++i) {
-        body->velocity[i] += (float)(impulse_scale * body->force[i]);
-        torque_impulse[i] = dt * body->torque[i];
+        step.linear_delta[i] = (float)(impulse_scale * body->force[i]);
+        body->velocity[i] += step.linear_delta[i];
+        step.torque_impulse[i] = dt * body->torque[i];
         body->force[i] = body->torque[i] = 0;
     }
 
-    fo2_body_local_vector(spin_delta, inverse_inertia, torque_impulse);
+    fo2_body_local_vector(step.spin_delta, inverse_inertia, step.torque_impulse);
     for (int i = 0; i < 3; ++i) {
-        const float spin = body->angular_velocity[i] + spin_delta[i];
-        const float bounded = spin > -20.0f ? spin : -20.0f;
-        body->angular_velocity[i] = bounded < 20.0f ? bounded : 20.0f;
+        const float spin = body->angular_velocity[i] + step.spin_delta[i];
+        const float bounded = spin > limits[i] ? spin : limits[i];
+        step.spin[i] = spin;
+        step.lower_bounded[i] = bounded;
+        body->angular_velocity[i] = bounded < limits[i+3] ? bounded : limits[i+3];
         body->transform[12+i] = (float)((double)dt * body->velocity[i] + body->transform[12+i]);
     }
-    advance_orientation(body->orientation, body->angular_velocity, 0.5 * dt);
-    fo2_quat_to_matrix(body->transform, body->orientation);
+    advance_orientation(body->orientation, body->angular_velocity, 0.5 * dt, &step);
+    step.rotation = fo2_quat_to_matrix(body->transform, body->orientation);
     body->flags |= 0x10;
 
     /* Velocity damping is applied after moving the body. */
@@ -121,13 +135,13 @@ void fo2_body_integrate(Fo2RigidBody *body, float dt, const float inverse_inerti
         body->velocity[i] = (float)(v - drag * v);
         body->angular_velocity[i] = (float)(w - angular_drag * w);
     }
+    return step;
 }
 
 /* R^T * diag(scale * coefficients) * R, with row-vector transforms. */
-static void world_tensor(float out[16], const float rotation[16], double scale,
-                         const float coefficients[3], int keep_first_double)
+static void world_tensor(float out[16], float scaled[16], const float rotation[16],
+                         double scale, const float coefficients[3], int keep_first_double)
 {
-    float scaled[16] = {0};
     for (int row = 0; row < 3; ++row) {
         double weight = scale * coefficients[row];
         if (row != 0 || !keep_first_double)
@@ -143,9 +157,21 @@ static void world_tensor(float out[16], const float rotation[16], double scale,
 /* 0x00564410. Only the first mass-scaled coefficient remains unrounded. */
 void fo2_body_step(Fo2RigidBody *body, float dt, const Fo2BodyInertia *inertia)
 {
-    float world[16] = {0}, inverse[16] = {0};
-    world_tensor(world, body->transform, body->mass, inertia->diagonal, 1);
-    world_tensor(inverse, body->transform, body->inverse_mass, inertia->inverse_diagonal, 0);
-    fo2_subtract_gyroscopic_torque(body->torque, body->angular_velocity, world);
-    fo2_body_integrate(body, dt, inverse);
+    Fo2BodyTensors tensors;
+    fo2_body_prepare_step(body, inertia, &tensors);
+    fo2_body_integrate(body, dt, tensors.inverse);
+}
+
+void fo2_body_prepare_step(Fo2RigidBody *body, const Fo2BodyInertia *inertia,
+                           Fo2BodyTensors *tensors)
+{
+    world_tensor(tensors->world, tensors->scaled, body->transform, body->mass,
+                 inertia->diagonal, 1);
+    for (int i = 0; i < 3; ++i)
+        tensors->inverse_diagonal[i] = body->inverse_mass * inertia->inverse_diagonal[i];
+    world_tensor(tensors->inverse, tensors->scaled, body->transform, 1.0,
+                 tensors->inverse_diagonal, 0);
+    Fo2AngularMomentum momentum = fo2_subtract_gyroscopic_torque(
+        body->torque, body->angular_velocity, tensors->world);
+    memcpy(tensors->momentum, momentum.vector, sizeof momentum.vector);
 }

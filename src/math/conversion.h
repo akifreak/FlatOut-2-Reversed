@@ -15,8 +15,9 @@ void fo2_invert_affine(float out[16], const float in[16]);
 void fo2_invert_affine_in_place(float matrix[16]);
 
 /* Restore a right-handed orientation from the first two basis rows.
- * These must be linearly independent. Translation and column 3 survive. */
-void fo2_orthonormalize_matrix(float matrix[16]);
+ * These must be linearly independent. Translation and column 3 survive.
+ * Returns the rounded Z component removed from the second row. */
+float fo2_orthonormalize_matrix(float matrix[16]);
 
 #ifdef __cplusplus
 }

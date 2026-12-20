@@ -62,17 +62,19 @@ void fo2_wheel_setup(Fo2Wheel *wheel, float mass, float moment_of_inertia, float
 }
 
 /* 0x0044DB20. A detached wheel takes its orientation from its rigid body. */
-void fo2_wheel_update_rotation(const Fo2Wheel *wheel, float *local_transform)
+Fo2WheelRotation fo2_wheel_update_rotation(const Fo2Wheel *wheel, float *local_transform)
 {
-    if (wheel->detached || !local_transform)
-        return;
+    if (wheel->detached)
+        return (Fo2WheelRotation){0};
 
     const float five_degrees = 0.0872664675f;
     const float angle = (float)((1.0 - wheel->tilt_factor) * five_degrees);
-    float tilt[16], spin[16];
-    fo2_axis_angle_to_matrix(tilt, (float[]){0, 0, 1}, angle);
-    fo2_euler_to_matrix(spin, wheel->spin_angle, 0, 0);
-    fo2_multiply_basis(local_transform, tilt, spin);
+    Fo2WheelRotation rotation;
+    fo2_axis_angle_to_matrix(rotation.tilt, (float[]){0, 0, 1}, angle);
+    rotation.terms = fo2_euler_to_matrix(rotation.spin, wheel->spin_angle, 0, 0);
+    if (local_transform)
+        fo2_multiply_basis(local_transform, rotation.tilt, rotation.spin);
+    return rotation;
 }
 
 /* 0x0044DFA0. Force callback installed by 0x0044D8BF. */

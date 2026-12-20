@@ -44,32 +44,33 @@ void fo2_joint_local_anchors(float out[8], const float *body_a, const float *bod
 
 /* 0x005650C0 and 0x00565280 both keep the reciprocal length in an
  * x87 register for X, then reload its rounded float copy for Y and Z. */
-void fo2_normalize_joint_axis(float out[3], const float axis[3])
+Fo2JointAxis fo2_normalize_joint_axis(const float axis[3])
 {
     const double x = axis[0], y = axis[1], z = axis[2];
     const double scale = 1.0 / sqrt(z*z + y*y + x*x);
-    out[0] = (float)(scale * x);
-    out[1] = (float)((float)scale * y);
-    out[2] = (float)((float)scale * z);
+    return (Fo2JointAxis){
+        .unit = {(float)(scale * x), (float)((float)scale * y), (float)((float)scale * z)},
+        .inverse_length = (float)scale
+    };
 }
 
 /* 0x005650C0. A missing second body denotes a joint to the world. */
-void fo2_joint_local_axes(float *axis_a, float *axis_b, const float *body_a,
+Fo2JointAxis fo2_joint_local_axes(float *axis_a, float *axis_b, const float *body_a,
                           const float *body_b, const float axis[3])
 {
     if (!body_a)
-        return;
+        return (Fo2JointAxis){0};
 
-    float unit[3];
-    fo2_normalize_joint_axis(unit, axis);
+    const Fo2JointAxis normalized = fo2_normalize_joint_axis(axis);
     if (axis_a)
-        fo2_body_local_vector(axis_a, body_a, unit);
+        fo2_body_local_vector(axis_a, body_a, normalized.unit);
     if (axis_b) {
         if (body_b)
-            fo2_body_local_vector(axis_b, body_b, unit);
+            fo2_body_local_vector(axis_b, body_b, normalized.unit);
         else
-            memmove(axis_b, axis, sizeof unit);
+            memmove(axis_b, axis, sizeof normalized.unit);
     }
+    return normalized;
 }
 
 /* 0x00564ED0. Keep the game's binary32 constants when wrapping at pi.

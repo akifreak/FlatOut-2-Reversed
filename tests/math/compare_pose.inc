@@ -47,7 +47,7 @@ static void compare_pose(int n, const float left[16], const float right[16])
     memcpy(memory + OUT, &motor, sizeof motor);
     g_ecx = OUT;
     memcpy(memory + STACK + 4, left, sizeof(float));
-    sub_0056DDD0();
+    check_adapter("limit test", n, sub_0056DDD0, __wrap_sub_0056DDD0, LEFT, OUT + 0x100 - LEFT);
     if (g_eax != (uint32_t)fo2_limit_motor_test(&motor, left[0])) {
         fprintf(stderr, "motor limit case %d: different contact result\n", n);
         exit(EXIT_FAILURE);
@@ -65,14 +65,14 @@ static void compare_pose(int n, const float left[16], const float right[16])
     MEM32(OUT + 0x28) = body_b ? RIGHT : 0;
     g_eax = OUT;
     g_ecx = RIGHT + 0x20;
-    sub_00565270();
+    check_adapter("hinge anchor", n, sub_00565270, __wrap_sub_00565270, LEFT, OUT + 0x100 - LEFT);
     fo2_hinge_set_anchor(&hinge.pose, left, body_b, right + 8);
     check_values("hinge anchors", n, OUT + 0x40, hinge.pose.anchors, 8);
 
     g_eax = LEFT + 0x40;
     memcpy(memory + g_eax, axis, 3 * sizeof(float));
     g_ecx = OUT;
-    sub_00565280();
+    check_adapter("hinge axes", n, sub_00565280, __wrap_sub_00565280, LEFT, OUT + 0x100 - LEFT);
     fo2_hinge_set_axis(&hinge.pose, left, body_b, axis);
     check_values("hinge axis A", n, OUT + 0x60, hinge.pose.axis_a, 4);
     check_values("hinge axis B", n, OUT + 0x70, hinge.pose.axis_b, 4);
@@ -83,7 +83,7 @@ static void compare_pose(int n, const float left[16], const float right[16])
     memcpy(memory + LEFT + 0xc0, left + 8, 4 * sizeof(float));
     memcpy(memory + RIGHT + 0xc0, right + 8, 4 * sizeof(float));
     g_edx = OUT;
-    sub_005653F0();
+    check_adapter("hinge rotation", n, sub_005653F0, __wrap_sub_005653F0, LEFT, OUT + 0x100 - LEFT);
     fo2_hinge_store_relative_rotation(&hinge.pose, quat_a, quat_b);
     check_values("hinge rotation", n, OUT + 0x80, hinge.pose.relative_rotation, 4);
 }

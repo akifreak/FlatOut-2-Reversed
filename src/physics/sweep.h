@@ -8,9 +8,12 @@
 extern "C" {
 #endif
 
+/* Absolute projections of the three half axes, before summation. */
+typedef struct { float x[3], y[3], z[3]; } Fo2ProjectedAxes;
+
 /* Bounds are center XYZ followed by half extents XYZ. */
-void fo2_transform_bounds(float out[6], const float transform[16],
-                          const float center[3], const float half_size[3]);
+Fo2ProjectedAxes fo2_transform_bounds(float out[6], const float transform[16],
+                                      const float center[3], const float half_size[3]);
 
 /* Each axis has a sorted list of object endpoints interspersed with 64
  * fixed search markers. Positions and half extents use 1024 units per meter.
@@ -39,12 +42,32 @@ typedef struct {
  * stable address. Resetting the markers discards any inserted endpoints.
  * Use finite scene coordinates and a positive half span within the signed
  * 32-bit fixed-point range, with default round-to-nearest arithmetic. */
+/* Allow the runtime to supply the active floating-point rounding mode. */
+typedef double (*Fo2SweepRound)(double);
+void fo2_sweep_init_rounded(Fo2Sweep *grid, Fo2SweepRound round_value);
+void fo2_sweep_reset_rounded(Fo2Sweep *grid, float half_span, Fo2SweepRound round_value);
+typedef struct {
+    int64_t rounded;
+    uint32_t index;
+} Fo2MarkerIndex;
+Fo2MarkerIndex fo2_sweep_marker_index(int32_t position, float offset, float inverse_spacing,
+                                      Fo2SweepRound round_value);
+
 void fo2_sweep_init(Fo2Sweep *grid);
 void fo2_sweep_reset_markers(Fo2Sweep *grid, float half_span);
 Fo2SweepNode *fo2_sweep_marker(Fo2Sweep *grid, int axis, int32_t position);
 Fo2SweepNode *fo2_sweep_find(Fo2Sweep *grid, int axis, Fo2SweepNode *hint, int32_t position);
 void fo2_sweep_insert(Fo2Sweep *grid, int axis, Fo2SweepNode *hint, Fo2SweepNode *node);
 void fo2_sweep_remove(Fo2Sweep *grid, int axis, Fo2SweepNode *node);
+
+typedef struct {
+    float point[3];
+    int32_t center[3], extent, start, end;
+} Fo2SweepRegion;
+
+Fo2SweepRegion fo2_sweep_region(const float transform[16], const float point[3], float radius,
+                                Fo2SweepRound round_value);
+bool fo2_sweep_overlaps(const Fo2SweepRegion *region, const Fo2SweepBox *box);
 
 /* Collect handles whose bounds strictly overlap a cube around the point.
  * The caller supplies space for capacity entries. */

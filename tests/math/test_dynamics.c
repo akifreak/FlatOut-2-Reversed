@@ -77,7 +77,8 @@ static void test_single_contact(void)
     assert(second->body_address == 0 && scene.joint.joint.links[0].body_address == 0x2000);
 
     uint32_t free_head = 0x3000;
-    fo2_body_remove_joint_link(storage, base, link, &free_head);
+    assert(fo2_body_remove_joint_link(storage, base, link, &free_head) == node);
+    assert(fo2_body_remove_joint_link(storage, base, link, &free_head) == 0);
     assert(free_head == node && scene.node.prev == 0x3000);
     assert(scene.body.joints.prev == sentinel && scene.body.joints.next == sentinel);
     assert(scene.body.joint_count == 0);

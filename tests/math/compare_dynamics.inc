@@ -23,6 +23,7 @@ static void check_body_state(const char *name, int n, const void *record, size_t
 static void compare_joint_list(int n, const float left[16], const float right[16])
 {
     typedef struct {
+        Fo2JointNode low_nodes[3];
         Fo2RigidBody body;
         Fo2JointNode nodes[3];
         Fo2ContactJoint joints[3];
@@ -32,13 +33,16 @@ static void compare_joint_list(int n, const float left[16], const float right[16
     Scene scene = {0};
     Fo2JointStorage storage = {(unsigned char *)&scene, RIGID_BODY};
     uint32_t sentinel = RIGID_BODY + offsetof(Scene, body.joints);
-    uint32_t first = RIGID_BODY + offsetof(Scene, nodes);
+    const uint32_t body = RIGID_BODY + offsetof(Scene, body);
+    /* Place nodes on either side of the sentinel to test carry after DEC. */
+    Fo2JointNode *nodes = n & 1 ? scene.low_nodes : scene.nodes;
+    uint32_t first = RIGID_BODY + (uint32_t)((unsigned char *)nodes - storage.base);
     scene.body.joints.next = n ? first : sentinel;
     scene.body.joints.prev = n ? first + 2 * sizeof(Fo2JointNode) : sentinel;
     scene.body.joint_count = n ? 3 : 0;
     for (int i = 0; i < 3; ++i) {
         uint32_t joint = RIGID_BODY + offsetof(Scene, joints) + i * sizeof(Fo2ContactJoint);
-        Fo2JointNode *node = &scene.nodes[i];
+        Fo2JointNode *node = &nodes[i];
         node->prev = i ? first + (i-1) * sizeof *node : sentinel;
         node->next = i < 2 ? first + (i+1) * sizeof *node : sentinel;
         node->link_address = joint + offsetof(Fo2Joint, links) + (i == 0 ? sizeof(Fo2JointLink) : 0);
@@ -46,41 +50,54 @@ static void compare_joint_list(int n, const float left[16], const float right[16
         entry->type = i == 1 ? 2 : 0;
         entry->unknown_0c = 42;
         entry->links[0].joint_address = entry->links[1].joint_address = joint;
-        entry->links[0].body_address = i == 0 ? RIGHT : RIGID_BODY;
-        entry->links[1].body_address = i == 0 ? RIGID_BODY : RIGHT;
+        entry->links[0].body_address = i == 0 ? RIGHT : body;
+        entry->links[1].body_address = i == 0 ? body : RIGHT;
     }
-    if (n != 5) {
+    if (n % 7 != 5) {
         scene.joints[0].joint.links[0].next_address = RIGID_BODY + offsetof(Scene, neighbors[0]);
         scene.joints[0].joint.links[0].prev_address = RIGID_BODY + offsetof(Scene, neighbors[1]);
     }
-    if (n == 6)
+    if (n % 7 == 6)
         scene.joints[0].joint.links[1].body_address = 0;
+    if (n % 11 == 0)
+        scene.joints[1].joint.links[0].body_address = 0;
+    if (n % 13 == 0)
+        scene.joints[2].joint.links[0].body_address = 0;
     scene.joints[0].contact_address = RIGID_BODY + offsetof(Scene, record);
     memcpy(scene.record.normal, left, sizeof scene.record.normal);
     memcpy(scene.record.point_b, right, sizeof scene.record.point_b);
 
     reset_guest(left, right);
     memcpy(memory + RIGID_BODY, &scene, sizeof scene);
-    g_ebx = RIGID_BODY;
-    sub_00564A20();
-    fo2_body_rebuild_joint_chain(storage, RIGID_BODY);
+    g_ebx = body;
+    g_esi = 0x12345678;
+    g_edi = 0xabcdef01;
+    g_edx = 0x76543210;
+    check_adapter("joint chain", n, sub_00564A20, __wrap_sub_00564A20, RIGID_BODY, sizeof scene);
+    fo2_body_rebuild_joint_chain(storage, body);
     check_body_state("joint chain", n, &scene, sizeof scene);
 
     reset_guest(left, right);
-    g_eax = RIGID_BODY;
-    sub_00564AA0();
+    g_eax = body;
+    g_ebx = 0x12345678;
+    g_esi = 0xabcdef01;
+    g_edi = 0xdeadbeef;
+    g_edx = 0x76543210;
+    check_adapter("contact detach", n, sub_00564AA0, __wrap_sub_00564AA0,
+                  RIGID_BODY, sizeof scene);
     fo2_body_detach_contacts(storage, &scene.body);
     check_body_state("contact detach", n, &scene, sizeof scene);
 
     reset_guest(left, right);
-    const uint32_t target = n < 3 ? scene.nodes[n].link_address :
-                            n == 3 ? scene.nodes[0].link_address : 0;
-    uint32_t free_head = MEM32(0x69D2FC);
-    const uint32_t saved = free_head;
-    g_ecx = RIGID_BODY;
+    const uint32_t target = n % 4 < 3 ? nodes[n % 4].link_address : 0;
+    const uint32_t saved = MEM32(0x69D2FC);
+    uint32_t free_head = n * 16u;
+    MEM32(0x69D2FC) = free_head;
+    g_ecx = body;
+    g_esi = 0xfedcba98;
     g_edx = target;
-    sub_00564A60();
-    fo2_body_remove_joint_link(storage, RIGID_BODY, target, &free_head);
+    check_adapter("joint removal", n, sub_00564A60, __wrap_sub_00564A60, RIGID_BODY, sizeof scene);
+    fo2_body_remove_joint_link(storage, body, target, &free_head);
     check_body_state("joint removal", n, &scene, sizeof scene);
     if (free_head != MEM32(0x69D2FC)) {
         fprintf(stderr, "joint removal case %d: different free list\n", n);
@@ -102,8 +119,7 @@ static void compare_dynamics(int n, const float left[16], const float right[16])
         exit(EXIT_FAILURE);
     }
     ++comparisons;
-    if (n < 7)
-        compare_joint_list(n, left, right);
+    compare_joint_list(n, left, right);
     Fo2RigidBody body;
     /* A nonzero pattern detects incidental writes to unrelated fields. */
     memset(&body, 0x5a, sizeof body);
@@ -146,7 +162,7 @@ static void compare_dynamics(int n, const float left[16], const float right[16])
     memcpy(memory + STACK + 4, &dt, sizeof dt);
     MEM32(STACK + 8) = RIGHT;
     g_esi = RIGID_BODY;
-    sub_00564640();
+    check_adapter("integrate", n, sub_00564640, __wrap_sub_00564640, RIGID_BODY, sizeof body);
     Fo2RigidBody direct = body;
     fo2_body_integrate(&direct, dt, right);
     check_body_state("integrate", n, &direct, sizeof direct);
@@ -154,9 +170,14 @@ static void compare_dynamics(int n, const float left[16], const float right[16])
     reset_guest(left, right);
     memcpy(memory + RIGID_BODY, &body, sizeof body);
     memcpy(memory + INERTIA, &inertia, sizeof inertia);
-    memcpy(memory + STACK + 4, &dt, sizeof dt);
     g_eax = RIGID_BODY;
-    sub_00564410();
+    g_esp += 4 * (n % 4);
+    memcpy(memory + g_esp + 4, &dt, sizeof dt);
+    g_esi = 0xabcdef01;
+    g_edi = 0x1234abcd;
+    g_ebp = 0xfedcba98;
+    check_adapter("body step", n, sub_00564410, __wrap_sub_00564410,
+                  RIGID_BODY, INERTIA + sizeof inertia - RIGID_BODY);
     fo2_body_step(&body, dt, &inertia);
     check_body_state("body step", n, &body, sizeof body);
 }

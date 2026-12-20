@@ -12,7 +12,9 @@ static void test_gyroscopic_torque(void)
     const float inertia[16] = {2,0,0,9, 0,3,0,9, 0,0,5,9, 9,9,9,9};
     float torque[3] = {20, -6, 9};
     /* L = (2,6,15), omega cross L = (12,-9,2). */
-    fo2_subtract_gyroscopic_torque(torque, (float[]){1,2,3}, inertia);
+    const Fo2AngularMomentum momentum =
+        fo2_subtract_gyroscopic_torque(torque, (float[]){1,2,3}, inertia);
+    check_vector(momentum.vector, 2, 6, 15);
     check_vector(torque, 8, 3, 7);
 
     /* Rotation about a principal axis leaves torque unchanged. */
@@ -50,7 +52,9 @@ static void test_scaling_order(void)
     Fo2ConstraintRow output;
     const Fo2ConstraintRow *src = &input;
     Fo2ConstraintRow *dst = &output;
-    fo2_apply_scaled_inverse_mass(&dst, &src, 1, 1.1f, matrix, 1.3f);
+    const Fo2ScaledMass scaled = fo2_apply_scaled_inverse_mass(&dst, &src, 1, 1.1f, matrix, 1.3f);
+    assert(scaled.inverse_mass == 1.1f * 1.3f);
+    assert(scaled.inertia[0] == scaled.inverse_mass);
     check_vector(output.linear, 0x1.24dd2ep+1f, 0, 0);
     check_vector(output.angular, 0x1.24dd2ep+1f, 0, 0);
 }

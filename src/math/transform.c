@@ -44,11 +44,12 @@ void fo2_multiply_affine(float out[16], const float left[16], const float right[
 
 /* 0x0052A850. EAX holds the reference frame, the stack holds out and transform.
  * The inverse of a rigid frame [R, t] uses transpose(R) and -t * transpose(R). */
-void fo2_relative_transform(float out[16], const float transform[16], const float frame[16])
+Fo2RigidInverse fo2_relative_transform(float out[16], const float transform[16],
+                                       const float frame[16])
 {
     const double x = frame[12], y = frame[13], z = frame[14];
     /* The three dot products add their components in different orders. */
-    const float inverse[16] = {
+    const Fo2RigidInverse inverse = {.matrix = {
         frame[0], frame[4], frame[8],  0,
         frame[1], frame[5], frame[9],  0,
         frame[2], frame[6], frame[10], 0,
@@ -56,6 +57,7 @@ void fo2_relative_transform(float out[16], const float transform[16], const floa
         (float)-(x * frame[4] + z * frame[6] + y * frame[5]),
         (float)-(y * frame[9] + z * frame[10] + x * frame[8]),
         1
-    };
-    fo2_multiply_affine(out, transform, inverse);
+    }};
+    fo2_multiply_affine(out, transform, inverse.matrix);
+    return inverse;
 }

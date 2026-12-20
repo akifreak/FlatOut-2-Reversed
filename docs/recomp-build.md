@@ -1203,15 +1203,32 @@ online, never on LAN: a LAN lobby of 9 or more showed the first 8 only.
 and `0x52AEA0`), the rigid-body physics (`src/physics`, 35 between `0x564240` and `0x572E60`: bodies, joints,
 hinge and its limit motor, constraint rows, box overlap, sweep and prune) and the wheel (`src/vehicle`, 4).
 `src/README.md` explains them in German. `tests/math/check.py` runs their own tests; `--lift` compiles the
-lifted twin of each function from `build/gen/` and compares both bit for bit on 10,000 inputs (840,029 results),
+lifted twin of each function from `build/gen/` and compares both bit for bit on 10,000 inputs (870,008 results),
 with the exe's `.rdata` and `.data` as guest memory, so constants and tables come from the same image.
 
-The game uses seven of them, through `--wrap` at link time (`readable.sh`, shared by `build.sh` and
-`build-win64.sh`): the rotations about X, Y and Z (`0x52A5E0`, `0x52A630`, `0x52A680`,
-`tools/recomp/rotation_guest.c`) and four physics setters (`0x5643B0` reset motion, `0x565220` joint,
-`0x56AA90` inertia, `0x56DD90` limit motor, `tools/recomp/physics_guest.c`). An adapter takes the guest
-registers, calls the C and leaves registers, flags, stack and x87 state as the lifted function does;
-`check.py --lift` checks that on every input too (70,000 adapter checks).
+Both builds use 61 replacements listed in `tools/recomp/readable_targets.sh`. The table in
+`src/README.md` maps each address to the C implementation. Linker `--wrap` redirects undefined references.
+When caller and callee share a translation unit, the compiler can bind or inline the lifted function
+before the linker sees the call. For example, all direct calls to the three solver helpers are in
+`recomp_0022.c` alongside their definitions in the current lift.
+
+Before compiling, `readable_guest.py` removes the selected definitions from copies of affected units
+under each platform's `guest-obj/readable/`. This keeps the calls external and leaves `build/gen/`
+intact for comparison. The `host` build also refreshes affected guest objects when the list changes.
+An unchanged copy keeps its timestamp.
+
+`check.py --lift` runs 797,500 adapter checks. It restores the same CPU state, stack, object bytes
+and free-list head before each adapter call. Tests include overlapping matrix operands, all four
+word alignments of the solver stack, all four x87 rounding modes for the sweep markers and list
+nodes on either side of the sentinel address. The sweep query in the game checks its limit after
+writing a hit. The tests reserve a slot even for a limit of zero. The standalone C API returns
+zero immediately in that case.
+
+Use `--linked build/fo2.x86_64 --linked build/win64/FlatOut2/FlatOut2.exe` before stripping
+symbols to check that each adapter replaced its lifted definition. With `--sanitize`, the tests
+also check the lifted reference and the adapters under AddressSanitizer and UndefinedBehaviorSanitizer.
+This caught an eight-byte store at `0x56E26E` on a four-byte boundary. The guest memory access
+types now allow unaligned loads and stores on x86 hosts as well.
 
 The comparison found a lifter bug. The hinge's limit motor (`0x56DE30`) adds a rebound when a joint hits a
 stop. The exe picks the stop with `cmp ebp, 1` (the active limit), computes the speed, then

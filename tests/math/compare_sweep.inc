@@ -34,19 +34,23 @@ static void compare_sweep(int n, const float left[16], const float right[16])
 {
     float out[6];
     reset_guest(left, right);
-    g_ecx = OUT;
+    const uint32_t bounds = n % 2 ? RIGHT : OUT;
+    g_ecx = bounds;
     MEM32(STACK + 4) = LEFT;
     MEM32(STACK + 8) = RIGHT;
     MEM32(STACK + 12) = RIGHT + 12;
-    sub_0056D6D0();
+    check_adapter("bounds", n, sub_0056D6D0, __wrap_sub_0056D6D0, LEFT, OUT + 64 - LEFT);
     fo2_transform_bounds(out, left, right, right + 3);
-    check_values("bounds", n, OUT, out, 6);
+    check_values("bounds", n, bounds, out, 6);
 
     Fo2Sweep grid;
     reset_guest(left, right);
     memset(memory + GRID, 0x5a, 0x870);
     g_eax = GRID;
-    sub_0056E180();
+    g_fpu_cw = (n % 4) << 10;
+    g_esi = 0x1234abcd;
+    g_edi = 0xabcdef01;
+    check_adapter("sweep init", n, sub_0056E180, __wrap_sub_0056E180, GRID, 0x870);
     fo2_sweep_init(&grid);
     if (!n) {
         check("sweep transform", n, GRID, grid.transform);
@@ -60,8 +64,16 @@ static void compare_sweep(int n, const float left[16], const float right[16])
     const float span = 1.0f + fabsf(left[1]) * 8.0f;
     reset_guest(left, right);
     g_esi = GRID;
+    if (n % 4) {
+        g_fpu_cw = (n % 4) << 10;
+        memcpy(memory + STACK + 4, &span, sizeof span);
+        check_adapter("sweep rounding", n, sub_0056E210, __wrap_sub_0056E210, GRID, 0x870);
+        reset_guest(left, right);
+        g_esi = GRID;
+    }
     memcpy(memory + STACK + 4, &span, sizeof span);
-    sub_0056E210();
+    g_edi = 0xabcdef01;
+    check_adapter("sweep reset", n, sub_0056E210, __wrap_sub_0056E210, GRID, 0x870);
     fo2_sweep_reset_markers(&grid, span);
     check_values("sweep offset", n, GRID + 0x848, grid.offset, 2);
     check_values("sweep spacing", n, GRID + 0x850, grid.inverse_spacing, 2);
@@ -72,18 +84,21 @@ static void compare_sweep(int n, const float left[16], const float right[16])
     g_eax = axis;
     g_edx = GRID;
     MEM32(STACK + 4) = pos;
-    sub_0056E4E0();
+    g_edi = 0xabcdef01;
+    check_adapter("sweep marker", n, sub_0056E4E0, __wrap_sub_0056E4E0, GRID, 0x870);
     Fo2SweepNode *hint = fo2_sweep_marker(&grid, axis, pos);
     if (g_eax != node_address(&grid, axis, hint)) abort();
     ++comparisons;
 
     reset_guest(left, right);
-    g_eax = node_address(&grid, axis, hint);
+    g_eax = n % 5 ? node_address(&grid, axis, hint) : 0;
     g_edx = pos;
     MEM32(STACK + 4) = GRID;
     MEM32(STACK + 8) = axis;
-    sub_0056E480();
-    if (g_eax != node_address(&grid, axis, fo2_sweep_find(&grid, axis, hint, pos))) abort();
+    g_esi = 0x1234abcd;
+    check_adapter("sweep find", n, sub_0056E480, __wrap_sub_0056E480,
+                  GRID, SWEEP_NODE + 16 - GRID);
+    if (g_eax != node_address(&grid, axis, fo2_sweep_find(&grid, axis, n % 5 ? hint : NULL, pos))) abort();
     ++comparisons;
 
     const Fo2SweepBox box = {{pos - 1024, 0, 0}, {1024, 1024, 1024}, 42};
@@ -97,25 +112,37 @@ static void compare_sweep(int n, const float left[16], const float right[16])
     }
     MEM32(SWEEP_BOX + 0x6c) = box.handle;
     g_ecx = SWEEP_NODE;
-    g_eax = node_address(&grid, axis, hint);
+    g_eax = n % 5 ? node_address(&grid, axis, hint) : 0;
     MEM32(STACK + 4) = GRID;
     MEM32(STACK + 8) = axis;
-    sub_0056EFB0();
-    fo2_sweep_insert(&grid, axis, hint, &node);
+    g_esi = 0x1234abcd;
+    check_adapter("sweep insert", n, sub_0056EFB0, __wrap_sub_0056EFB0,
+                  GRID, SWEEP_NODE + 16 - GRID);
+    fo2_sweep_insert(&grid, axis, n % 5 ? hint : NULL, &node);
     check_sweep_list(&grid, axis, n);
 
     reset_guest(left, right);
+    if (n % 3 == 2) {
+        memcpy(grid.transform, left, sizeof grid.transform);
+        memcpy(memory + GRID, left, sizeof grid.transform);
+    }
     const float point[3] = {left[0] - 1.0f, right[1], right[2]};
-    const float radius = 0.5f;
+    const float radius = n % 7 ? 0.5f : 20.25f;
     MEM32(STACK + 4) = GRID;
-    MEM32(STACK + 8) = OUT;
-    MEM32(STACK + 12) = 1;
+    MEM32(STACK + 8) = SWEEP_NODE + 16;
+    /* The guest writes before checking the limit. Reserve space even
+     * for capacity zero and compare that path to a single native slot. */
+    MEM32(STACK + 12) = n % 3;
+    MEM32(SWEEP_NODE + 16) = 0xabcdef01;
+    MEM32(SWEEP_NODE + 20) = 0x12345678;
     memcpy(memory + STACK + 16, point, sizeof point);
     memcpy(memory + STACK + 28, &radius, sizeof radius);
-    sub_0056E2F0();
+    check_adapter("sweep query", n, sub_0056E2F0, __wrap_sub_0056E2F0,
+                  GRID, SWEEP_NODE + 24 - GRID);
     uint32_t handle;
     const uint32_t count = fo2_sweep_query(&grid, &handle, 1, point, radius);
-    if (count != g_eax || (count && handle != MEM32(OUT))) {
+    if (MEM32(SWEEP_NODE + 20) != 0x12345678) abort();
+    if (count != g_eax || (count && handle != MEM32(SWEEP_NODE + 16))) {
         fprintf(stderr, "Sweep query %d: C %u, lift %u\n", n, count, g_eax);
         exit(EXIT_FAILURE);
     }
@@ -125,7 +152,9 @@ static void compare_sweep(int n, const float left[16], const float right[16])
     g_eax = SWEEP_NODE;
     g_edi = GRID;
     g_ebx = axis;
-    sub_0056F060();
+    g_esi = 0x1234abcd;
+    check_adapter("sweep remove", n, sub_0056F060, __wrap_sub_0056F060,
+                  GRID, SWEEP_NODE + 16 - GRID);
     fo2_sweep_remove(&grid, axis, &node);
     if (node.prev || node.next || MEM32(SWEEP_NODE + 4) || MEM32(SWEEP_NODE + 8)) abort();
     check_sweep_list(&grid, axis, n);

@@ -1,6 +1,8 @@
 #ifndef FO2_PHYSICS_HINGE_H
 #define FO2_PHYSICS_HINGE_H
 
+#include "physics/body.h"
+
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -21,7 +23,7 @@ typedef struct {
  * a first body and a nonzero axis. */
 void fo2_hinge_set_anchor(Fo2HingePose *pose, const float *body_a, const float *body_b,
                           const float point[3]);
-void fo2_hinge_set_axis(Fo2HingePose *pose, const float body_a[16], const float *body_b,
+Fo2JointAxis fo2_hinge_set_axis(Fo2HingePose *pose, const float body_a[16], const float *body_b,
                         const float axis[3]);
 void fo2_hinge_store_relative_rotation(Fo2HingePose *pose, const float *quat_a, const float *quat_b);
 

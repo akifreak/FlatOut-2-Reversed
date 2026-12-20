@@ -46,7 +46,7 @@ void fo2_rotation_z(float out[16], float radians)
 
 /* 0x0052A790. Rodrigues' rotation formula with the cross-product
  * signs reversed relative to the game's single-axis constructors. */
-void fo2_axis_angle_to_matrix(float out[16], const float axis[3], float radians)
+Fo2AxisTerms fo2_axis_angle_to_matrix(float out[16], const float axis[3], float radians)
 {
     const double x = axis[0], y = axis[1], z = axis[2];
     const double s = sin(radians), c = cos(radians), t = 1.0 - c;
@@ -71,6 +71,7 @@ void fo2_axis_angle_to_matrix(float out[16], const float axis[3], float radians)
     out[11] = 0.0f;
     out[12] = out[13] = out[14] = 0.0f;
     out[15] = 1.0f;
+    return (Fo2AxisTerms){(float)sx, (float)xy};
 }
 
 /* 0x0052A920. Read one complete row before overwriting it. */

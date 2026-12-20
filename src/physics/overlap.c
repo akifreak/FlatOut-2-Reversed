@@ -8,8 +8,10 @@
 
 /* The game rounds both projections to floats and then compares their bits
  * as signed integers. Only the center distance has its sign bit cleared. */
-static bool separated(float distance, float radius)
+static bool separated(Fo2BoxProjections *projections, float distance, float radius)
 {
+    projections->distance[projections->tested++ % 3] = distance;
+    projections->radius = radius;
     int32_t d, r;
     memcpy(&d, &distance, sizeof d);
     memcpy(&r, &radius, sizeof r);
@@ -23,24 +25,33 @@ bool fo2_oriented_boxes_overlap(const float a[6], const float transform_a[16],
 {
     float relative[16];
     fo2_relative_transform(relative, transform_a, transform_b);
+    Fo2BoxProjections projections;
+    return fo2_test_box_axes(a, b, relative, &projections);
+}
+
+bool fo2_test_box_axes(const float a[6], const float b[6], const float relative[16],
+                       Fo2BoxProjections *projections)
+{
+    projections->tested = 0;
     const float *half_a = a + 3, *half_b = b + 3;
     double rotation[3][3], magnitude[3][3];
     for (int i = 0; i < 3; ++i) {
         for (int j = 0; j < 3; ++j) {
             rotation[i][j] = relative[4*i + j];
             /* The small expansion stabilizes nearly parallel axes. */
-            magnitude[i][j] = (float)(fabs(rotation[i][j]) + 1e-6f);
+            projections->magnitude[i][j] = (float)(fabs(rotation[i][j]) + 1e-6f);
+            magnitude[i][j] = projections->magnitude[i][j];
         }
     }
 
     /* B's face normals. Retain the rounded displacement for the other tests. */
-    float delta[3];
+    float *delta = projections->delta;
     for (int j = 0; j < 3; ++j) {
         delta[j] = (float)(rotation[0][j] * a[0] + rotation[2][j] * a[2] +
                            rotation[1][j] * a[1] + relative[12+j] - b[j]);
         const double radius = magnitude[0][j] * half_a[0] + magnitude[2][j] * half_a[2] +
                               magnitude[1][j] * half_a[1] + half_b[j];
-        if (separated(delta[j], (float)radius))
+        if (separated(projections, delta[j], (float)radius))
             return false;
     }
 
@@ -50,7 +61,7 @@ bool fo2_oriented_boxes_overlap(const float a[6], const float transform_a[16],
                                 rotation[i][0] * delta[0];
         const double radius = magnitude[i][1] * half_b[1] + magnitude[i][2] * half_b[2] +
                               magnitude[i][0] * half_b[0] + half_a[i];
-        if (separated((float)distance, (float)radius))
+        if (separated(projections, (float)distance, (float)radius))
             return false;
     }
 
@@ -70,7 +81,7 @@ bool fo2_oriented_boxes_overlap(const float a[6], const float transform_a[16],
             const double radius = j == 0 ? ap + bu + aq + bv :
                                   j == 1 ? ap + aq + bv + bu :
                                            ap + aq + bu + bv;
-            if (separated((float)distance, (float)radius))
+            if (separated(projections, (float)distance, (float)radius))
                 return false;
         }
     }

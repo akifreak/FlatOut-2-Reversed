@@ -38,7 +38,7 @@ static void compare_wheel(int n, const float left[16], const float right[16])
     reset_guest(left, right);
     memcpy(memory + WHEEL, &wheel, sizeof wheel);
     g_ecx = WHEEL + 0xF0;
-    sub_0044DBF0();
+    check_adapter("wheel reset", n, sub_0044DBF0, __wrap_sub_0044DBF0, WHEEL, sizeof wheel);
     fo2_wheel_reset(&wheel);
     check_wheel("wheel reset", n, &wheel);
 
@@ -54,7 +54,7 @@ static void compare_wheel(int n, const float left[16], const float right[16])
     memcpy(memory + STACK + 8, &inertia, 4);
     memcpy(memory + STACK + 12, &radius, 4);
     g_esi = WHEEL;
-    sub_0044D940();
+    check_adapter("wheel setup", n, sub_0044D940, __wrap_sub_0044D940, WHEEL, sizeof wheel);
     fo2_wheel_setup(&wheel, mass, inertia, radius);
     check_wheel("wheel setup", n, &wheel);
 
@@ -71,7 +71,13 @@ static void compare_wheel(int n, const float left[16], const float right[16])
     memcpy(memory + WHEEL, &wheel, sizeof wheel);
     memcpy(memory + NODE + 0x40, transform, sizeof transform);
     g_eax = WHEEL;
-    sub_0044DB20();
+    g_ebp = 0x11223344;
+    g_esi = 0x12345678;
+    g_ebx = 0x76543210;
+    g_ecx = 0xabcdef01;
+    g_esp += n % 4 * 4;
+    memset(memory + STACK - 256, n & 255, 256);
+    check_adapter("wheel rotation", n, sub_0044DB20, __wrap_sub_0044DB20, WHEEL, NODE + 128 - WHEEL);
     fo2_wheel_update_rotation(&wheel, wheel.node_address ? transform : NULL);
     check("wheel rotation", n, NODE + 0x40, transform);
     check_wheel("wheel rotation (wheel)", n, &wheel);
@@ -81,7 +87,7 @@ static void compare_wheel(int n, const float left[16], const float right[16])
     reset_guest(left, right);
     memcpy(memory + WHEEL, &wheel, sizeof wheel);
     MEM32(STACK + 8) = WHEEL;
-    sub_0044DFA0();
+    check_adapter("wheel gravity", n, sub_0044DFA0, __wrap_sub_0044DFA0, WHEEL, sizeof wheel);
     fo2_wheel_apply_gravity(&wheel);
     check_wheel("wheel gravity", n, &wheel);
 }

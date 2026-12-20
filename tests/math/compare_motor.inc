@@ -53,7 +53,11 @@ static void compare_motor(int n, const float left[16], const float right[16])
     g_edi = row;
     MEM32(STACK + 4) = MOTOR;
     MEM32(STACK + 8) = JOINT;
-    sub_0056DE30();
+    g_ebp = 0xabcdef01;
+    g_esi = 0xdeadbeef;
+    g_ebx = 0x56781234;
+    check_adapter("motor", n, sub_0056DE30, __wrap_sub_0056DE30,
+                  MOTOR, BODY_B + 0x110 - MOTOR);
 
     int added = fo2_add_motor_row(&rows, row, &motor, left, &a, paired ? &b : NULL);
     if ((uint32_t)added != g_eax) {

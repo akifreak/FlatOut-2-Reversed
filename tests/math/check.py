@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 
 
@@ -52,12 +53,44 @@ def extract_reference(destination):
     raise SystemExit(f"Missing lifted functions: {sorted(symbols)}")
 
 
+def adapter_names():
+    targets = (ROOT / "tools/recomp/readable_targets.sh").read_text()
+    names = re.findall(r"\bsub_[0-9A-F]{8}\b", targets)
+    if not names or len(set(names)) != len(names):
+        raise SystemExit("Empty or duplicate adapter list")
+    return names
+
+
+def check_linked(exe):
+    # A retained definition can bind a call inside its own translation unit
+    # even when the dispatch table already points at the adapter.
+    if not exe.is_file():
+        raise SystemExit(f"Missing executable: {exe}")
+    output = subprocess.check_output(["nm", "--defined-only", exe], text=True)
+    symbols = {line.split()[-1] for line in output.splitlines() if line.strip()}
+    names = adapter_names()
+    for name in names:
+        if name in symbols or "__wrap_" + name not in symbols:
+            raise SystemExit(f"{exe}: expected only the adapter for {name}")
+    print(f"{exe}: verified {len(names)} linked adapters", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--lift", action="store_true", help="also compare against the generated guest")
+    parser.add_argument("--sanitize", action="store_true",
+                        help="run with AddressSanitizer and UndefinedBehaviorSanitizer")
+    parser.add_argument("--linked", type=Path, action="append", default=[], metavar="EXE",
+                        help="check adapter symbols in an unstripped Linux or Windows build with nm")
     args = parser.parse_args()
+    subprocess.run([sys.executable, "-I", HERE / "test_readable_guest.py"], check=True)
+    for exe in args.linked:
+        check_linked(exe)
     cc = os.environ.get("CC", "clang")
     common = [cc, "-O2", "-ffp-contract=off", "-fno-math-errno", "-I", ROOT / "src"]
+    if args.sanitize:
+        common.extend(["-fsanitize=address,undefined", "-fno-sanitize-recover=all",
+                       "-fno-omit-frame-pointer"])
     sources = sorted((ROOT / "src").glob("*/*.c"))
     with tempfile.TemporaryDirectory() as work:
         tmp = Path(work)
@@ -74,13 +107,21 @@ def main():
             print(f"{test.stem} passed", flush=True)
         if args.lift:
             extract_reference(tmp / "lifted.inc")
+            with (tmp / "adapters.inc").open("w") as out:
+                for name in adapter_names():
+                    print(f"ADAPTER({name})", file=out)
             guest = ROOT / "external/flatout2-portmaster/runtime/guest"
             exe = tmp / "compare"
             subprocess.run([*common, "-std=gnu11", "-fno-strict-aliasing", "-fwrapv",
                             "-DRECOMP_TLS_STRUCT", "-DRECOMP_X87_WINDOW", "-DRECOMP_TLS=__thread",
                             "-I", tmp, "-I", GEN, "-I", ROOT / "tools/recomp/include",
                             "-I", guest, *objects, ROOT / "tools/recomp/rotation_guest.c",
+                            ROOT / "tools/recomp/matrix_guest.c",
                             ROOT / "tools/recomp/physics_guest.c",
+                            ROOT / "tools/recomp/pose_guest.c",
+                            ROOT / "tools/recomp/solver_guest.c",
+                            ROOT / "tools/recomp/sweep_guest.c",
+                            ROOT / "tools/recomp/constraint_guest.c",
                             HERE / "compare.c", "-lm", "-o", exe], check=True)
             subprocess.run([exe], input=guest_data(), check=True)
 

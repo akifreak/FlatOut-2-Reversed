@@ -11,9 +11,12 @@ void fo2_rotation_x(float out[16], float radians);
 void fo2_rotation_y(float out[16], float radians);
 void fo2_rotation_z(float out[16], float radians);
 
+/* Rounded intermediate values retained by the caller. */
+typedef struct { float sx, xy; } Fo2AxisTerms;
+
 /* Use a unit axis in a separate buffer. For the same positive axis the
  * angle here has the opposite sign to the X/Y/Z constructors above. */
-void fo2_axis_angle_to_matrix(float out[16], const float axis[3], float radians);
+Fo2AxisTerms fo2_axis_angle_to_matrix(float out[16], const float axis[3], float radians);
 
 /* out = left * right, including the perspective column. The in-place
  * variant writes to left. Keep out separate from right for a normal

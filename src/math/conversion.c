@@ -77,7 +77,7 @@ static double inverse_length(const float v[3])
 }
 
 /* 0x0052A4B0. Gram-Schmidt on the first two rows, then a cross product. */
-void fo2_orthonormalize_matrix(float matrix[16])
+float fo2_orthonormalize_matrix(float matrix[16])
 {
     float *first = matrix, *second = matrix + 4, *third = matrix + 8;
     const double scale = inverse_length(first);
@@ -93,7 +93,8 @@ void fo2_orthonormalize_matrix(float matrix[16])
     const double dot = (float)(z * second[2] + y * second[1] + x * second[0]);
     second[0] = (float)(second[0] - x * dot);
     second[1] = (float)(second[1] - y * dot);
-    second[2] = (float)(second[2] - (float)(z * dot));
+    const float correction = (float)(z * dot);
+    second[2] = second[2] - correction;
     const double second_scale = inverse_length(second);
     for (int j = 0; j < 3; ++j)
         second[j] = (float)(second_scale * second[j]);
@@ -103,4 +104,5 @@ void fo2_orthonormalize_matrix(float matrix[16])
         third[j] = (float)((double)first[next] * second[last] -
                            (double)first[last] * second[next]);
     }
+    return correction;
 }

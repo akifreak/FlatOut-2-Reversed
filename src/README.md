@@ -4,8 +4,8 @@ Hier stehen 61 Funktionen von FlatOut 2, von Hand in C11 nachgebaut: die 3D-Math
 unter [math/](math/), die Physik starrer Körper unter [physics/](physics/) und das Rad
 unter [vehicle/](vehicle/). Jede Funktion liefert für dieselben Eingaben bitgenau
 dasselbe Ergebnis wie der automatisch erzeugte Code aus `build/gen/`. Die Tests prüfen
-das. Sieben Funktionen ersetzen im Spiel bereits ihren erzeugten Zwilling, die übrigen
-sind geprüft, laufen aber noch nicht im Spiel. Der erzeugte Code dient als Referenz
+das. Alle 61 Funktionen ersetzen im Spiel ihren erzeugten Zwilling.
+Der erzeugte Code dient als Referenz
 und kann bei jedem neuen Lauf von `lift.sh` überschrieben werden.
 
 ## Ein Beispiel zum Einstieg
@@ -73,20 +73,69 @@ aus den Handling-Dateien liest. Felder, deren Bedeutung noch unklar ist, heißen
 
 ## Im Spiel eingebunden
 
-Sieben Funktionen ersetzen beim Linken ihren erzeugten Zwilling. Ein kleiner Adapter in
-[rotation_guest.c](../tools/recomp/rotation_guest.c) und
-[physics_guest.c](../tools/recomp/physics_guest.c) übernimmt die Register des Spiels,
-ruft die C-Funktion auf und hinterlässt Register, Flags und Stack genau so wie das
-Original. Die Liste steht in [readable.sh](../tools/recomp/readable.sh) und gilt für
-Linux und Windows.
+Linux und Windows binden die 61 Funktionen aus
+[readable_targets.sh](../tools/recomp/readable_targets.sh) ein. Die Adapter in
+[rotation_guest.c](../tools/recomp/rotation_guest.c),
+[matrix_guest.c](../tools/recomp/matrix_guest.c),
+[physics_guest.c](../tools/recomp/physics_guest.c),
+[pose_guest.c](../tools/recomp/pose_guest.c),
+[solver_guest.c](../tools/recomp/solver_guest.c),
+[sweep_guest.c](../tools/recomp/sweep_guest.c) und
+[constraint_guest.c](../tools/recomp/constraint_guest.c) übernehmen die Register des Spiels,
+rufen die C-Funktion auf und stellen den erwarteten Zustand beim Rücksprung her.
+
+Der Linker leitet mit `--wrap` nur externe Verweise um. Aufrufe innerhalb derselben
+C-Datei könnten sonst beim erzeugten Code bleiben. Deshalb entfernt
+[readable_guest.py](../tools/recomp/readable_guest.py) die ersetzten Definitionen
+vor dem Kompilieren aus Arbeitskopien unter `guest-obj/readable/`. Die Tests
+verwenden weiter die vollständigen Dateien aus `build/gen/`.
 
 | Adresse | C-Funktion |
 | --- | --- |
+| `0x0044D940`, `0x0044DB20` | `fo2_wheel_setup`, `fo2_wheel_update_rotation` |
+| `0x0044DBF0`, `0x0044DFA0` | `fo2_wheel_reset`, `fo2_wheel_apply_gravity` |
+| `0x00529F30` | `fo2_multiply_matrix_buffered` |
+| `0x0052A170` | `fo2_quat_to_matrix` |
+| `0x0052A250` | `fo2_multiply_matrix_in_place` |
+| `0x0052A300`, `0x0052A330` | `fo2_invert_affine_in_place`, `fo2_invert_affine` |
+| `0x0052A4B0` | `fo2_orthonormalize_matrix` |
 | `0x0052A5E0`, `0x0052A630`, `0x0052A680` | `fo2_rotation_x`, `_y`, `_z` |
+| `0x0052A6D0` | `fo2_euler_to_matrix` |
+| `0x0052A790` | `fo2_axis_angle_to_matrix` |
+| `0x0052A850` | `fo2_relative_transform` |
+| `0x0052A920` | `fo2_multiply_matrix` |
+| `0x0052A9E0`, `0x0052AA70` | `fo2_multiply_affine_in_place`, `fo2_multiply_affine` |
+| `0x0052AB10`, `0x0052AB80` | `fo2_multiply_basis_in_place`, `fo2_multiply_basis` |
+| `0x0052AC00`, `0x0052AC80` | `fo2_multiply_basis_transpose_right`, `fo2_multiply_basis_transpose_left` |
+| `0x0052AD00`, `0x0052AE30` | `fo2_matrix_to_quat`, `fo2_axis_angle_to_quat` |
+| `0x0052AEA0` | `fo2_quat_slerp_with_asin` |
+| `0x00564240` | `fo2_body_init` |
 | `0x005643B0` | `fo2_body_reset_motion` |
+| `0x00564410`, `0x00564640` | `fo2_body_prepare_step`, `fo2_body_integrate_limits` |
+| `0x00564A20`, `0x00564A60` | `fo2_body_rebuild_joint_chain`, `fo2_body_remove_joint_link` |
+| `0x00564AA0` | `fo2_body_detach_contacts` |
+| `0x00564B40` | `fo2_plane_space` |
+| `0x00564CC0` | `fo2_anchor_constraints` |
+| `0x00564ED0` | `fo2_joint_axis_angle` |
+| `0x00564F40`, `0x005650C0` | `fo2_joint_local_anchors`, `fo2_joint_local_axes` |
 | `0x00565220` | `fo2_joint_init` |
+| `0x00565250` | `fo2_hinge_init` |
+| `0x00565270`, `0x00565280` | `fo2_hinge_set_anchor`, `fo2_hinge_set_axis` |
+| `0x005653F0` | `fo2_hinge_store_relative_rotation` |
+| `0x00565530` | `fo2_measure_hinge` |
+| `0x005657C0` | `fo2_hinge_align_rows` und die Adapter für Anker, Ebene und Motor |
 | `0x0056AA90` | `fo2_body_set_inertia` |
+| `0x0056D6D0` | `fo2_transform_bounds` |
+| `0x0056D830` | `fo2_test_box_axes` |
 | `0x0056DD90` | `fo2_limit_motor_init` |
+| `0x0056DDD0` | `fo2_limit_motor_test` |
+| `0x0056DE30` | `fo2_build_motor_row` |
+| `0x0056E180`, `0x0056E210` | `fo2_sweep_init_rounded`, `fo2_sweep_reset_rounded` |
+| `0x0056E2F0` | `fo2_sweep_region`, `sweep_collect` |
+| `0x0056E480`, `0x0056E4E0` | `sweep_find`, `fo2_sweep_marker_index` |
+| `0x0056EFB0`, `0x0056F060` | `sweep_insert`, `sweep_remove` |
+| `0x00572CE0` | `fo2_subtract_gyroscopic_torque` |
+| `0x00572DA0`, `0x00572E60` | `fo2_apply_inverse_mass`, `fo2_apply_scaled_inverse_mass` |
 
 ## Ein Fund unterwegs
 
@@ -112,6 +161,20 @@ python3 tests/math/check.py
 python3 tests/math/check.py --lift
 ```
 
+Mit `--linked` prüft der Test über `nm`, ob jede ausgewählte Funktion im fertigen
+Programm nur noch als Adapter vorliegt. Dafür braucht er Builds mit Symboltabelle.
+
+```sh
+python3 tests/math/check.py --lift --linked build/fo2.x86_64 --linked build/win64/FlatOut2/FlatOut2.exe
+```
+
+Die Option `--sanitize` schaltet AddressSanitizer und UndefinedBehaviorSanitizer
+auch für die Adapter und den erzeugten Vergleichscode ein.
+
+```sh
+python3 tests/math/check.py --lift --sanitize
+```
+
 Die Tests brauchen Python 3 und Clang oder `CC=gcc`. Für `--lift` müssen außerdem
 `external/flatout2-portmaster` und die Ausgabe von `tools/recomp/lift.sh` vorhanden sein.
 [check.py](../tests/math/check.py) kopiert die erzeugten Funktionen anhand ihrer
@@ -119,8 +182,8 @@ Adressen in ein temporäres Verzeichnis und kompiliert sie mit den x87-Makros de
 Recomp. Als Speicher des Spiels dienen die Konstanten und Tabellen aus der EXE.
 [compare.c](../tests/math/compare.c) und die Dateien `compare_*.inc` übergeben die
 Eingaben über die ursprünglichen Register und den Stack und vergleichen die Ergebnisse
-bitweise: 10.000 reproduzierbare Eingabesätze, zusammen 840.029 Vergleiche. Dazu
-kommen 70.000 Prüfungen der sieben Adapter auf Register, Flags, Stack und x87-Zustand.
+bitweise: 10.000 reproduzierbare Eingabesätze, zusammen 870.008 Vergleiche. Dazu
+kommen 797.500 Prüfungen der 61 Adapter auf Register, Flags, Stack und x87-Zustand.
 
 Die Tests vergleichen endliche Eingaben mit der lokalen Recomp, nicht mit der
 originalen Windows-EXE zur Laufzeit. Eine eingebundene Funktion muss sich deshalb

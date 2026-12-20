@@ -41,19 +41,19 @@ void fo2_hinge_set_anchor(Fo2HingePose *pose, const float *body_a, const float *
 
 /* 0x00565280. The hinge stores a unit world axis when B is missing,
  * whereas the generic joint helper copies the original axis in that case. */
-void fo2_hinge_set_axis(Fo2HingePose *pose, const float body_a[16], const float *body_b,
+Fo2JointAxis fo2_hinge_set_axis(Fo2HingePose *pose, const float body_a[16], const float *body_b,
                         const float axis[3])
 {
-    float unit[3];
-    fo2_normalize_joint_axis(unit, axis);
-    fo2_body_local_vector(pose->axis_a, body_a, unit);
+    const Fo2JointAxis normalized = fo2_normalize_joint_axis(axis);
+    fo2_body_local_vector(pose->axis_a, body_a, normalized.unit);
     if (body_b) {
-        fo2_body_local_vector(pose->axis_b, body_b, unit);
+        fo2_body_local_vector(pose->axis_b, body_b, normalized.unit);
     } else {
         for (int i = 0; i < 3; ++i)
-            pose->axis_b[i] = unit[i];
+            pose->axis_b[i] = normalized.unit[i];
         pose->axis_b[3] = 0.0f;
     }
+    return normalized;
 }
 
 /* 0x005653F0. Body quaternions are at +0xC0. The stored Hamilton product

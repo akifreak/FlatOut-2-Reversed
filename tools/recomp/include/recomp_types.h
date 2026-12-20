@@ -281,12 +281,12 @@ extern RECOMP_TLS uint32_t g_gs_base;
  * lifted loops still make an opaque call per back-edge (RECOMP_BACKEDGE), so a
  * guest spin-wait keeps reloading its flag -- and should then also build with
  * -fno-strict-aliasing, since guest memory is one untyped byte array.
- * Non-x86 hosts get byte-aligned access types: guest data is not aligned the
- * way the host compiler would otherwise assume. */
+ * Use byte alignment even on x86. Guest stack slots for 64-bit values can
+ * be only four-byte aligned (e.g. the FISTP at 0x0056E26E). */
 #ifndef RECOMP_MEM_QUAL
 #define RECOMP_MEM_QUAL volatile
 #endif
-#if (defined(__clang__) || defined(__GNUC__)) && !defined(__i386__) && !defined(__x86_64__)
+#if defined(__clang__) || defined(__GNUC__)
 typedef uint16_t __attribute__((aligned(1))) recomp_u16_una;
 typedef uint32_t __attribute__((aligned(1))) recomp_u32_una;
 typedef uint64_t __attribute__((aligned(1))) recomp_u64_una;

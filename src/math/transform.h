@@ -20,9 +20,13 @@ void fo2_multiply_affine(float out[16], const float left[16], const float right[
 /* As above with out == left, except that left's last column is preserved. */
 void fo2_multiply_affine_in_place(float left[16], const float right[16]);
 
+typedef struct { float matrix[16]; } Fo2RigidInverse;
+
 /* Express a transform in the coordinates of a rigid reference frame.
- * out = transform * inverse(frame). The frame's basis must be orthonormal. */
-void fo2_relative_transform(float out[16], const float transform[16], const float frame[16]);
+ * out = transform * inverse(frame). The frame's basis must be orthonormal.
+ * Returns the inverse frame used for the product. */
+Fo2RigidInverse fo2_relative_transform(float out[16], const float transform[16],
+                                       const float frame[16]);
 
 #ifdef __cplusplus
 }

@@ -51,8 +51,11 @@ if [[ ! -f $stamp ]] || [[ -n $(find "$port/runtime" "$port/third_party" "$root/
     touch "$stamp"
 fi
 
+source "$root/tools/recomp/readable_targets.sh"
+
 build_guest() {
     mkdir -p "$gobj"
+    "${PYTHON:-python3}" -I "$root/tools/recomp/readable_guest.py" "$gen" "$gobj" "${readable_targets[@]}"
     # upstream's flags minus the aarch64 target; the force-included arm64_guest.h is not arm-specific
     # (fixed guest base, rdtsc/cpuid, indirect-call cache)
     guest_flags=(-fno-pie $ARCH_FLAGS
@@ -68,7 +71,17 @@ build_guest() {
     find "$gen" -maxdepth 1 -name '*recomp_*.c' -printf '%s %p\n' | sort -rn | cut -d' ' -f2- |
     while read -r src; do
         o=$gobj/$(basename "${src%.c}").o
-        [[ -f $o && $o -nt $src ]] || printf '%s\0' "$src"
+        input=$src
+        if [[ -f $gobj/readable/${src##*/} ]]; then
+            input=$gobj/readable/${src##*/}
+        fi
+        # The guest access types and x87 annotations affect every unit.
+        if [[ -f $o && $o -nt $rinc/recomp_types.h && $o -nt $rinc/recomp_simd.h &&
+              $o -nt $rt/guest/arm64_guest.h && $o -nt $gen/nfs_lw.h ]]; then
+            [[ $what == host && $input == "$src" ]] && continue
+            [[ $o -nt $input ]] && continue
+        fi
+        printf '%s\0' "$input"
     done | xargs -0 -r -P "$JOBS" -I{} bash -c '
         src=$1; base=$(basename "${src%.c}"); o=$gobj/$base.o
         eval "flags=($GUEST_FLAGS)"
@@ -117,7 +130,6 @@ build_host() {
     unit "$CC" "$rt/native/as2_native.c" "${opt[@]}" "${appdef[@]}" "${appinc[@]}"
     # the videos: FFmpeg's headers for the structs, the VP3-only libraries of build-ffmpeg.sh found at run time
     unit "$CC" "$rt/native/fo2_video.c" "${opt[@]}" "${appdef[@]}" "${appinc[@]}" "-I$ffdir/include" "-DFO2_FFMPEG_LIBDIR=\"$ffdir/lib\"" 
-    local -a readable_link
     source "$root/tools/recomp/readable.sh"
     local failed=0 i
     for i in "${!pids[@]}"; do
@@ -139,7 +151,6 @@ build_host() {
 
 case $what in
     guest) build_guest ;;
-    host) build_host ;;
-    all) build_guest; build_host ;;
+    host|all) build_guest; build_host ;;
     *) echo "usage: $0 [guest|host|all]" >&2; exit 2 ;;
 esac

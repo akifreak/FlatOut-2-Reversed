@@ -4,7 +4,7 @@
 
 /* 0x0052A6D0 (WheelMatrix). The caller at 0x004361AA passes three consecutive
  * angles, while 0x00486525 and 0x004869A9 rotate about Z and X alone. */
-void fo2_euler_to_matrix(float out[16], float x, float y, float z)
+Fo2EulerTerms fo2_euler_to_matrix(float out[16], float x, float y, float z)
 {
     const double sin_x = sin(x);
     const double cos_x = cos(x);
@@ -35,4 +35,5 @@ void fo2_euler_to_matrix(float out[16], float x, float y, float z)
 
     out[12] = out[13] = out[14] = 0.0f;
     out[15] = 1.0f;
+    return (Fo2EulerTerms){(float)cos_y, (float)sin_y_cos_x};
 }

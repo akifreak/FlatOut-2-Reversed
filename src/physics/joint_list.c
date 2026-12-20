@@ -32,8 +32,8 @@ void fo2_body_rebuild_joint_chain(Fo2JointStorage storage, uint32_t body_address
 }
 
 /* 0x00564A60. The free list at 0x69D2FC uses the node's prev field. */
-void fo2_body_remove_joint_link(Fo2JointStorage storage, uint32_t body_address,
-                                uint32_t link_address, uint32_t *free_head)
+uint32_t fo2_body_remove_joint_link(Fo2JointStorage storage, uint32_t body_address,
+                                    uint32_t link_address, uint32_t *free_head)
 {
     Fo2RigidBody *body = resolve(storage, body_address);
     const uint32_t sentinel = body_address + offsetof(Fo2RigidBody, joints);
@@ -47,16 +47,18 @@ void fo2_body_remove_joint_link(Fo2JointStorage storage, uint32_t body_address,
             node->prev = *free_head;
             *free_head = cursor;
             --body->joint_count;
-            return;
+            return cursor;
         }
         cursor = node->next;
     }
+    return 0;
 }
 
 /* 0x00564AA0. When visiting the second link, transfer the first link's
  * neighbors to it and reverse the contact before clearing the second body. */
-void fo2_body_detach_contacts(Fo2JointStorage storage, const Fo2RigidBody *body)
+Fo2DetachedContacts fo2_body_detach_contacts(Fo2JointStorage storage, const Fo2RigidBody *body)
 {
+    Fo2DetachedContacts result = {0};
     for (uint32_t cursor = body->first_joint; cursor; ) {
         Fo2JointLink *link = resolve(storage, cursor);
         const uint32_t current = cursor;
@@ -64,11 +66,13 @@ void fo2_body_detach_contacts(Fo2JointStorage storage, const Fo2RigidBody *body)
         if (!link->body_address)
             continue;
         Fo2Joint *joint = resolve(storage, link->joint_address);
+        result.last_joint = link->joint_address;
         if (joint->type != 0)
             continue;
 
         Fo2JointLink *first = &joint->links[0], *second = &joint->links[1];
         if (link == second) {
+            result.last_reversed = link->joint_address;
             second->next_address = first->next_address;
             second->prev_address = first->prev_address;
             if (second->next_address) {
@@ -88,4 +92,5 @@ void fo2_body_detach_contacts(Fo2JointStorage storage, const Fo2RigidBody *body)
         }
         second->body_address = 0;
     }
+    return result;
 }
