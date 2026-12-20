@@ -55,6 +55,8 @@ A goal is checked when it is done and tested in the game.
 - [x] **More detail than the original allows**: antialiasing up to 8x, sharper car reflections, twice the view
   distance, tyres, cones and other loose objects drawn from further away.
 - [x] **Performance overlay** (F3) and **screenshots** (F12).
+- [ ] **A nicer performance overlay**: frame rate, frame times and GPU load drawn with Dear ImGui, with graphs
+  instead of plain text.
 
 **Multiplayer and input**
 
