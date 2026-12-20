@@ -1,4 +1,4 @@
-# The guest compiler and source selection still live in the host scripts.
+# Either guest compiler path can supply the host linker.
 # Read their exact list instead of globbing the persistent object cache.
 include("${CMAKE_CURRENT_LIST_DIR}/AdapterRegistry.cmake")
 set(guest_list "${CMAKE_CURRENT_BINARY_DIR}/guest-objects.txt")

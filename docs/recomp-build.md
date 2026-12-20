@@ -1320,3 +1320,19 @@ its contents differ, including after switching from a shell build.
 Checked on Linux and Windows x64 under Wine with the headless smoke tests and `check.py --linked`.
 The Windows image base, subsystem and stack reservation match the shell build, as does the Linux DXVK
 search path. Two consecutive unchanged builds preserved both executable timestamps.
+
+## CMake guest compilation
+
+`FO2_CMAKE=full` runs the guest and host CMake projects in sequence. The guest project in
+`cmake/guest/` keeps its own caches under `build/cmake/guest-linux` and `build/cmake/guest-win64`.
+It receives the platform's compiler options one per line. Changes to the adapter registry, the
+preparation script or the generated sources rerun the selection of filtered units. Compiler dependency
+files track included headers. Only current objects go into `guest-objects.txt`.
+
+The first build in this mode recompiles the generated C, including when invoked with `host`. Subsequent
+builds reuse those objects. The `guest` argument stops after compiling them. For the pre-existing shell
+cache, use `FO2_CMAKE=1` or leave the variable unset.
+
+Checked against the original shell compilation with Clang and llvm-mingw. All 59 Linux objects
+matched byte for byte. All 59 Windows objects matched after excluding the COFF timestamp.
+The linked binaries passed the 74 adapter checks and the scripted headless shutdown on both platforms.

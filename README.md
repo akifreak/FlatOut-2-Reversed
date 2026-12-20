@@ -56,8 +56,8 @@ pad and audio, a full session on Windows. Display mode and antialiasing apply af
 
 - The game as readable source: functions named and understood, rewritten in C11 one subsystem at a time, each rewrite
   replacing its lifted twin while the game plays the same. 2,213 of 7,818 functions have a name so far.
-- CMake as the build system for Linux and Windows, in place of the shell scripts: CMake can compile the readable
-  source, guest adapters, runtime and tests and link the executable. The scripts still compile the generated code.
+- CMake as the build system for Linux and Windows. It can compile and link the complete executable. The scripts
+  still prepare the lift, dependencies and runtime files.
 - Tests for every rewritten subsystem, bit for bit against the lift.
 
 ## Building
@@ -93,17 +93,22 @@ on Linux, `MINGW` points at it) and produces `build/win64/FlatOut2/`. On Windows
 `tools/recomp/win64/setup-windows-host.sh` once in Git Bash to fetch the toolchain. `tools/recomp/run-win.ps1` runs the
 result and `tools/recomp/package-win.ps1` packs it into a zip.
 
-For incremental builds of `src/`, the guest adapters and the runtime, set `FO2_CMAKE=1` on either build script. This
-requires CMake 3.21 or newer and Ninja. After the initial build, use these commands for host-side edits.
+Both scripts support incremental builds with CMake 3.21 or newer and Ninja. Choose a mode with `FO2_CMAKE`.
+
+| Mode | Generated C | Runtime, adapters, readable source and link |
+|---|---|---|
+| unset or `0` | Shell | Shell |
+| `1` | Existing shell object cache | CMake |
+| `full` | CMake | CMake |
 
 ```sh
-FO2_CMAKE=1 tools/recomp/build.sh host
-FO2_CMAKE=1 tools/recomp/build-win64.sh host
+FO2_CMAKE=full tools/recomp/build.sh
+FO2_CMAKE=full tools/recomp/build-win64.sh
 ```
 
-CMake also links the executable and skips the link when its inputs are unchanged.
-The scripts prepare dependencies, compile the generated code and package the runtime files.
-Omitting `FO2_CMAKE` keeps the original build path.
+The first `full` build compiles all generated files in a separate cache. Keep the same mode for subsequent builds.
+Ninja tracks the included headers and compiler flags and skips the link if nothing changed. To try the host build
+with an existing shell-built guest, use `FO2_CMAKE=1 tools/recomp/build.sh host` or its Windows equivalent.
 
 On Linux, smoke-test a built program with Gamescope and a Vulkan driver. The Windows test also requires Wine.
 Each run starts with an empty Savegame in its own directory, uses dummy audio, requests a normal quit after

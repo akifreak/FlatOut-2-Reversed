@@ -11,6 +11,7 @@
 #      OPT (default -O2), EXTRA_FLAGS (appended to the guest flags).
 # Needs the SDL3 dev package (pkg-config) and a Vulkan 1.3 driver at run time.
 # FO2_CMAKE=1 uses CMake and Ninja for incremental host builds.
+# FO2_CMAKE=full also compiles the guest with Ninja in a separate object cache.
 # Result: build/fo2.x86_64. Objects newer than their source are kept, so a rerun resumes.
 set -euo pipefail
 
@@ -55,8 +56,6 @@ fi
 source "$root/tools/recomp/readable_targets.sh"
 
 build_guest() {
-    mkdir -p "$gobj"
-    "${PYTHON:-python3}" -I "$root/tools/recomp/readable_guest.py" "$gen" "$gobj" "${readable_targets[@]}"
     # upstream's flags minus the aarch64 target; the force-included arm64_guest.h is not arm-specific
     # (fixed guest base, rdtsc/cpuid, indirect-call cache)
     guest_flags=(-fno-pie $ARCH_FLAGS
@@ -67,6 +66,12 @@ build_guest() {
         -DRECOMP_STRICT_ICALL -DRECOMP_LOCAL_REGS -DRECOMP_X87_WINDOW -DRECOMP_MEM_QUAL=
         -DNFS_X87_LOCAL -DNFS_X87_LW
         "-I$rinc" "-I$pc/runtime/recomp32" "-I$gen" ${EXTRA_FLAGS:-})
+    if [[ ${FO2_CMAKE:-0} == full ]]; then
+        source "$root/tools/recomp/cmake-guest.sh" linux
+        return
+    fi
+    mkdir -p "$gobj"
+    "${PYTHON:-python3}" -I "$root/tools/recomp/readable_guest.py" "$gen" "$gobj" "${readable_targets[@]}"
     export GUEST_FLAGS="${guest_flags[*]@Q}" OPT
     # biggest first, so the long ones start early; skip objects newer than their source
     find "$gen" -maxdepth 1 -name '*recomp_*.c' -printf '%s %p\n' | sort -rn | cut -d' ' -f2- |
@@ -132,9 +137,11 @@ build_host() {
         "$root/tools/recomp/build-dxvk.sh" linux
     [[ -f $ffdir/lib/libavcodec.so ]] || "$root/tools/recomp/build-ffmpeg.sh" linux
     local opt=(-O2 -g -DNDEBUG -fno-strict-aliasing -ffp-contract=off -ffunction-sections $ARCH_FLAGS)
-    local host_objects=() guest_objects=()
-    source "$root/tools/recomp/guest-objects.sh"
-    if [[ ${FO2_CMAKE:-0} == 1 ]]; then
+    local host_objects=()
+    if [[ ${FO2_CMAKE:-0} != full ]]; then
+        source "$root/tools/recomp/guest-objects.sh"
+    fi
+    if [[ ${FO2_CMAKE:-0} == 1 || ${FO2_CMAKE:-0} == full ]]; then
         source "$root/tools/recomp/cmake-host.sh" linux runtime "$out"
     else
         build_shell_host

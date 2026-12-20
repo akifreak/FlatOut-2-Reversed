@@ -11,6 +11,7 @@
 #      OPT (default -O2), SDL3_VERSION (default 3.4.22; the MinGW dev package is downloaded once into
 #      build/deps).
 # FO2_CMAKE=1 uses CMake and Ninja for incremental host builds.
+# FO2_CMAKE=full also compiles the guest with Ninja in a separate object cache.
 # Result: build/win64/FlatOut2/: FlatOut2.exe, SDL3.dll, the VP3-only FFmpeg (avcodec-62.dll, avutil-60.dll) and DXVK's d3d9.dll and dxgi.dll. Copy the
 # game's files into a folder named gamedata next to the exe (or start it from a directory that has one).
 set -euo pipefail
@@ -59,8 +60,6 @@ fi
 source "$root/tools/recomp/readable_targets.sh"
 
 build_guest() {
-    mkdir -p "$gobj"
-    "${PYTHON:-python3}" -I "$root/tools/recomp/readable_guest.py" "$gen" "$gobj" "${readable_targets[@]}"
     # build.sh's guest flags. Not used on COFF: -fno-pie and -ftls-model=local-exec (Windows TLS goes through
     # the TEB's slot array: three instructions at function entry). -mbig-obj: the large units pass 32k sections.
     guest_flags=($ARCH_FLAGS
@@ -71,6 +70,12 @@ build_guest() {
         -DRECOMP_STRICT_ICALL -DRECOMP_LOCAL_REGS -DRECOMP_X87_WINDOW -DRECOMP_MEM_QUAL=
         -DNFS_X87_LOCAL -DNFS_X87_LW
         "-I$rinc" "-I$pc/runtime/recomp32" "-I$gen" -Wa,-mbig-obj)
+    if [[ ${FO2_CMAKE:-0} == full ]]; then
+        source "$root/tools/recomp/cmake-guest.sh" win64
+        return
+    fi
+    mkdir -p "$gobj"
+    "${PYTHON:-python3}" -I "$root/tools/recomp/readable_guest.py" "$gen" "$gobj" "${readable_targets[@]}"
     export GUEST_FLAGS="${guest_flags[*]@Q}" OPT
     find "$gen" -maxdepth 1 -name '*recomp_*.c' -printf '%s %p\n' | sort -rn | cut -d' ' -f2- |
     while read -r s; do
@@ -139,10 +144,12 @@ build_host() {
     "$root/tools/recomp/build-dxvk.sh" win64
     [[ -f $ffdir/bin/avcodec-62.dll ]] || "$root/tools/recomp/build-ffmpeg.sh" win64
     local opt=(-O2 -g -DNDEBUG -fno-strict-aliasing -ffp-contract=off -ffunction-sections $ARCH_FLAGS)
-    local host_objects=() guest_objects=()
-    source "$root/tools/recomp/guest-objects.sh"
+    local host_objects=()
+    if [[ ${FO2_CMAKE:-0} != full ]]; then
+        source "$root/tools/recomp/guest-objects.sh"
+    fi
     mkdir -p "$pkg"
-    if [[ ${FO2_CMAKE:-0} == 1 ]]; then
+    if [[ ${FO2_CMAKE:-0} == 1 || ${FO2_CMAKE:-0} == full ]]; then
         source "$root/tools/recomp/cmake-host.sh" win64 runtime "$pkg/FlatOut2.exe"
     else
         build_shell_host

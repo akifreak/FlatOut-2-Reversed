@@ -76,6 +76,7 @@ if(FO2_BUILD_TESTS)
         add_test(NAME ${test_name} COMMAND ${test_name})
     endforeach()
 
+    find_package(Python3 COMPONENTS Interpreter)
     if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
         add_test(NAME test_build_inputs
                  COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/math/test_build_inputs.sh ${CMAKE_C_COMPILER})
@@ -95,6 +96,12 @@ if(FO2_BUILD_TESTS)
                      COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/math/test_cmake_host.sh
                              ${CMAKE_C_COMPILER} ${host_platform})
             set_tests_properties(test_cmake_host PROPERTIES ENVIRONMENT "PATH=${ninja_dir}:$ENV{PATH}")
+            if(Python3_FOUND)
+                add_test(NAME test_cmake_guest
+                         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/math/test_cmake_guest.sh
+                                 ${CMAKE_C_COMPILER} ${host_platform} ${Python3_EXECUTABLE})
+                set_tests_properties(test_cmake_guest PROPERTIES ENVIRONMENT "PATH=${ninja_dir}:$ENV{PATH}")
+            endif()
             if(FO2_TEST_CXX AND (WIN32 OR FO2_TEST_PKG_CONFIG))
                 add_test(NAME test_cmake_runtime
                          COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/math/test_cmake_runtime.sh
@@ -104,7 +111,6 @@ if(FO2_BUILD_TESTS)
         endif()
     endif()
 
-    find_package(Python3 COMPONENTS Interpreter)
     if(Python3_FOUND)
         add_test(NAME test_runtime_archive
                  COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_runtime_archive.py)
