@@ -201,20 +201,45 @@ the triangle's bounds against the box's world bounds, then its vertices in the b
 extents. It skips the triangle's normal and edges, so it can let through a triangle that passes beside a
 corner; it only filters.
 
+## Open Dynamics Engine as a reference
+
+Parts of FlatOut 2's physics closely follow the Open Dynamics Engine (ODE). The links below use
+ODE 0.5.0 as a historical reference. The exact version and how much of the engine Bugbear used
+remain unknown. The game still supplies the reference results for the tests.
+
+The hinge motor in [motor.c](physics/motor.c) (`0x0056DE30`) follows the rotational path of
+[`dxJointLimitMotor::addLimot`](https://github.com/odedevs/ode/blob/0.5.0/ode/src/joint.cpp#L466-L620).
+At a stop, the constraint row handles the limit and a powered motor applies torque directly.
+Both implementations scale that torque only when driving away from the stop and disable the
+motor when the two stops coincide.
+
 ## Contact points
 
-The physics engine looks like a build of ODE, the Open Dynamics Engine: [contacts.c](physics/contacts.c)
-holds a function that matches ODE's `cullPoints` (`0x00566840`) step for step, the global it starts from is
-an infinity like ODE's `dInfinity`, and the hinge's limit motor and the solver's rows with lower and upper
-bounds use ODE's scheme. How far the rest follows ODE is still open.
+The box collider (`0x00566C40`) follows the same broad sequence as
+[ODE's `dBoxBox`](https://github.com/odedevs/ode/blob/0.5.0/ode/src/collision_std.cpp#L660-L1012).
+Both use codes 1–6 for the face axes. For edge axes with zero-based indices i and j, ODE uses
+`7 + 3*i + j` and the game uses `8 + 4*i + j`. At `0x0056801E` the game recovers the indices
+with `(code - 8) >> 2` and `code & 3`. Preserve the game's codes when translating this routine.
+
+The call at `0x00568F59` leads to [contacts.c](physics/contacts.c) (`0x00566840`), which implements
+[ODE's `cullPoints` algorithm](https://github.com/odedevs/ode/blob/0.5.0/ode/src/collision_std.cpp#L585-L642).
 When two boxes touch in more points than the caller wants, it keeps point i0 and then, step by step around
 the polygon's centroid, the points whose angles lie closest to i0's angle plus whole multiples of 2π / m.
-Three details differ from ODE's source: a single point is answered at once with index 0, of two equally
-close points the later one wins, and the search starts from the engine's infinity at `0x00698C14`. The
-compiler unrolled the centroid's loop four times and keeps other sums in x87 registers in each step, which
+The game returns index 0 immediately for a single point and picks the later candidate on an exact
+tie (`<=` where ODE uses `<`). The search starts with positive infinity (`0x7F800000` at
+`0x00698C14`) where ODE uses `1e9`. This common floating-point value alone cannot identify
+the source of the code. The compiler unrolled the centroid's loop four times and keeps other sums in x87 registers in each step, which
 the C follows. In the test race the box-box collider (`0x00566C40`) ran 808 times and never needed it.
 
 ## The joints' system of equations
+
+For `0x00572FB0`, start with
+[ODE's `dInternalStepIsland_x2`](https://github.com/odedevs/ode/blob/0.5.0/ode/src/step.cpp#L527-L835).
+Both build the constraint matrix explicitly before solving for the forces. In the game the
+matrix calls are at `0x005731C7` and `0x00573239`, followed by the solve at `0x0057352C`.
+Whether its target (`0x00574A50`) implements ODE's `dSolveLCP` remains open.
+[QuickStep](https://github.com/odedevs/ode/blob/0.5.0/ode/src/quickstep.cpp#L690) instead passes
+the constraint rows directly to an iterative solver.
 
 The solver `0x00572FB0` holds the joints between two bodies together. Each
 constraint of a joint is a row J of six numbers: three for linear motion,
@@ -223,7 +248,9 @@ system of equations A·λ = b from them. `fo2_set_constraint_matrix` and
 `fo2_add_constraint_matrix` fill the matrix A with dot products of the rows,
 first for one body, then for the other. When adding, the game writes
 the upper half first and then the lower half. On the diagonal these are the same
-cell, so the value is added there twice. Whether that is intended is open. The
+cell, so the value is added there twice. ODE's
+[`MultiplyAdd2_p8r`](https://github.com/odedevs/ode/blob/0.5.0/ode/src/step.cpp#L85-L107)
+adds each entry once. Whether the game's double addition is intended is open. The
 C code does exactly the same. `fo2_constraint_rhs` and `fo2_constraint_rhs_pair`
 compute the right-hand side b from a target value and the current velocities.
 Once λ is solved, `fo2_apply_constraint_impulse` adds the force Jᵀ·λ to a body's force
