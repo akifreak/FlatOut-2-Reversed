@@ -12,6 +12,16 @@
 #define NFS_X87_LW
 #include "arm64_guest.h"
 #include "recomp_funcs.h"
+static unsigned observed_code;
+static float observed_normal[3], observed_depth;
+
+static void observe_box_axis(unsigned code, uint32_t frame)
+{
+    observed_code = code;
+    observed_depth = -MEMF(frame + 0x18);
+    memcpy(observed_normal, (const void *)ADDR(frame + 0x30), sizeof observed_normal);
+}
+
 #include "lifted.inc"
 
 /* The lifted code addresses memory by 32-bit offsets. */

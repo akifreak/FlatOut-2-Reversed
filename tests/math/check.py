@@ -34,6 +34,8 @@ def extract_reference(destination):
     code = "\n".join(p.read_text() for p in cases)
     symbols = set(re.findall(r"\bsub_[0-9A-F]{8}\b", code))
     symbols.difference_update(re.findall(r"void (sub_[0-9A-F]{8})\(void\) {", code))
+    # The box collider constructs and destroys a temporary array of vectors.
+    symbols.update(("sub_00401990", "sub_00401960"))
     # Slerp calls asin. Include the guest CRT entry, classifier and computation.
     symbols.update(("sub_0064F050", "sub_0060D818", "sub_0064F06D"))
     if not (GEN / "nfs_lw.h").is_file():
@@ -48,12 +50,11 @@ def extract_reference(destination):
                 end = data.index(b"\n}\n", start)
                 function = data[start:end + 3]
                 if name == "sub_00566C40":
-                    # Stop after axis selection, before either contact path.
-                    # Return the code in EAX and leave ESP at the local frame.
+                    # Observe the selected axis before contact generation reuses its frame.
                     label = b"\nL_00567D20:\n"
                     if function.count(label) != 1:
                         raise SystemExit("Missing box contact axis checkpoint")
-                    function = function.replace(label, label + b"    eax = esi; RECOMP_RETURN();\n")
+                    function = function.replace(label, label + b"    observe_box_axis(esi, esp);\n")
                 out.write(function)
                 symbols.remove(name)
             if not symbols:

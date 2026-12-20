@@ -100,6 +100,64 @@ Fo2ContactAxis fo2_box_contact_axis(const float a[6], const float ta[16],
     return result;
 }
 
+/* Select a corner on the supporting edge of each box. The two
+ * transforms round the rotated offsets before adding the centers. */
+static void support_offset(float out[3], const float box[6], const float t[16],
+                           const float normal[3], int second)
+{
+    float corner[3];
+    for (int i = 0; i < 3; ++i) {
+        const float *row = t + 4*i;
+        const double dot = (double)normal[2]*row[2] + (double)normal[1]*row[1]
+                           + (double)normal[0]*row[0];
+        corner[i] = (second ? dot < 0 : dot > 0) ? box[3+i] : -box[3+i];
+    }
+    for (int i = 0; i < 3; ++i)
+        out[i] = project(corner, t+i, 4);
+}
+
+Fo2BoxContact fo2_edge_contact(const float a[6], const float ta[16],
+                               const float b[6], const float tb[16], Fo2ContactAxis axis)
+{
+    const float *u = ta + 4*((axis.code - 8) / 4);
+    const float *v = tb + 4*(axis.code & 3);
+    float ca[3], cb[3], pa[3], offset[3];
+    double pb[3], delta[3];
+    fo2_transform_point(ca, ta, a);
+    fo2_transform_point(cb, tb, b);
+    support_offset(pa, a, ta, axis.normal, 0);
+    support_offset(offset, b, tb, axis.normal, 1);
+    for (int i = 0; i < 3; ++i) {
+        pa[i] += ca[i];
+        /* Only the middle component of B's point spills here. */
+        pb[i] = i == 1 ? (float)(cb[i] + offset[i]) : (double)cb[i] + offset[i];
+        delta[i] = pb[i] - pa[i];
+    }
+
+    /* Closest points on the two infinite lines. Nearly parallel lines
+     * keep their original support points. */
+    const double dot = (double)u[0]*v[0] + (double)u[1]*v[1] + (double)u[2]*v[2];
+    const double det = 1 - dot * (float)dot;
+    double along_a = 0, along_b = 0;
+    if (det > 1e-4f) {
+        const float inverse = (float)(1 / det);
+        const float da = (float)(delta[2]*u[2] + delta[0]*u[0] + delta[1]*u[1]);
+        const float db = (float)-(delta[1]*v[1] + delta[0]*v[0] + delta[2]*v[2]);
+        along_a = ((double)db * (float)dot + da) * inverse;
+        along_b = ((double)da * (float)dot + db) * inverse;
+    }
+    Fo2BoxContact contact;
+    for (int i = 0; i < 3; ++i) {
+        const float x = (float)(pa[i] + along_a*u[i]);
+        const double y = pb[i] + along_b*v[i];
+        const float sum = (float)(x + (i == 2 ? y : (float)y));
+        contact.position[i] = sum * 0.5f;
+        contact.normal[i] = -axis.normal[i];
+    }
+    contact.depth = axis.depth;
+    return contact;
+}
+
 int fo2_clip_quad(const float half[2], const float quad[8], float out[16], Fo2ClipTerms *terms)
 {
     Fo2ClipTerms local;

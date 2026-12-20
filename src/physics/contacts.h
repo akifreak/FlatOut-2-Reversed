@@ -18,6 +18,15 @@ typedef struct {
 Fo2ContactAxis fo2_box_contact_axis(const float a[6], const float ta[16],
                                     const float b[6], const float tb[16]);
 
+typedef struct {
+    float position[3], normal[3], depth;
+} Fo2BoxContact;
+
+/* For an edge pair (axis.code >= 8), return the midpoint between
+ * the closest points. Contact normals point from B toward A. */
+Fo2BoxContact fo2_edge_contact(const float a[6], const float ta[16],
+                               const float b[6], const float tb[16], Fo2ContactAxis axis);
+
 /* Intermediate writes needed by the guest adapter. */
 typedef struct {
     float scratch[16];

@@ -228,10 +228,16 @@ the best signed gap by `0.99f` at `0x00567330` before testing the nine edge pair
 face when the penetration depths are close. Once an edge wins, its normalized gap becomes the
 threshold for the remaining pairs. The resulting world normal points from A toward B.
 
-The comparison stops a test copy of the lifted collider at `0x00567D20` to check the axis code,
+The comparison observes a test copy of the lifted collider at `0x00567D20` to check the axis code,
 normal and depth before contact generation. It covers separation and all 15 winning axes.
 The full collider still runs from the lift, so this partial reconstruction is excluded from
 the count of 90 replacements.
+
+For edge contacts, `fo2_edge_contact` picks the support corners, finds the closest points
+on the two edge lines and returns their midpoint. At `0x0056806F` the game compares the
+determinant with `1e-4f`. At or below that threshold it keeps the support corners.
+The output normal points toward A, opposite to the axis used to choose the corners.
+The tests compare the position, normal and depth with the complete lifted call.
 
 For face contacts the call at `0x005686C7` clips the projected quad to a rectangle
 (`fo2_clip_quad` in [contacts.c](physics/contacts.c)). Compare

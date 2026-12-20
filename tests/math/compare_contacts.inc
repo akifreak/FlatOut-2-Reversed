@@ -160,8 +160,6 @@ static void compare_clip(int n, const float left[16], const float right[16])
     check_values("clip quad", n, OUT, mine, 16);
 }
 
-/* The extracted collider stops at 0x00567D20 on overlap. Separation
- * returns zero through either of the original early exits. */
 static void compare_contact_axis(int n, const float a[6], const float ta[16],
                                  const float b[6], const float tb[16])
 {
@@ -174,10 +172,14 @@ static void compare_contact_axis(int n, const float a[6], const float ta[16],
     MEM32(g_esp) = RECOMP_RETADDR;
     MEM32(g_esp + 4) = LEFT;
     MEM32(g_esp + 8) = RIGHT;
+    enum { CONTACTS = OUT + 0x100 };
+    MEM32(g_esp + 12) = CONTACTS;
+    MEM32(g_esp + 16) = 1 + n % 8;
+    observed_code = 0;
     sub_00566C40();
     const Fo2ContactAxis axis = fo2_box_contact_axis(a, ta, b, tb);
-    if ((unsigned)axis.code != g_eax) {
-        fprintf(stderr, "box contact axis case %d: C %d, lift %u\n", n, axis.code, g_eax);
+    if ((unsigned)axis.code != observed_code) {
+        fprintf(stderr, "box contact axis case %d: C %d, lift %u\n", n, axis.code, observed_code);
         exit(EXIT_FAILURE);
     }
     ++hits[axis.code];
@@ -190,10 +192,16 @@ static void compare_contact_axis(int n, const float a[6], const float ta[16],
         }
     }
     if (axis.code) {
-        const float depth = -MEMF(g_esp + 0x18);
-        compare_bytes("box contact axis", n, "depth", &depth, &axis.depth, sizeof depth);
-        compare_bytes("box contact axis", n, "normal", memory + g_esp + 0x30,
+        compare_bytes("box contact axis", n, "depth", &observed_depth, &axis.depth, sizeof observed_depth);
+        compare_bytes("box contact axis", n, "normal", observed_normal,
                       axis.normal, sizeof axis.normal);
+    }
+    if (axis.code >= 8) {
+        const Fo2BoxContact c = fo2_edge_contact(a, ta, b, tb, axis);
+        if (g_eax != 1) abort();
+        compare_bytes("box edge", n, "position", memory + CONTACTS, c.position, 12);
+        compare_bytes("box edge", n, "normal", memory + CONTACTS + 12, c.normal, 12);
+        compare_bytes("box edge", n, "depth", memory + CONTACTS + 48, &c.depth, 4);
     }
     ++comparisons;
 }

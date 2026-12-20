@@ -74,6 +74,8 @@ recomp_func_t recomp_lookup_import(uint32_t va) { (void)va; return NULL; }
 recomp_func_t recomp_lookup_manual(uint32_t va)
 {
     switch (va) {
+    case 0x0040CFD0: return sub_0040CFD0;
+    case 0x0040CFE0: return sub_0040CFE0;
     case 0x0056CE10: return sub_0056CE10;
     case 0x0056CFA0: return sub_0056CFA0;
     case 0x0056D120: return sub_0056D120;
