@@ -1,9 +1,9 @@
 # Readable game code
 
-This directory holds 91 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
+This directory holds 92 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
 [math/](math/), the rigid-body physics under [physics/](physics/), the wheel, its tire and the car model under
 [vehicle/](vehicle/) and the camera paths under [camera/](camera/). For the same inputs, every function returns a bit-exact copy of
-the result of the generated code in `build/gen/`. The tests check this. All 91 functions
+the result of the generated code in `build/gen/`. The tests check this. All 92 functions
 replace their generated twin in the game.
 The generated code serves as the reference
 and can be overwritten by any new run of `lift.sh`.
@@ -59,7 +59,7 @@ names its address in the comment above it.
 | [dynamics.c](physics/dynamics.c) | 5 | `0x00564240`–`0x0056AA90` | Rigid body: setup, inertia, one time step |
 | [joint_list.c](physics/joint_list.c) | 3 | `0x00564A20`–`0x00564AA0` | Maintain a body's joint list |
 | [body.c](physics/body.c) | 3 | `0x00564ED0`–`0x005650C0` | Joint anchors and axes in body coordinates |
-| [contacts.c](physics/contacts.c) | 3 | `0x00566260`, `0x00566840`, `0x00566C40` | Generate edge or face contacts between two boxes, clip and select points |
+| [contacts.c](physics/contacts.c) | 4 | `0x00566260`–`0x005691C0` | Select box pairs, generate edge or face contacts, clip and select points |
 | [hinge.c](physics/hinge.c) | 7 | `0x00565220`–`0x0056DDD0` | Hinge joint and its limit motor |
 | [constraints.c](physics/constraints.c) | 4 | `0x00564B40`–`0x005657C0` | Rows for the equation solver |
 | [motor.c](physics/motor.c) | 1 | `0x0056DE30` | A joint's motor and stops in the solver |
@@ -80,7 +80,7 @@ from the handling files. Fields whose meaning is still unclear are named
 
 ## Linked into the game
 
-Linux and Windows link in the 91 functions from
+Linux and Windows link in the 92 functions from
 [readable_targets.sh](../tools/recomp/readable_targets.sh). The adapters in
 [rotation_guest.c](../tools/recomp/rotation_guest.c),
 [matrix_guest.c](../tools/recomp/matrix_guest.c),
@@ -147,6 +147,7 @@ keep using the complete files from `build/gen/`.
 | `0x005657C0` | `fo2_hinge_align_rows` and the adapters for anchor, plane and motor |
 | `0x00566260`, `0x00566840` | `fo2_clip_quad`, `fo2_cull_points` |
 | `0x00566C40` | `fo2_box_contacts` |
+| `0x005691C0` | `fo2_collide_box_pair` |
 | `0x0056AA90` | `fo2_body_set_inertia` |
 | `0x0056CE10`, `0x0056CFA0` | `fo2_triangles_wide_each`, `fo2_triangles_wide` |
 | `0x0056D120`, `0x0056D1C0` | `fo2_triangles_byte_each`, `fo2_triangles_byte` |
@@ -217,6 +218,12 @@ Both implementations scale that torque only when driving away from the stop and 
 motor when the two stops coincide.
 
 ## Contact points
+
+[`fo2_collide_box_pair`](physics/contacts.c) checks bit `0x80` at offset `+0xB8` of each body.
+When the bits agree, the game tests the two whole boxes once. When exactly one bit is set,
+it tests that body's two parts separately against the other box, appending the second list of
+contacts after the first. A request for eight contacts allows four per part. Requests for one,
+two or four apply to each part independently, so a request for two can return four contacts.
 
 The box collider (`0x00566C40`) follows the same broad sequence as
 [ODE's `dBoxBox`](https://github.com/odedevs/ode/blob/0.5.0/ode/src/collision_std.cpp#L660-L1012).
@@ -454,8 +461,8 @@ addresses into a temporary directory and compiles them with the recomp's x87
 macros. The constants and tables from the EXE serve as the game's memory.
 [compare.c](../tests/math/compare.c) and the `compare_*.inc` files pass the
 inputs through the original registers and the stack and compare the results
-bitwise: 10,000 reproducible input sets, 1,180,008 comparisons in total. On top of that
-come 1,097,500 checks of the 91 adapters for registers, flags, stack and x87 state.
+bitwise: 10,000 reproducible input sets, 1,190,008 comparisons in total. On top of that
+come 1,107,500 checks of the 92 adapters for registers, flags, stack and x87 state.
 
 The tests compare finite inputs against the local recomp, not against the
 original Windows EXE at runtime. A linked-in function must therefore

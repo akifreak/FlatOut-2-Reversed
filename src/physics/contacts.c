@@ -328,6 +328,18 @@ int fo2_box_contacts(const float a[6], const float ta[16], const float b[6], con
     return fo2_box_contacts_with_terms(a, ta, b, tb, limit, out, &t);
 }
 
+int fo2_collide_box_pair(int split_a, int split_b, int limit, Fo2BoxPairTest *test, void *context)
+{
+    if ((split_a != 0) == (split_b != 0))
+        return test(context, 0, 0, 0, limit);
+
+    /* The game halves only an eight-contact request. Smaller limits
+     * apply independently to both parts, even if the first fills its quota. */
+    const int per_part = limit == 8 ? 4 : limit;
+    const int first = test(context, split_a ? 1 : 0, split_b ? 1 : 0, 0, per_part);
+    return first + test(context, split_a ? 2 : 0, split_b ? 2 : 0, first, per_part);
+}
+
 int fo2_clip_quad(const float half[2], const float quad[8], float out[16], Fo2ClipTerms *terms)
 {
     Fo2ClipTerms local;

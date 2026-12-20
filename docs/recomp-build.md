@@ -1207,16 +1207,16 @@ online, never on LAN: a LAN lobby of 9 or more showed the first 8 only.
 
 ## Readable source in the game (src/, tests/math, tools/recomp/readable.sh, pcrecomp patch 0017)
 
-`src/` holds hand-written C11 for 91 game functions: the 3D math (`src/math`, 22 functions between `0x529F30`
-and `0x52AEA0`), the rigid-body physics (`src/physics`, 54 between `0x562BB0` and `0x572E60`: bodies, joints,
+`src/` holds hand-written C11 for 92 game functions: the 3D math (`src/math`, 22 functions between `0x529F30`
+and `0x52AEA0`), the rigid-body physics (`src/physics`, 55 between `0x562BB0` and `0x572E60`: bodies, joints,
 hinge and its limit motor, constraint rows, box overlap, sweep and prune, the collision mesh's packed triangles:
-six unpackers and their two callers, the ray's test against the grid's box, cells against a rotated box, a triangle against a box, box contact generation, clipping and culling, the joint solver's matrix, right-hand sides and impulse), the wheel, its tire and the car model's node update (`src/vehicle`, 7), a player's motion on the ground (`src/player`, 1)
+six unpackers and their two callers, the ray's test against the grid's box, cells against a rotated box, a triangle against a box, box pairs, contact generation, clipping and culling, the joint solver's matrix, right-hand sides and impulse), the wheel, its tire and the car model's node update (`src/vehicle`, 7), a player's motion on the ground (`src/player`, 1)
 and the camera paths (`src/camera`, 7 functions at 9 addresses between `0x4CF710` and `0x4D0ED0`; two pairs are the
 same code on other fields). `src/README.md` explains them. `tests/math/check.py` runs their own tests; `--lift` compiles the
-lifted twin of each function from `build/gen/` and compares both bit for bit on 10,000 inputs (1,180,008 results including 10,000 box axis and 10,000 contact list checks),
+lifted twin of each function from `build/gen/` and compares both bit for bit on 10,000 inputs (1,190,008 results including 10,000 checks each for box axes, contact lists and box pairs),
 with the exe's `.rdata` and `.data` as guest memory, so constants and tables come from the same image.
 
-Both builds use 91 replacements listed in `tools/recomp/readable_targets.sh`. The table in
+Both builds use 92 replacements listed in `tools/recomp/readable_targets.sh`. The table in
 `src/README.md` maps each address to the C implementation. Linker `--wrap` redirects undefined references.
 When caller and callee share a translation unit, the compiler can bind or inline the lifted function
 before the linker sees the call. For example, all direct calls to the eight solver helpers are in
@@ -1227,7 +1227,7 @@ under each platform's `guest-obj/readable/`. This keeps the calls external and l
 intact for comparison. The `host` build also refreshes affected guest objects when the list changes.
 An unchanged copy keeps its timestamp.
 
-`check.py --lift` runs 1,097,500 adapter checks. It restores the same CPU state, stack, object bytes
+`check.py --lift` runs 1,107,500 adapter checks. It restores the same CPU state, stack, object bytes
 and free-list head before each adapter call. Tests include overlapping matrix operands, all four
 word alignments of the solver stack, all four x87 rounding modes for the sweep markers and list
 nodes on either side of the sentinel address. The sweep query in the game checks its limit after
@@ -1253,7 +1253,7 @@ deeper into the stack than the last one), and record the target in `g_cpu.icall_
 call does.
 
 The tire (`0x44E0F0` forces, `0x44F080` spin; slots 2 and 3 of the tire's method table at `0x66AA20`, `this` at
-wheel + 0xF0) is the largest function so far: 3,970 bytes, 838 x87 instructions, no calls. Its adapter writes the
+wheel + 0xF0) contains 3,970 bytes, 838 x87 instructions and no calls. Its adapter writes the
 whole 0xC0-byte frame (contact point, axes, the static force and its arm, the friction coefficients), the four saved
 registers, and EAX from the last `fnstsw` with its upper half from whatever EAX held before (the body's torque
 address after contact, the contact flag without). `0x44F080`'s final status word depends on whether the angle was
@@ -1319,6 +1319,17 @@ physics step runs many more times per frame (`0x5630D0` went from 23,792 to 704,
 breakpoints the race matched the earlier runs: 49,536 wheel spins (50,016 before), 11,448 node updates
 (identical), 23,832 calls of `0x5630D0`. At about 17 triangle tests per call that is some 410,000 in a normal
 race. The Windows build under Wine raced as before.
+
+The box pair dispatcher (`0x5691C0`) takes the two bodies in ESI and EDI. A body starts with
+its transform and points at its shape at +0xBC. The whole box starts at shape +8. For the split
+path, shape +4 points to two 24-byte boxes. The caller at `0x56939A` passes the contact limit
+as the third stack argument. When two calls are needed, the dispatcher reuses that slot to
+save the first count and advances the output by 56 bytes per contact.
+
+The box collider (`0x566C40`) uses a 16-byte aligned frame and calls the basis product, polygon
+helpers and an array constructor and destructor. The comparison saves 896 bytes below the guest
+stack pointer to cover these nested calls. It checks all four combinations of the two shape
+flags and all four limits used by the caller.
 
 ODE's `cullPoints` (`0x566840`, points in EDX; n, m, i0 and the output on the stack, cdecl) reuses n's argument
 slot as scratch for each rounded edge term and angle difference, so the adapter writes that slot too, along with

@@ -312,3 +312,51 @@ void __wrap_sub_00566C40(void)
     g_eax = count;
     g_esp = e + 20;
 }
+
+static uint32_t box_bounds(uint32_t body, int part)
+{
+    const uint32_t shape = MEM32(body + 0xbc);
+    return part ? MEM32(shape + 4) + 24*(part - 1) : shape + 8;
+}
+
+static int collide_parts(void *context, int part_a, int part_b, int offset, int limit)
+{
+    const uint32_t entry = *(const uint32_t *)context;
+    if (part_a == 2 || part_b == 2)
+        MEM32(entry + 12) = offset;
+    g_ebx = limit;
+    g_ebp = MEM32(entry + 8);
+    g_ecx = box_bounds(g_esi, part_a);
+    g_eax = box_bounds(g_edi, part_b);
+    g_esp = entry - 28;
+    MEM32(g_esp) = RECOMP_RETADDR;
+    MEM32(g_esp + 4) = g_esi;
+    MEM32(g_esp + 8) = g_edi;
+    MEM32(g_esp + 12) = g_ebp + 56*offset;
+    MEM32(g_esp + 16) = limit;
+    __wrap_sub_00566C40();
+    return (int)g_eax;
+}
+
+/* ESI and EDI are the bodies, whose first 64 bytes are the transforms.
+ * The two-call path reuses the limit argument for the first count. */
+void __wrap_sub_005691C0(void)
+{
+    uint32_t e = g_esp;
+    MEM32(e - 4) = g_ebx;
+    MEM32(e - 8) = g_ebp;
+    const int split_a = MEM32(g_esi + 0xb8) & 0x80;
+    const int split_b = MEM32(g_edi + 0xb8) & 0x80;
+    const int count = fo2_collide_box_pair(split_a, split_b, (int)MEM32(e + 12), collide_parts, &e);
+    if (split_a != split_b) {
+        g_ecx = MEM32(e + 12);
+        g_flag_k = FK_ADD;
+        g_flag_a = g_eax;
+        g_flag_b = g_ecx;
+        g_flag_cf = 0;
+    }
+    g_eax = count;
+    g_ebp = MEM32(e - 8);
+    g_ebx = MEM32(e - 4);
+    g_esp = e + 16;
+}

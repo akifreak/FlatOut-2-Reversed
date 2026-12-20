@@ -27,6 +27,13 @@ typedef struct {
 int fo2_box_contacts(const float a[6], const float ta[16], const float b[6], const float tb[16],
                      int limit, Fo2BoxContact out[8]);
 
+/* Part zero selects the whole box, parts one and two select the two
+ * consecutive local bounds. Append at offset and return the count added. */
+typedef int Fo2BoxPairTest(void *context, int part_a, int part_b, int offset, int limit);
+
+/* 0x005691C0. Only a pair with exactly one split shape uses the parts. */
+int fo2_collide_box_pair(int split_a, int split_b, int limit, Fo2BoxPairTest *test, void *context);
+
 /* Intermediate writes needed by the guest adapter. */
 typedef struct {
     float scratch[16];

@@ -160,6 +160,22 @@ static void compare_clip(int n, const float left[16], const float right[16])
     check_values("clip quad", n, OUT, mine, 16);
 }
 
+static void check_box_contacts(const char *name, int n, uint32_t address, const Fo2BoxContact *contacts,
+                               int count)
+{
+    if ((unsigned)count != g_eax) {
+        fprintf(stderr, "%s case %d: C %d, lift %u\n", name, n, count, g_eax);
+        exit(EXIT_FAILURE);
+    }
+    for (int i = 0; i < count; ++i) {
+        const unsigned char *expected = memory + address + 56*i;
+        compare_bytes(name, n, "position", expected, contacts[i].position, 12);
+        compare_bytes(name, n, "normal", expected + 12, contacts[i].normal, 12);
+        compare_bytes(name, n, "depth", expected + 48, &contacts[i].depth, 4);
+    }
+    ++comparisons;
+}
+
 static void compare_contact_axis(int n, const float a[6], const float ta[16],
                                  const float b[6], const float tb[16])
 {
@@ -215,15 +231,61 @@ static void compare_contact_axis(int n, const float a[6], const float ta[16],
     }
     Fo2BoxContact contacts[8];
     const int count = fo2_box_contacts(a, ta, b, tb, 1 + n % 8, contacts);
-    if ((unsigned)count != g_eax) {
-        fprintf(stderr, "box contacts case %d: C %d, lift %u\n", n, count, g_eax);
-        exit(EXIT_FAILURE);
+    ++comparisons;
+    check_box_contacts("box contacts", n, CONTACTS, contacts, count);
+}
+
+typedef struct {
+    const float *ta, *tb;
+    float a[3][6], b[3][6];
+    Fo2BoxContact contacts[16];
+} BoxPairCase;
+
+static int compare_parts(void *context, int part_a, int part_b, int offset, int limit)
+{
+    BoxPairCase *pair = context;
+    return fo2_box_contacts(pair->a[part_a], pair->ta, pair->b[part_b], pair->tb,
+                            limit, pair->contacts + offset);
+}
+
+static void compare_box_pair(int n, const float a[6], const float ta[16],
+                             const float b[6], const float tb[16])
+{
+    enum { BODY = 0x30400, STRIDE = 0x200, RESULT = BODY + 2*STRIDE };
+    reset_guest(ta, tb);
+    BoxPairCase pair = {.ta = ta, .tb = tb};
+    const int limit = 1 << ((n / 4) % 4);
+    for (int i = 0; i < 2; ++i) {
+        const uint32_t body = BODY + STRIDE*i, shape = body + 0x100;
+        memcpy(memory + body, i ? tb : ta, 64);
+        MEM32(body + 0xb8) = 0x12340007u | (((n >> i) & 1) << 7);
+        MEM32(body + 0xbc) = shape;
+        MEM32(shape + 4) = shape + 0x40;
+        float (*bounds)[6] = i ? pair.b : pair.a;
+        for (int part = 0; part < 3; ++part) {
+            memcpy(bounds[part], i ? b : a, sizeof bounds[part]);
+            if (part) {
+                const int axis = n % 3;
+                bounds[part][axis+3] *= .5f;
+                bounds[part][axis] += (part == 1 ? -1 : 1) * bounds[part][axis+3];
+            }
+        }
+        memcpy(memory + shape + 8, bounds[0], 24);
+        memcpy(memory + shape + 0x40, bounds + 1, 48);
     }
-    for (int i = 0; i < count; ++i) {
-        const unsigned char *expected = memory + CONTACTS + 56*i;
-        compare_bytes("box contact", n, "position", expected, contacts[i].position, 12);
-        compare_bytes("box contact", n, "normal", expected + 12, contacts[i].normal, 12);
-        compare_bytes("box contact", n, "depth", expected + 48, &contacts[i].depth, 4);
-    }
-    comparisons += 2;
+    memset(memory + RESULT, 0xa5, 16*56);
+    memset(memory + STACK - STACK_BELOW, n & 255, STACK_BELOW);
+    g_esp += 4 * ((n / 16) % 4);
+    g_esi = BODY;
+    g_edi = BODY + STRIDE;
+    g_ebp = 0x13572468u;
+    g_ebx = 0x24681357u;
+    MEM32(g_esp) = RECOMP_RETADDR;
+    MEM32(g_esp + 4) = 0xcafeu;
+    MEM32(g_esp + 8) = RESULT;
+    MEM32(g_esp + 12) = limit;
+    check_adapter("box pair", n, sub_005691C0, __wrap_sub_005691C0, BODY, RESULT + 16*56 - BODY);
+
+    const int count = fo2_collide_box_pair(n & 1, n & 2, limit, compare_parts, &pair);
+    check_box_contacts("box pair", n, RESULT, pair.contacts, count);
 }

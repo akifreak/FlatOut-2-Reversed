@@ -4,8 +4,30 @@
 #include <math.h>
 #include <stddef.h>
 
+typedef struct {
+    int calls, split_a, split_b, limit;
+} PairProbe;
+
+static int probe_pair(void *context, int part_a, int part_b, int offset, int limit)
+{
+    PairProbe *probe = context;
+    assert(offset == probe->calls * probe->limit);
+    ++probe->calls;
+    assert(part_a == probe->split_a * probe->calls);
+    assert(part_b == probe->split_b * probe->calls);
+    assert(limit == probe->limit);
+    return limit;
+}
+
 int main(void)
 {
+    PairProbe whole = {0, 0, 0, 8};
+    assert(fo2_collide_box_pair(1, 1, 8, probe_pair, &whole) == 8 && whole.calls == 1);
+    PairProbe first = {0, 1, 0, 4};
+    assert(fo2_collide_box_pair(1, 0, 8, probe_pair, &first) == 8 && first.calls == 2);
+    PairProbe second = {0, 0, 1, 2};
+    assert(fo2_collide_box_pair(0, 1, 2, probe_pair, &second) == 4 && second.calls == 2);
+
     const float identity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
     const float box[6] = {0, 0, 0, 1, 1, 1};
     float other[6] = {0, -1.5f, 0, 1, 1, 1};
