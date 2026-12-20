@@ -46,19 +46,53 @@ setups, more hand testing of pad and audio, and a full session on Windows. Displ
 
 ## Goals
 
-**For players**
+A goal is checked when it is done and tested in the game.
 
-- A new renderer on native Vulkan with DLSS, XeSS and FSR upscaling and HDR output. See [docs/plan.md](docs/plan.md).
-- Physics independent of the frame rate, so high refresh rates run smoothly.
-- A game that keeps getting better to play on current hardware: more detail, more options, fewer rough edges.
+**Multiplayer and input**
+
+- [ ] **Join a LAN game by IP address**: an address field in the join menu (with the port, and the last addresses
+  remembered), so a game can be joined across subnets, over a VPN or when the broadcast search finds nothing.
+  Hosting shows the address and port to give the others.
+- [ ] **Pads that work, with full mapping**: every pad SDL3 knows works without setup (Xbox, PlayStation, Switch,
+  8BitDo and generic DirectInput pads), pads plugged in while the game runs are picked up, and each player in a
+  split or LAN session gets the pad they press a button on. Every action can be put on any button or axis in the
+  options menu, with a picture of the pad that shows what each button does. Saved per pad type, with a reset to
+  the defaults. Any menu screen can be used with the pad alone, so no pad gets stuck behind the UI.
+- [ ] **Keyboard mapping**: every action can be put on any key, in the options menu, as a list. Saved, with a
+  reset to the defaults.
+- [ ] **Glance with the right stick**: free look around the car while driving, for a quick look at who is
+  behind you; the camera springs back when the stick is let go.
+
+**Sound, video and screen**
+
+- [ ] **Your own music**: a music menu with a list of sources that can each be enabled or disabled. The game's own
+  tracks are one source that can be disabled but not removed; folders of your own audio files can be added and
+  removed as further sources.
+- [ ] **Upscaled videos**: the intro and menu videos upscaled like the textures, made from your own game files
+  with a tool in [tools/recomp/](tools/recomp/) and played in place of the originals when present.
+- [ ] **Menus for any screen shape**: the menus and HUD laid out for 16:9 to 32:9 and for any resolution, not
+  stretched or boxed from 4:3. Possibly a new UI written from scratch that adapts to the screen.
+- [ ] **A new renderer** on native Vulkan with DLSS, XeSS and FSR upscaling and HDR output. See
+  [docs/plan.md](docs/plan.md).
+- [ ] **Physics independent of the frame rate**, so high refresh rates run smoothly.
 
 **For development**
 
-- The game as readable source: functions named and understood, rewritten in C11 one subsystem at a time, each rewrite
-  replacing its lifted twin while the game plays the same. 2,213 of 7,818 functions have a name so far.
-- CMake as the build system for Linux and Windows. It can compile and link the complete executable. The scripts
-  still prepare the lift, dependencies and runtime files.
-- Tests for every rewritten subsystem, bit for bit against the lift.
+- [ ] **The game as readable source**: functions named and understood, rewritten in C11 one subsystem at a time,
+  each rewrite replacing its lifted twin while the game plays the same. Progress, updated by
+  [tools/recomp/progress.py](tools/recomp/progress.py):
+
+<!-- progress:begin -->
+| | Progress | Done |
+|---|---|---|
+| Readable C, by code size | `█░░░░░░░░░░░░░░░░░░░░░░░░░░░░░` | 1.7 % (34 of 2,091 KB) |
+| Readable C, by function | `█░░░░░░░░░░░░░░░░░░░░░░░░░░░░░` | 1.2 % (90 of 7,818) |
+| Named (Ghidra database) | `████████░░░░░░░░░░░░░░░░░░░░░░` | 28.3 % (2,213 of 7,818) |
+<!-- progress:end -->
+
+- [ ] **CMake as the only build system** for Linux and Windows. It compiles and links the complete executable;
+  the scripts still prepare the lift, dependencies and runtime files.
+- [ ] **Tests for every rewritten subsystem**, bit for bit against the lift.
 
 ## Building
 
