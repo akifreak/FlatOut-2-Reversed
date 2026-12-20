@@ -61,3 +61,15 @@ Fo2RigidInverse fo2_relative_transform(float out[16], const float transform[16],
     fo2_multiply_affine(out, transform, inverse.matrix);
     return inverse;
 }
+
+void fo2_transform_point(float out[3], const float transform[16], const float point[3])
+{
+    /* All three sums stay in x87 registers until the point is complete. */
+    const double x = point[0], y = point[1], z = point[2];
+    double result[3];
+    for (int col = 0; col < 3; ++col)
+        result[col] = x * transform[col] + y * transform[4 + col] + z * transform[8 + col]
+                      + transform[12 + col];
+    for (int col = 0; col < 3; ++col)
+        out[col] = (float)result[col];
+}

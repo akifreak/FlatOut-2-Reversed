@@ -1,9 +1,9 @@
 # Readable game code
 
-This directory holds 74 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
-[math/](math/), the rigid-body physics under [physics/](physics/) and the wheel under
-[vehicle/](vehicle/). For the same inputs, every function returns a bit-exact copy of
-the result of the generated code in `build/gen/`. The tests check this. All 74 functions
+This directory holds 81 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
+[math/](math/), the rigid-body physics under [physics/](physics/), the wheel under
+[vehicle/](vehicle/) and the camera paths under [camera/](camera/). For the same inputs, every function returns a bit-exact copy of
+the result of the generated code in `build/gen/`. The tests check this. All 81 functions
 replace their generated twin in the game.
 The generated code serves as the reference
 and can be overwritten by any new run of `lift.sh`.
@@ -67,6 +67,7 @@ names its address in the comment above it.
 | [sweep.c](physics/sweep.c) | 8 | `0x0056D6D0`–`0x0056F060` | Sorted lists for finding nearby objects quickly |
 | [solver.c](physics/solver.c) | 8 | `0x005720A0`–`0x00572E60` | The solver's system of equations and its helper calculations |
 | [wheel.c](vehicle/wheel.c) | 4 | `0x0044D940`–`0x0044DFA0` | Wheel: setup, reset, rotation, gravity |
+| [path.c](camera/path.c) | 7 | `0x004CF710`–`0x004D0ED0` | Camera paths: position, target and field of view along keyframes |
 
 [handling.h](vehicle/handling.h) also describes the vehicle values the game reads
 from the handling files. Fields whose meaning is still unclear are named
@@ -74,7 +75,7 @@ from the handling files. Fields whose meaning is still unclear are named
 
 ## Linked into the game
 
-Linux and Windows link in the 74 functions from
+Linux and Windows link in the 81 functions from
 [readable_targets.sh](../tools/recomp/readable_targets.sh). The adapters in
 [rotation_guest.c](../tools/recomp/rotation_guest.c),
 [matrix_guest.c](../tools/recomp/matrix_guest.c),
@@ -82,8 +83,9 @@ Linux and Windows link in the 74 functions from
 [pose_guest.c](../tools/recomp/pose_guest.c),
 [solver_guest.c](../tools/recomp/solver_guest.c),
 [sweep_guest.c](../tools/recomp/sweep_guest.c),
-[triangle_guest.c](../tools/recomp/triangle_guest.c) and
-[constraint_guest.c](../tools/recomp/constraint_guest.c) take over the game's registers,
+[triangle_guest.c](../tools/recomp/triangle_guest.c),
+[constraint_guest.c](../tools/recomp/constraint_guest.c) and
+[camera_guest.c](../tools/recomp/camera_guest.c) take over the game's registers,
 call the C function and restore the expected state on return.
 
 The linker's `--wrap` only redirects external references. Calls within the same
@@ -96,6 +98,11 @@ keep using the complete files from `build/gen/`.
 | --- | --- |
 | `0x0044D940`, `0x0044DB20` | `fo2_wheel_setup`, `fo2_wheel_update_rotation` |
 | `0x0044DBF0`, `0x0044DFA0` | `fo2_wheel_reset`, `fo2_wheel_apply_gravity` |
+| `0x004CF710`, `0x004D0950` | `fo2_path_point_in_frame` |
+| `0x004CFC90`, `0x004D0630` | `fo2_path_point` |
+| `0x004D0070` | `fo2_path_offset_key_in_frame` |
+| `0x004D04E0` | `fo2_path_key_in_frame` |
+| `0x004D0ED0` | `fo2_path_fov` |
 | `0x00529F30` | `fo2_multiply_matrix_buffered` |
 | `0x0052A170` | `fo2_quat_to_matrix` |
 | `0x0052A250` | `fo2_multiply_matrix_in_place` |
@@ -180,6 +187,30 @@ at a time. Along the way it rounds some intermediate values to float and
 others not, depending on whether they stay in a register. The C code follows this
 pattern step by step; otherwise the results would not be bit-exact.
 
+## The camera paths
+
+Some of the game's cameras fly along keyframes: [path.c](camera/path.c) holds the code that
+moves them. A path object keeps the index of the current key at +0x04 and the position
+between that key and the next, from 0 to 1, at +0x08. The keys sit in a `std::vector`.
+Between two keys the game draws a Catmull-Rom curve, which passes through every key and
+takes its direction from the keys on either side. At the ends of a path one of those
+neighbours is missing. The game then mirrors the next key through the current one
+(2 · key − other), and the last key itself stands still.
+
+There are three kinds of value along a path. `fo2_path_point` moves a point, such as the
+camera's position or the spot it looks at. `fo2_path_fov` moves the field of view, stored in
+degrees and returned in radians. `fo2_path_point_in_frame` first moves every key by a matrix
+that the camera manager (pointer at `0x008E8424`) holds, so that the path can follow a car.
+`fo2_path_key_in_frame` and `fo2_path_offset_key_in_frame` return a single key that way,
+without a curve. In a test race the first three run about 2,200 times each, once per frame
+of the camera that uses them. Which cameras use the other four is still open.
+
+The game writes the curve out for each axis, and the three axes round differently: X keeps
+its halved neighbours in an x87 register, Y and Z store them as floats first. The two point
+functions also keep a different mirrored coordinate unrounded. The C follows each of these
+steps, which is why `fo2_path_point` and `fo2_path_point_in_frame` share the curve but not
+the rounding.
+
 ## A find along the way
 
 While rebuilding [motor.c](physics/motor.c), the original differed from the generated code.
@@ -225,8 +256,8 @@ addresses into a temporary directory and compiles them with the recomp's x87
 macros. The constants and tables from the EXE serve as the game's memory.
 [compare.c](../tests/math/compare.c) and the `compare_*.inc` files pass the
 inputs through the original registers and the stack and compare the results
-bitwise: 10,000 reproducible input sets, 1,000,008 comparisons in total. On top of that
-come 927,500 checks of the 74 adapters for registers, flags, stack and x87 state.
+bitwise: 10,000 reproducible input sets, 1,070,008 comparisons in total. On top of that
+come 997,500 checks of the 81 adapters for registers, flags, stack and x87 state.
 
 The tests compare finite inputs against the local recomp, not against the
 original Windows EXE at runtime. A linked-in function must therefore

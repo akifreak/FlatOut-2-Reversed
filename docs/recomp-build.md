@@ -1199,15 +1199,16 @@ online, never on LAN: a LAN lobby of 9 or more showed the first 8 only.
 
 ## Readable source in the game (src/, tests/math, tools/recomp/readable.sh, pcrecomp patch 0017)
 
-`src/` holds hand-written C11 for 74 game functions: the 3D math (`src/math`, 22 functions between `0x529F30`
+`src/` holds hand-written C11 for 81 game functions: the 3D math (`src/math`, 22 functions between `0x529F30`
 and `0x52AEA0`), the rigid-body physics (`src/physics`, 48 between `0x564240` and `0x572E60`: bodies, joints,
 hinge and its limit motor, constraint rows, box overlap, sweep and prune, the collision mesh's packed triangles:
-six unpackers and their two callers, the joint solver's matrix, right-hand sides and impulse) and the wheel (`src/vehicle`, 4).
-`src/README.md` explains them in German. `tests/math/check.py` runs their own tests; `--lift` compiles the
-lifted twin of each function from `build/gen/` and compares both bit for bit on 10,000 inputs (1,000,008 results),
+six unpackers and their two callers, the joint solver's matrix, right-hand sides and impulse), the wheel (`src/vehicle`, 4)
+and the camera paths (`src/camera`, 7 functions at 9 addresses between `0x4CF710` and `0x4D0ED0`; two pairs are the
+same code on other fields). `src/README.md` explains them. `tests/math/check.py` runs their own tests; `--lift` compiles the
+lifted twin of each function from `build/gen/` and compares both bit for bit on 10,000 inputs (1,070,008 results),
 with the exe's `.rdata` and `.data` as guest memory, so constants and tables come from the same image.
 
-Both builds use 74 replacements listed in `tools/recomp/readable_targets.sh`. The table in
+Both builds use 81 replacements listed in `tools/recomp/readable_targets.sh`. The table in
 `src/README.md` maps each address to the C implementation. Linker `--wrap` redirects undefined references.
 When caller and callee share a translation unit, the compiler can bind or inline the lifted function
 before the linker sees the call. For example, all direct calls to the eight solver helpers are in
@@ -1218,7 +1219,7 @@ under each platform's `guest-obj/readable/`. This keeps the calls external and l
 intact for comparison. The `host` build also refreshes affected guest objects when the list changes.
 An unchanged copy keeps its timestamp.
 
-`check.py --lift` runs 927,500 adapter checks. It restores the same CPU state, stack, object bytes
+`check.py --lift` runs 997,500 adapter checks. It restores the same CPU state, stack, object bytes
 and free-list head before each adapter call. Tests include overlapping matrix operands, all four
 word alignments of the solver stack, all four x87 rounding modes for the sweep markers and list
 nodes on either side of the sentinel address. The sweep query in the game checks its limit after

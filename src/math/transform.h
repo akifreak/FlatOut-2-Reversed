@@ -28,6 +28,10 @@ typedef struct { float matrix[16]; } Fo2RigidInverse;
 Fo2RigidInverse fo2_relative_transform(float out[16], const float transform[16],
                                        const float frame[16]);
 
+/* Move a point by an affine transform: out = (point, 1) * transform.
+ * Inlined by the game wherever a point changes frame; out may be point. */
+void fo2_transform_point(float out[3], const float transform[16], const float point[3]);
+
 #ifdef __cplusplus
 }
 #endif

@@ -103,10 +103,12 @@ Done after Phase 1 on purpose: the GLES backend is retired by then, so its SDL c
 
 ### Readable source, step by step (alongside the phases)
 
-2026-12-20 — [74 game functions in C11](../src/README.md): the 3D math, the rigid-body physics (bodies, joints,
+2026-12-20 — [81 game functions in C11](../src/README.md): the 3D math, the rigid-body physics (bodies, joints,
 the hinge and its limit motor, constraint rows, box overlap, sweep and prune, the unpacking of the
-collision mesh's triangles, the joint solver's system and impulse) and the wheel. `python3
-tests/math/check.py --lift` compares each with its lifted twin, bit for bit. All 74 run in the game through
+collision mesh's triangles, the joint solver's system and impulse), the wheel and the camera paths (the
+Catmull-Rom curves that move a camera's position, target and field of view along keyframes; the first piece of
+the camera data the rebuild's upscalers need). `python3
+tests/math/check.py --lift` compares each with its lifted twin, bit for bit. All 81 run in the game through
 `--wrap` adapters (`tools/recomp/readable_targets.sh`). The comparison found a
 lifter bug (pcrecomp patch 0017, `recomp-build.md`) that had changed the hinge stops and the AI's look at the
 other cars.
