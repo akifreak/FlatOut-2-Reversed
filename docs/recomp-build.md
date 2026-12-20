@@ -1297,3 +1297,15 @@ SDL3, DXVK and FFmpeg and enable `FO2_BUILD_RUNTIME`. Only this option enables C
 `fo2_runtime` target compiles the host, guest runtime, D3D9 bridge, native C files and DXVK glue.
 On Windows, `fo2_win64_compat` compiles the POSIX shims separately so their definitions see the original
 system headers. The host scripts pass both object lists to the existing linker.
+
+## Shutdown with read-only files open (patch 0033)
+
+The runtime waits up to three seconds for pending saves before flushing open files. The MinGW
+`F_GETFL` shim always reported `O_RDWR`, so read-only archives kept the shutdown wait active until
+the deadline. The file table now records writable handles after a successful open and drops them
+on close under the same lock. The timeout and final flush are unchanged.
+
+Checked with a scripted quit after 350 frames at 1280×720 in headless Gamescope. Wine reported
+four writers before the change and zero afterwards. Linux reported zero in both runs. Both builds
+logged a clean exit. A separate local check with two writers and a reader verified that the count
+drops on close and that shutdown waits for the remaining writer.
