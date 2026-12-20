@@ -1,5 +1,7 @@
 # FlatOut 2 Recomp
 
+![A race with 24 cars at 3840x2160, HD textures and the performance overlay](docs/images/race.jpg)
+
 FlatOut 2 (2006) as a **native 64-bit program for Linux and Windows**. The game's x86 code is lifted to C by static
 recompilation, compiled for x86-64 and run on a runtime that provides the Win32 and DirectX 9 calls the game makes.
 Rendering is DirectX 9 on Vulkan through [DXVK](https://github.com/doitsujin/dxvk). The long-term goal is a modern
