@@ -97,6 +97,11 @@ if [[ -f $work/lift.done && $(cat "$work/lift.config" 2>/dev/null) != "$config_s
     echo "hooks or other config changed: lifting again"
     rm -f "$work/lift.done" "$gen/lw.done"
 fi
+# A lifter rebuilt from changed patches lifts both modules again: its output is what changed.
+if [[ -f $work/lift.done && $pstamp -nt $work/lift.done ]]; then
+    echo "the lifter changed: lifting again"
+    rm -f "$work/lift.done" "$dwork/lift.done" "$gen/lw.done"
+fi
 if [[ ! -f $work/lift.done ]]; then
     $py "$scripts/run_lift.py" lift "$exe" "$work/catalog.json" "$gen" | lift_summary
     $py "$root/tools/recomp/lift_patches.py" "$lport/config/lift-patches.txt" "$gen" "$inc/fo2_lift_patches.h"

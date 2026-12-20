@@ -51,6 +51,14 @@ Upstream's repository cannot be built as published. Four gaps, each found by a f
    - 0017 (ours): `fcom`, `fcompp` and `ftst` wrote their result into the lazy EFLAGS, which only the
      `fcomi` family does. A jcc right after `fnstsw ax` then tested the x87 compare instead of the integer
      flags from before it: 23 branches in FlatOut 2 (section "Readable source in the game").
+   - 0018 (ours): an unordered compare (a NaN) after `fcomi`, or `sahf` after `fcom`, sets ZF = PF = CF = 1,
+     so `jb`, `jbe` and `je` are taken and `jae`, `ja` and `jne` are not. The lifter's inline conditions
+     for the x87 flag state counted it as "greater". `fcmovcc` uses the same conditions, which changed 42
+     `fcmov` sites in the exe (the collision code at `0x562DA0` and others between `0x562000` and
+     `0x59D000`): a NaN became the minimum of a triangle's extent where the CPU keeps the other value.
+     The runtime's `recomp_cond` already had it right. `lift.sh` now lifts both modules again when the
+     patched lifter is rebuilt; before, a changed patch rebuilt the lifter but kept the old lift, and
+     the d3dx9 lift still predated 0017 (11 `je`/`jne` after `fcom`, 5,404 lines fewer after it).
 3. **`catalog.ps1` never runs `reloc_seeds.py`**, though `NOTES.md` §5 counts on its seeds. `lift.sh` runs it.
 4. **`catalog_module.ps1` never runs `reachable_filter.py`.** The unfiltered d3dx9_30.dll lift is
    17,406 functions with 313,547 unimplemented sites: `.rdata` merged into `.text`, decoded as code.
@@ -1199,16 +1207,16 @@ online, never on LAN: a LAN lobby of 9 or more showed the first 8 only.
 
 ## Readable source in the game (src/, tests/math, tools/recomp/readable.sh, pcrecomp patch 0017)
 
-`src/` holds hand-written C11 for 87 game functions: the 3D math (`src/math`, 22 functions between `0x529F30`
-and `0x52AEA0`), the rigid-body physics (`src/physics`, 50 between `0x562BB0` and `0x572E60`: bodies, joints,
+`src/` holds hand-written C11 for 88 game functions: the 3D math (`src/math`, 22 functions between `0x529F30`
+and `0x52AEA0`), the rigid-body physics (`src/physics`, 51 between `0x562BB0` and `0x572E60`: bodies, joints,
 hinge and its limit motor, constraint rows, box overlap, sweep and prune, the collision mesh's packed triangles:
-six unpackers and their two callers, the ray's test against the grid's box, cells against a rotated box, the joint solver's matrix, right-hand sides and impulse), the wheel, its tire and the car model's node update (`src/vehicle`, 7), a player's motion on the ground (`src/player`, 1)
+six unpackers and their two callers, the ray's test against the grid's box, cells against a rotated box, a triangle against a box, the joint solver's matrix, right-hand sides and impulse), the wheel, its tire and the car model's node update (`src/vehicle`, 7), a player's motion on the ground (`src/player`, 1)
 and the camera paths (`src/camera`, 7 functions at 9 addresses between `0x4CF710` and `0x4D0ED0`; two pairs are the
 same code on other fields). `src/README.md` explains them. `tests/math/check.py` runs their own tests; `--lift` compiles the
-lifted twin of each function from `build/gen/` and compares both bit for bit on 10,000 inputs (1,130,008 results),
+lifted twin of each function from `build/gen/` and compares both bit for bit on 10,000 inputs (1,140,008 results),
 with the exe's `.rdata` and `.data` as guest memory, so constants and tables come from the same image.
 
-Both builds use 87 replacements listed in `tools/recomp/readable_targets.sh`. The table in
+Both builds use 88 replacements listed in `tools/recomp/readable_targets.sh`. The table in
 `src/README.md` maps each address to the C implementation. Linker `--wrap` redirects undefined references.
 When caller and callee share a translation unit, the compiler can bind or inline the lifted function
 before the linker sees the call. For example, all direct calls to the eight solver helpers are in
@@ -1219,7 +1227,7 @@ under each platform's `guest-obj/readable/`. This keeps the calls external and l
 intact for comparison. The `host` build also refreshes affected guest objects when the list changes.
 An unchanged copy keeps its timestamp.
 
-`check.py --lift` runs 1,057,500 adapter checks. It restores the same CPU state, stack, object bytes
+`check.py --lift` runs 1,067,500 adapter checks. It restores the same CPU state, stack, object bytes
 and free-list head before each adapter call. Tests include overlapping matrix operands, all four
 word alignments of the solver stack, all four x87 rounding modes for the sweep markers and list
 nodes on either side of the sentinel address. The sweep query in the game checks its limit after
@@ -1296,6 +1304,21 @@ eax, 1` keeps the flags of the last `test ah, 5`, so they carry that comparison'
 ends with `xor eax, eax`. The comparison adds a case where the turned x is 2^53 + 1 − 2^53: summed in another order
 it gives 1 instead of 0. Checked (2026-12-20): Linux headless race under gdb, 155,575 hits in 1,431 frames
 (`0x5630D0` 23,792 calls, `0x570040` 12,247); the Windows build under Wine raced normally.
+
+The triangle against a box (`0x562DA0`, ECX triangle with vertices 16 bytes apart, EDI the box's world maximum, the
+minimum on the stack, EDX the matrix into the box's frame, ESI the half extents) answers in AL. EAX's high half
+holds the last vertex coordinate moved through it (z once the world axes passed), AH the last `fnstsw`. The
+extents come from `fcomi; fcmovnb` (low) and `fcomi; fcmovb` (high); the comparison against the lift found patch
+0018. The game sums each vertex's three products in its own order (x axis: z, x, y for all three vertices; y and
+z axes: z, y, x / x, z, y / x, y, z). `compare_ray.inc` builds sums whose order shows: 2^55 + 3 − (2^47 − 1) · 2^8
+gives 256, 259 or 260, since 2^47 − 1 = 2351 · 4513 · 13264529 splits into two floats. Further hand-made cases: a
+triangle on a face of the box, signed zeros (`fcmovnb` moves on +0 >= −0, so the low is −0), NaN. Checked
+(2026-12-20), with the new lift: a gdb breakpoint on `0x562DA0` counted 12.1 million hits, but a breakpoint
+stops the game even when ignored, and on a function this hot that slows the frames so much that the fixed
+physics step runs many more times per frame (`0x5630D0` went from 23,792 to 704,116 calls). With only lukewarm
+breakpoints the race matched the earlier runs: 49,536 wheel spins (50,016 before), 11,448 node updates
+(identical), 23,832 calls of `0x5630D0`. At about 17 triangle tests per call that is some 410,000 in a normal
+race. The Windows build under Wine raced as before.
 
 The comparison found a lifter bug. The hinge's limit motor (`0x56DE30`) adds a rebound when a joint hits a
 stop. The exe picks the stop with `cmp ebp, 1` (the active limit), computes the speed, then

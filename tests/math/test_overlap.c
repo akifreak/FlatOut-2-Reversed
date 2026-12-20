@@ -102,8 +102,40 @@ static void test_cell_box(void)
     assert(t.rotated[2] == 7 && t.margin[2] == -1);
 }
 
+/* A box of half size 1 at (10, 0, 0), not rotated: world bounds 9..11 and
+ * -1..1, and the matrix into its frame moves by -10 along x. */
+static void test_triangle_box(void)
+{
+    const float lo[3] = {9, -1, -1}, hi[3] = {11, 1, 1}, half[3] = {1, 1, 1};
+    float to_box[16];
+    memcpy(to_box, identity, sizeof to_box);
+    to_box[12] = -10;
+    Fo2TriangleBoxTerms t;
+
+    /* A triangle through the box. */
+    const float through[12] = {9.5f, -5, 0, 0, 10.5f, 5, 0, 0, 10, 0, 3, 0};
+    assert(fo2_triangle_may_touch_box(through, lo, hi, to_box, half, &t));
+    assert(t.axes == 6 && t.low[0] == 9.5f && t.high[1] == 5);
+    assert(t.in_box[0][0] == -0.5f && t.low[3] == -0.5f && t.high[3] == 0.5f);
+
+    /* Beside the box on x: the world bounds already fail. */
+    const float beside[12] = {12, 0, 0, 0, 13, 1, 0, 0, 12, 0, 1, 0};
+    assert(!fo2_triangle_may_touch_box(beside, lo, hi, to_box, half, &t) && t.axes == 1);
+
+    /* Touching a face counts. */
+    const float touching[12] = {11, 0, 0, 0, 12, 1, 0, 0, 12, 0, 1, 0};
+    assert(fo2_triangle_may_touch_box(touching, lo, hi, to_box, half, &t));
+
+    /* A triangle across the corner region: its bounds overlap the box on
+     * every axis, yet it misses. Without the triangle's own axes the test
+     * still says it may touch. */
+    const float corner[12] = {10.9f, 2, 0, 0, 13, -0.5f, 0, 0, 12, 1.5f, 0, 0};
+    assert(fo2_triangle_may_touch_box(corner, lo, hi, to_box, half, &t));
+}
+
 int main(void)
 {
+    test_triangle_box();
     test_faces();
     test_skew_edges();
     test_cell_box();

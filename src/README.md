@@ -1,9 +1,9 @@
 # Readable game code
 
-This directory holds 87 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
+This directory holds 88 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
 [math/](math/), the rigid-body physics under [physics/](physics/), the wheel, its tire and the car model under
 [vehicle/](vehicle/) and the camera paths under [camera/](camera/). For the same inputs, every function returns a bit-exact copy of
-the result of the generated code in `build/gen/`. The tests check this. All 87 functions
+the result of the generated code in `build/gen/`. The tests check this. All 88 functions
 replace their generated twin in the game.
 The generated code serves as the reference
 and can be overwritten by any new run of `lift.sh`.
@@ -62,7 +62,7 @@ names its address in the comment above it.
 | [hinge.c](physics/hinge.c) | 7 | `0x00565220`–`0x0056DDD0` | Hinge joint and its limit motor |
 | [constraints.c](physics/constraints.c) | 4 | `0x00564B40`–`0x005657C0` | Rows for the equation solver |
 | [motor.c](physics/motor.c) | 1 | `0x0056DE30` | A joint's motor and stops in the solver |
-| [overlap.c](physics/overlap.c) | 2 | `0x00562BB0`, `0x0056D830` | Do two rotated boxes overlap? A box of grid cells against a rotated box |
+| [overlap.c](physics/overlap.c) | 3 | `0x00562BB0`–`0x0056D830` | Do two rotated boxes overlap? Grid cells or a triangle against a rotated box |
 | [ray.c](physics/ray.c) | 1 | `0x0056AAD0` | Does a ray hit the box around a range of grid cells? |
 | [triangles.c](physics/triangles.c) | 8 | `0x0056CE10`–`0x0056D490` | Unpack the packed triangles of a collision mesh |
 | [sweep.c](physics/sweep.c) | 8 | `0x0056D6D0`–`0x0056F060` | Sorted lists for finding nearby objects quickly |
@@ -79,7 +79,7 @@ from the handling files. Fields whose meaning is still unclear are named
 
 ## Linked into the game
 
-Linux and Windows link in the 87 functions from
+Linux and Windows link in the 88 functions from
 [readable_targets.sh](../tools/recomp/readable_targets.sh). The adapters in
 [rotation_guest.c](../tools/recomp/rotation_guest.c),
 [matrix_guest.c](../tools/recomp/matrix_guest.c),
@@ -194,6 +194,11 @@ face axes of the oriented box in a separating-axis test. The callers pass the bo
 doubled center and the absolute values of that rotation with its doubled half extents. The function
 adds the cells' corners rather than halving them, so both sides are doubled. In a test race it ran
 155,575 times in 1,431 frames.
+
+For single triangles the first of the two queries asks `fo2_triangle_may_touch_box` (`0x00562DA0`): first
+the triangle's bounds against the box's world bounds, then its vertices in the box's frame against the half
+extents. It skips the triangle's normal and edges, so it can let through a triangle that passes beside a
+corner; it only filters.
 
 ## The joints' system of equations
 
@@ -335,6 +340,11 @@ meant to consider other cars only ahead of or only behind itself. Patch `0017` i
 `tools/recomp/patches/pcrecomp/` fixes it. The details are in
 `docs/recomp-build.md`.
 
+The triangle test in [overlap.c](physics/overlap.c) found a second one. When a comparison involves a
+NaN, the CPU sets the flags so that "below" and "equal" hold. The recompiler counted it as "greater",
+so the game's minimum-of-three picked a NaN where the CPU keeps the other value. Patch `0018` fixes
+that for all 42 such places in the game.
+
 The C functions therefore follow the EXE, not the generated code. Where the two differ,
 the original's machine code decides.
 
@@ -369,8 +379,8 @@ addresses into a temporary directory and compiles them with the recomp's x87
 macros. The constants and tables from the EXE serve as the game's memory.
 [compare.c](../tests/math/compare.c) and the `compare_*.inc` files pass the
 inputs through the original registers and the stack and compare the results
-bitwise: 10,000 reproducible input sets, 1,130,008 comparisons in total. On top of that
-come 1,057,500 checks of the 87 adapters for registers, flags, stack and x87 state.
+bitwise: 10,000 reproducible input sets, 1,140,008 comparisons in total. On top of that
+come 1,067,500 checks of the 88 adapters for registers, flags, stack and x87 state.
 
 The tests compare finite inputs against the local recomp, not against the
 original Windows EXE at runtime. A linked-in function must therefore

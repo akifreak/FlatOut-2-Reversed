@@ -44,6 +44,24 @@ bool fo2_cell_box_within_axes(const int32_t first[3], const int32_t last[3], con
                               const float frame[16], const float reach_frame[16],
                               Fo2CellBoxAxes *axes);
 
+/* Values the triangle box test leaves behind. Axes 0 to 2 are the world's,
+ * 3 to 5 the box's. */
+typedef struct {
+    float low[6], high[6];  /* the triangle's extent on each axis tested */
+    float in_box[3][3];     /* [axis][vertex]: the vertices in the box's frame */
+    float compared[2];      /* the last comparison's operands, left and right */
+    int axes;               /* how many axes were tested, 6 when all passed */
+} Fo2TriangleBoxTerms;
+
+/* 0x00562DA0: may a triangle touch a box? First the triangle's bounds
+ * against the box's world bounds, then its vertices, moved into the box's
+ * frame by to_box (row vectors, translation at 12..14), against the half
+ * extents. The vertices lie 16 bytes apart. Without the triangle's normal
+ * and edge axes the test can pass for a triangle that misses the box. */
+bool fo2_triangle_may_touch_box(const float triangle[12], const float box_min[3], const float box_max[3],
+                                const float to_box[16], const float half_extents[3],
+                                Fo2TriangleBoxTerms *terms);
+
 #ifdef __cplusplus
 }
 #endif

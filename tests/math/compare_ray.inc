@@ -275,3 +275,185 @@ static void compare_cell_box(int n, const float left[16], const float right[16])
         }
     }
 }
+
+/* A triangle against a box (0x562DA0). */
+enum { TRI = 0x30200, TRI_MIN = TRI + 0x30, TRI_MAX = TRI + 0x40, TRI_HALF = TRI + 0x50,
+       TRI_MATRIX = TRI + 0x60, TRI_END = TRI + 0xA0 };
+
+static struct {
+    int fail[6][2], touch, nan, equal;
+} tri_cover;
+
+static void compare_triangle_box(int n, const float left[16], const float right[16])
+{
+    float *tri = (float *)(memory + TRI), *lo = (float *)(memory + TRI_MIN);
+    float *hi = (float *)(memory + TRI_MAX), *half = (float *)(memory + TRI_HALF);
+    float *m = (float *)(memory + TRI_MATRIX);
+
+    ray_state = 0x562DA0u + (uint32_t)n * 2654435761u;
+    reset_guest(left, right);
+
+    /* A car-sized box somewhere, its world bounds, the matrix into its frame
+     * (the transposed rotation), and a track triangle close by. */
+    float pose[16];
+    fo2_euler_to_matrix(pose, ray_uniform(-3.2f, 3.2f), ray_uniform(-3.2f, 3.2f), ray_uniform(-3.2f, 3.2f));
+    float center[3];
+    for (int i = 0; i < 3; ++i) {
+        center[i] = ray_uniform(-500, 500);
+        half[i] = ray_uniform(0.5f, 3);
+    }
+    for (int i = 0; i < 3; ++i) {
+        float r = 0;
+        for (int k = 0; k < 3; ++k)
+            r += fabsf(pose[4 * k + i]) * half[k];
+        lo[i] = center[i] - r;
+        hi[i] = center[i] + r;
+    }
+    memset(m, 0, 64);
+    for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 3; ++c)
+            m[4 * r + c] = pose[4 * c + r];
+    for (int c = 0; c < 3; ++c)
+        m[12 + c] = -(center[0] * m[c] + center[1] * m[4 + c] + center[2] * m[8 + c]);
+    m[15] = 1;
+    const float spread = n % 5 == 0 ? 2 : 8;
+    for (int k = 0; k < 3; ++k) {
+        for (int i = 0; i < 3; ++i)
+            tri[4 * k + i] = center[i] + ray_uniform(-spread, spread);
+        tri[4 * k + 3] = ray_any();
+    }
+
+    switch (n % 8) {
+    case 3: /* anything finite */
+        for (int i = 0; i < 12; ++i)
+            tri[i] = ray_any();
+        for (int i = 0; i < 3; ++i) {
+            lo[i] = ray_any();
+            hi[i] = ray_any();
+            half[i] = ray_any();
+        }
+        for (int i = 0; i < 16; ++i)
+            m[i] = ray_any();
+        break;
+    case 5: /* a vertex exactly on a bound */
+        tri[4 * ((ray_next() >> 16) % 3) + (ray_next() >> 16) % 3] =
+            (ray_next() >> 16) % 2 ? lo[(ray_next() >> 16) % 3] : hi[(ray_next() >> 16) % 3];
+        break;
+    case 7: /* a NaN somewhere */
+        if ((ray_next() >> 16) % 2)
+            tri[(ray_next() >> 16) % 12] = NAN;
+        else
+            m[(ray_next() >> 16) % 16] = NAN;
+        break;
+    case 1:
+        if (n % 32 == 1) {
+            /* Every vertex at (2^28, 1, 2^28) and every column (2^26, 1,
+             * -2^26): the products 2^54, 1 and -2^54 sum to 0 or 1 by order. */
+            for (int i = 0; i < 3; ++i) {
+                lo[i] = -1e30f;
+                hi[i] = half[i] = 1e30f;
+                m[i] = 0x1p26f;
+                m[4 + i] = 1;
+                m[8 + i] = -0x1p26f;
+                m[12 + i] = 0;
+            }
+            for (int k = 0; k < 3; ++k) {
+                tri[4 * k] = tri[4 * k + 2] = 0x1p28f;
+                tri[4 * k + 1] = 1;
+            }
+        } else if (n % 32 == 9 || n % 32 == 25) {
+            /* Every vertex at (2^29, 3, 10610063 * 2^8), every column (2^26,
+             * 1, -13264529): the products 2^55, 3 and -(2^47 - 1) * 2^8 sum to
+             * 256, 259 or 260 by order (2^47 - 1 = 2351 * 4513 * 13264529). */
+            for (int i = 0; i < 3; ++i) {
+                lo[i] = -1e30f;
+                hi[i] = half[i] = 1e30f;
+                m[i] = 0x1p26f;
+                m[4 + i] = 1;
+                m[8 + i] = -13264529.0f;
+                m[12 + i] = 0;
+            }
+            for (int k = 0; k < 3; ++k) {
+                tri[4 * k] = 0x1p29f;
+                tri[4 * k + 1] = 3;
+                tri[4 * k + 2] = 10610063.0f * 0x1p8f;
+            }
+        } else if (n % 32 == 17) {
+            /* A box around the origin and a triangle of signed zeros and
+             * small values: which zero is the extent shows in its sign. */
+            memset(m, 0, 64);
+            for (int i = 0; i < 3; ++i) {
+                lo[i] = -1;
+                hi[i] = half[i] = 1;
+                m[5 * i] = 1;
+            }
+            for (int i = 0; i < 12; ++i)
+                tri[i] = (ray_next() >> 16) % 3 ? ((ray_next() >> 16) % 2 ? 0.0f : -0.0f) : ray_uniform(-0.5f, 0.5f);
+            /* A -0 translation keeps -0 sums; a box below z = 0 stops the
+             * test at the z axis, so its extent stays in the frame. */
+            for (int i = 0; i < 3; ++i)
+                m[12 + i] = -0.0f;
+            if (n % 64 == 17) {
+                hi[2] = -0.5f;
+                /* z: -0, a positive value, +0. The low is -0: FCMOVNB moves on
+                 * +0 >= -0. */
+                tri[2] = -0.0f;
+                tri[6] = 0.25f;
+                tri[10] = 0.0f;
+            }
+        }
+        break;
+    case 6: {
+        /* The triangle lying exactly on the box's low face of one axis. */
+        memset(m, 0, 64);
+        const int axis = (int)((ray_next() >> 16) % 3);
+        for (int i = 0; i < 3; ++i) {
+            lo[i] = -1;
+            hi[i] = half[i] = 1;
+            m[5 * i] = 1;
+        }
+        for (int k = 0; k < 3; ++k)
+            for (int i = 0; i < 3; ++i)
+                tri[4 * k + i] = i == axis ? -1 : ray_uniform(-0.9f, 0.9f);
+        break;
+    }
+    }
+
+    g_eax = 0xabcdef01;
+    g_ecx = TRI;
+    g_edx = TRI_MATRIX;
+    g_ebx = 0x13579bdf;
+    g_esi = TRI_HALF;
+    g_edi = TRI_MAX;
+    g_ebp = 0x31415927u + n;
+    g_esp -= 8 + 4 * (n % 4);
+    memset(memory + g_esp - 0x80, n & 255, 0x80);
+    MEM32(g_esp) = RECOMP_RETADDR;
+    MEM32(g_esp + 4) = TRI_MIN;
+    check_adapter("triangle box", n, sub_00562DA0, __wrap_sub_00562DA0, TRI, TRI_END - TRI);
+
+    Fo2TriangleBoxTerms t;
+    const bool touch = fo2_triangle_may_touch_box(tri, lo, hi, m, half, &t);
+    if (touch != ((g_eax & 0xff) == 1)) {
+        fprintf(stderr, "triangle box case %d: C %d, lift %u\n", n, touch, g_eax & 0xff);
+        exit(EXIT_FAILURE);
+    }
+    ++comparisons;
+
+    if (touch)
+        ++tri_cover.touch;
+    else
+        ++tri_cover.fail[t.axes - 1][t.compared[1] == (t.axes <= 3 ? hi[t.axes - 1] : half[t.axes - 4]) ? 0 : 1];
+    tri_cover.nan += isnan(t.compared[0]) || isnan(t.compared[1]);
+    for (int i = 0; i < 3 && i < t.axes; ++i)
+        tri_cover.equal += t.low[i] == hi[i] || t.high[i] == lo[i];
+    if (n == CASES - 1) {
+        const int *counts = (const int *)&tri_cover;
+        for (size_t i = 0; i < sizeof tri_cover / sizeof *counts; ++i) {
+            if (counts[i] < 5) {
+                fprintf(stderr, "triangle box coverage: counter %zu taken %d times\n", i, counts[i]);
+                exit(EXIT_FAILURE);
+            }
+        }
+    }
+}

@@ -130,3 +130,76 @@ bool fo2_cell_box_within_axes(const int32_t first[3], const int32_t last[3], con
         *axes = t;
     return !(t.margin[0] < 0) && !(t.margin[1] < 0) && !(t.margin[2] < 0);
 }
+
+/* The lowest and highest of three values, picked as FCOMI and FCMOV do it,
+ * which decides what a NaN does. */
+static void extent(const float v[3], float *low, float *high)
+{
+    float m = v[2];
+    if (m >= v[0])
+        m = v[0];
+    if (m >= v[1])
+        m = v[1];
+    float h = v[0];
+    if (!(h >= v[2]))
+        h = v[2];
+    if (!(h >= v[1]))
+        h = v[1];
+    *low = m;
+    *high = h;
+}
+
+bool fo2_triangle_may_touch_box(const float triangle[12], const float box_min[3], const float box_max[3],
+                                const float to_box[16], const float half_extents[3],
+                                Fo2TriangleBoxTerms *terms)
+{
+    Fo2TriangleBoxTerms t = {.axes = 0};
+    const float *v0 = triangle, *v1 = triangle + 4, *v2 = triangle + 8, *m = to_box;
+    bool touch = false;
+
+    for (int i = 0; i < 3; ++i) {
+        ++t.axes;
+        extent((const float[]){v0[i], v1[i], v2[i]}, &t.low[i], &t.high[i]);
+        t.compared[0] = t.low[i];
+        t.compared[1] = box_max[i];
+        if (t.low[i] > box_max[i])
+            goto done;
+        t.compared[0] = t.high[i];
+        t.compared[1] = box_min[i];
+        if (t.high[i] < box_min[i])
+            goto done;
+    }
+
+    /* Each vertex in the box's frame. The game sums the three products in a
+     * different order per axis and vertex; the order shows in the last bit. */
+    for (int j = 0; j < 3; ++j) {
+        const double x0 = (double)v0[0] * m[j], y0 = (double)v0[1] * m[4 + j], z0 = (double)v0[2] * m[8 + j];
+        const double x1 = (double)v1[0] * m[j], y1 = (double)v1[1] * m[4 + j], z1 = (double)v1[2] * m[8 + j];
+        const double x2 = (double)v2[0] * m[j], y2 = (double)v2[1] * m[4 + j], z2 = (double)v2[2] * m[8 + j];
+        if (j == 0) {
+            t.in_box[j][0] = (float)(z0 + x0 + y0 + m[12 + j]);
+            t.in_box[j][1] = (float)(z1 + x1 + y1 + m[12 + j]);
+            t.in_box[j][2] = (float)(z2 + x2 + y2 + m[12 + j]);
+        } else {
+            t.in_box[j][0] = (float)(z0 + y0 + x0 + m[12 + j]);
+            t.in_box[j][1] = (float)(x1 + z1 + y1 + m[12 + j]);
+            t.in_box[j][2] = (float)(x2 + y2 + z2 + m[12 + j]);
+        }
+        ++t.axes;
+        extent(t.in_box[j], &t.low[3 + j], &t.high[3 + j]);
+        t.compared[0] = t.low[3 + j];
+        t.compared[1] = half_extents[j];
+        if (t.low[3 + j] > half_extents[j])
+            goto done;
+        t.compared[0] = -half_extents[j];
+        t.compared[1] = t.high[3 + j];
+        if (-half_extents[j] > t.high[3 + j])
+            goto done;
+    }
+    touch = true;
+
+done:
+    if (terms)
+        *terms = t;
+    return touch;
+}

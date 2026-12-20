@@ -1,0 +1,54 @@
+From 5c6087fc2e2aff19f9088cf2a94957a74cc15d95 Mon Sep 17 00:00:00 2001
+From: Lukas <lukasac@gmx.de>
+Date: Sun, 20 Dec 2026 19:21:06 +0100
+Subject: [PATCH] lift32: an unordered x87 compare takes jb, jbe and je, not
+ jae
+
+fcomi, and sahf after fcom, set ZF = PF = CF = 1 when either operand is
+a NaN. The fcom flag state's inline conditions treated the unordered
+result 2 as greater: jae, ja and jne were taken and jb, jbe and je were
+not. fcmovcc goes through the same conditions, so FlatOut 2's triangle
+extent at 0x562DA0 (fcomi; fcmovnb for the minimum) took a NaN where
+the CPU keeps the other value. The runtime's recomp_cond already had it
+right for FK_FCOM.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ tools/lift/lift32.py | 15 +++++++++++++--
+ 1 file changed, 13 insertions(+), 2 deletions(-)
+
+diff --git a/tools/lift/lift32.py b/tools/lift/lift32.py
+index a710655..fd6c7fb 100644
+--- a/tools/lift/lift32.py
++++ b/tools/lift/lift32.py
+@@ -703,14 +703,25 @@ class Lifter:
+             return f"/* {setter}: unmapped {mnem} */ 0"
+         elif setter == 'fcom':
+             # fcom/fcomp + fnstsw + sahf loads C0->CF and C3->ZF, so MSVC tests the
+-            # FPU comparison with the UNSIGNED jccs. `ops` is the -1/0/1 result.
++            # FPU comparison with the UNSIGNED jccs. `ops` is the -1/0/1 result,
++            # 2 when unordered. An unordered fcomi (or sahf after an unordered
++            # fcom) sets ZF = PF = CF = 1: jb, jbe and je are taken, ja, jae and
++            # jne are not. A NaN used to count as "above", which made
++            # `fcomi; fcmovnb` take a NaN as the minimum where the CPU keeps
++            # the other value (FlatOut 2's 0x562DA0, a triangle's extent).
++            unordered_taken = {'jb', 'jbe', 'je', 'jz'}
+             fpu_cond = {
+                 'jb': '<', 'jbe': '<=', 'ja': '>', 'jae': '>=',
+                 'jl': '<', 'jle': '<=', 'jg': '>', 'jge': '>=',
+                 'je': '==', 'jz': '==', 'jne': '!=', 'jnz': '!=',
+             }
+-            op = fpu_cond.get(jcc_mnemonic.replace('set', 'j').replace('cmov', 'j'))
++            jcc = jcc_mnemonic.replace('set', 'j').replace('cmov', 'j')
++            op = fpu_cond.get(jcc)
+             if op:
++                if jcc in unordered_taken:
++                    return f"({ops} {op} 0 || {ops} == 2)"
++                if jcc in ('ja', 'jae', 'jne', 'jnz'):
++                    return f"({ops} {op} 0 && {ops} != 2)"
+                 return f"({ops} {op} 0)"
+             return f"/* fcom: unmapped {jcc_mnemonic} */ ({ops} != 0)"
+         elif setter == 'bt':
+-- 
+2.56.1
+

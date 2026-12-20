@@ -306,3 +306,49 @@ void __wrap_sub_00562BB0(void)
     }
     g_esp = e + 4;
 }
+
+/* 0x00562DA0: the triangle in ECX, the box's world bounds at EDI (max) and
+ * on the stack (min, popped by the caller), the matrix into the box's frame
+ * in EDX, the half extents in ESI. The answer is in AL. */
+void __wrap_sub_00562DA0(void)
+{
+    const uint32_t e = g_esp, f = e - 0x3C;
+    const float *triangle = (const float *)ADDR(g_ecx);
+    Fo2TriangleBoxTerms t;
+    const bool touch = fo2_triangle_may_touch_box(triangle, (const float *)ADDR(MEM32(e + 4)),
+                                                  (const float *)ADDR(g_edi), (const float *)ADDR(g_edx),
+                                                  (const float *)ADDR(g_esi), &t);
+
+    /* sub esp, 0x38; push ebx. Each axis leaves its inputs and extent in
+     * the frame; later axes overwrite earlier ones. */
+    MEM32(f) = g_ebx;
+    for (int i = 0; i < 3 && i < t.axes; ++i) {
+        MEMF(f + 0x0C) = triangle[i];
+        MEMF(i ? f + 0x10 : f + 0x04) = triangle[4 + i];
+        MEMF(i ? f + 0x14 : f + 0x08) = triangle[8 + i];
+        MEMF(i ? f + 0x04 : f + 0x14) = t.high[i];
+        MEMF(i ? f + 0x08 : f + 0x10) = t.low[i];
+    }
+    for (int j = 0; j < 3 && 3 + j < t.axes; ++j) {
+        MEMF(f + 0x30 + 4 * j) = t.in_box[j][0];
+        MEMF(f + 0x24 + 4 * j) = t.in_box[j][1];
+        MEMF(f + 0x18 + 4 * j) = t.in_box[j][2];
+        MEMF(f + 0x08) = t.high[3 + j];
+        MEMF(f + 0x04) = t.low[3 + j];
+    }
+
+    /* EAX: the high half from the last vertex coordinate moved through it,
+     * AH the last FNSTSW, AL the answer. */
+    const int axis = t.axes < 3 ? t.axes - 1 : 2;
+    uint32_t moved;
+    memcpy(&moved, &triangle[8 + axis], 4);
+    const float a = t.compared[0], b = t.compared[1];
+    const uint32_t status = (isnan(a) || isnan(b) ? 0x4500u : a < b ? 0x100u : a == b ? 0x4000u : 0) |
+                            ((0u - (uint32_t)g_fp_top) & 7) << 11;
+    g_eax = (moved & 0xffff0000u) | (status & 0xff00u) | touch;
+    g_flag_k = FK_ADD;
+    g_flag_a = e - 0x38;
+    g_flag_b = 0x38;
+    g_flag_cf = g_flag_a + 0x38 < g_flag_a;
+    g_esp = e + 4;
+}
