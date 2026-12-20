@@ -6,6 +6,7 @@ project(FlatOut2Recomp LANGUAGES C)
 
 option(FO2_WERROR "Treat warnings as errors" ON)
 option(FO2_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+option(FO2_LINK_HOST "Link a local executable using precompiled guest objects" OFF)
 option(FO2_BUILD_RUNTIME "Compile the prepared runtime for the host linker" OFF)
 option(FO2_BUILD_TESTS "Build the tests" ON)
 option(FO2_TEST_LIFT "Compare against the local lift on Linux" OFF)
@@ -54,8 +55,11 @@ file(GENERATE OUTPUT "readable-$<CONFIG>.txt"
      CONTENT "$<JOIN:$<TARGET_OBJECTS:fo2_readable>,\n>\n$<JOIN:$<TARGET_OBJECTS:fo2_adapters>,\n>\n"
      NEWLINE_STYLE UNIX)
 
-if(FO2_BUILD_RUNTIME)
+if(FO2_BUILD_RUNTIME OR FO2_LINK_HOST)
     include(cmake/Runtime.cmake)
+endif()
+if(FO2_LINK_HOST)
+    include(cmake/HostLink.cmake)
 endif()
 
 if(FO2_BUILD_TESTS)

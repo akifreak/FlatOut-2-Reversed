@@ -132,17 +132,16 @@ build_host() {
         "$root/tools/recomp/build-dxvk.sh" linux
     [[ -f $ffdir/lib/libavcodec.so ]] || "$root/tools/recomp/build-ffmpeg.sh" linux
     local opt=(-O2 -g -DNDEBUG -fno-strict-aliasing -ffp-contract=off -ffunction-sections $ARCH_FLAGS)
-    local host_objects=()
+    local host_objects=() guest_objects=()
+    source "$root/tools/recomp/guest-objects.sh"
     if [[ ${FO2_CMAKE:-0} == 1 ]]; then
-        source "$root/tools/recomp/cmake-host.sh" linux runtime
+        source "$root/tools/recomp/cmake-host.sh" linux runtime "$out"
     else
         build_shell_host
+        "$CXX" -o "$out" $ARCH_FLAGS "${readable_link[@]}" "${host_objects[@]}" "${guest_objects[@]}" \
+            $(pkg-config --libs sdl3) "-L$dxvkdir/lib" -ldxvk_d3d9 "-Wl,-rpath,$dxvkdir/lib" \
+            -lpthread -ldl -lm -rdynamic -no-pie
     fi
-    source "$root/tools/recomp/guest-objects.sh"
-
-    "$CXX" -o "$out" $ARCH_FLAGS "${readable_link[@]}" "${host_objects[@]}" "${guest_objects[@]}" \
-        $(pkg-config --libs sdl3) "-L$dxvkdir/lib" -ldxvk_d3d9 "-Wl,-rpath,$dxvkdir/lib" \
-        -lpthread -ldl -lm -rdynamic -no-pie
     # the runtime's own game files: fo2recomp.bfs, an archive the runtime adds to the game's (pad icons, graphics
     # options, the game's menus and texts edited: tools/recomp/data/make_recomp_archive.py, from FO2_GAME_DIR)
     rm -rf "$(dirname "$out")/fo2recomp"

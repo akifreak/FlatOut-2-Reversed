@@ -65,3 +65,38 @@ echo '#define TEST_PROFILE 2' > "$root/build/include/fo2_exe_profile.h"
 build_runtime "$@"
 [[ $(grep -Fxc -f "$tmp/before" "$tmp/objects") == $((count - 1)) ]]
 grep -Fxv -f "$tmp/before" "$tmp/objects" | grep -F '/host/main.cpp.'
+
+# A local guest object calls a wrapped symbol that only the adapter defines.
+# Empty import libraries keep this independent of SDL, DXVK and game files.
+cp "$project"/cmake/{AdapterRegistry,HostLink}.cmake "$root/cmake/"
+echo 'readable_targets=(sub_00000001)' > "$tools/readable_targets.sh"
+echo 'int __wrap_sub_00000001(void) { return 0; }' > "$tools/example_guest.c"
+echo 'extern "C" int guest(); int main() { return guest(); }' >> "$rt/host/main.cpp"
+guest_objects=("$root/guest input.o")
+echo 'extern int sub_00000001(void); int guest(void) { return sub_00000001(); }' |
+    "$1" -x c -c -o "${guest_objects[0]}" -
+if [[ $2 == win64 ]]; then
+    output=$root/FlatOut2.exe
+    mkdir -p "$sdl/lib"
+    ar rcs "$sdl/lib/libSDL3.dll.a"
+else
+    output=$root/fo2.x86_64
+    lib=$root/build/dxvk/linux-install/lib
+    mkdir -p "$lib"
+    "$1" -shared -x c /dev/null -o "$lib/libdxvk_d3d9.so"
+fi
+
+link_host() {
+    local CC=$1 CXX=$3 JOBS=2 opt=(-O2 -g -DNDEBUG)
+    source "$project/tools/recomp/cmake-host.sh" "$2" runtime "$output"
+}
+link_host "$@"
+[[ -s $output ]]
+if [[ $2 == linux ]]; then "$output"; fi
+mtime=$(stat -c %y "$output")
+link_host "$@"
+[[ $(stat -c %y "$output") == "$mtime" ]]
+# A previous shell build may have overwritten the output.
+printf 'other build' > "$output"
+link_host "$@"
+cmp "$output" "$root/build/cmake/host-$2/${output##*/}"

@@ -139,29 +139,28 @@ build_host() {
     "$root/tools/recomp/build-dxvk.sh" win64
     [[ -f $ffdir/bin/avcodec-62.dll ]] || "$root/tools/recomp/build-ffmpeg.sh" win64
     local opt=(-O2 -g -DNDEBUG -fno-strict-aliasing -ffp-contract=off -ffunction-sections $ARCH_FLAGS)
-    local host_objects=()
+    local host_objects=() guest_objects=()
+    source "$root/tools/recomp/guest-objects.sh"
+    mkdir -p "$pkg"
     if [[ ${FO2_CMAKE:-0} == 1 ]]; then
-        source "$root/tools/recomp/cmake-host.sh" win64 runtime
+        source "$root/tools/recomp/cmake-host.sh" win64 runtime "$pkg/FlatOut2.exe"
     else
         build_shell_host
+        # - image base below 4 GiB, no ASLR: the indirect-call cache (arm64_guest.h) keeps host function
+        #   addresses in 32 bits, as the Linux build's -no-pie does. MinGW's default base is 0x140000000.
+        # - 64 MiB main-thread stack, as the runtime gives its guest threads (Windows' default is 1 MiB).
+        # - -static: libc++, libunwind and winpthreads go into the exe. SDL3 ships no static library for MinGW:
+        #   SDL3.dll (the official build) goes beside the exe, with DXVK's d3d9.dll and dxgi.dll.
+        # - -mwindows: no console window behind the game. The log still reaches a redirect (run-win.ps1) or the terminal
+        #   the exe was started from (win64_compat.c attaches to its console). main() stays the entry (mingw-w64's CRT).
+        "$CXX" -o "$pkg/FlatOut2.exe" $ARCH_FLAGS "${readable_link[@]}" "${host_objects[@]}" "${guest_objects[@]}" \
+            "$sdl/lib/libSDL3.dll.a" -lpthread -lws2_32 -liphlpapi \
+            -lkernel32 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lversion -luuid -ladvapi32 \
+            -lsetupapi -lshell32 \
+            -static -mwindows \
+            -Wl,--image-base=0x10000000 -Wl,--disable-dynamicbase -Wl,--disable-high-entropy-va \
+            -Wl,--stack,0x4000000
     fi
-    source "$root/tools/recomp/guest-objects.sh"
-
-    # - image base below 4 GiB, no ASLR: the indirect-call cache (arm64_guest.h) keeps host function
-    #   addresses in 32 bits, as the Linux build's -no-pie does. MinGW's default base is 0x140000000.
-    # - 64 MiB main-thread stack, as the runtime gives its guest threads (Windows' default is 1 MiB).
-    # - -static: libc++, libunwind and winpthreads go into the exe. SDL3 ships no static library for MinGW:
-    #   SDL3.dll (the official build) goes beside the exe, with DXVK's d3d9.dll and dxgi.dll.
-    # - -mwindows: no console window behind the game. The log still reaches a redirect (run-win.ps1) or the terminal
-    #   the exe was started from (win64_compat.c attaches to its console). main() stays the entry (mingw-w64's CRT).
-    mkdir -p "$pkg"
-    "$CXX" -o "$pkg/FlatOut2.exe" $ARCH_FLAGS "${readable_link[@]}" "${host_objects[@]}" "${guest_objects[@]}" \
-        "$sdl/lib/libSDL3.dll.a" -lpthread -lws2_32 -liphlpapi \
-        -lkernel32 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lversion -luuid -ladvapi32 \
-        -lsetupapi -lshell32 \
-        -static -mwindows \
-        -Wl,--image-base=0x10000000 -Wl,--disable-dynamicbase -Wl,--disable-high-entropy-va \
-        -Wl,--stack,0x4000000
     rm -f "$pkg/SDL2.dll"
     cp -f "$sdl/bin/SDL3.dll" "$ffdir/bin/avcodec-62.dll" "$ffdir/bin/avutil-60.dll" "$pkg/"
     cp -f "$root/build/dxvk/win64/src/d3d9/d3d9.dll" "$root/build/dxvk/win64/src/dxgi/dxgi.dll" "$pkg/"

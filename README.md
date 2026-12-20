@@ -57,7 +57,7 @@ pad and audio, a full session on Windows. Display mode and antialiasing apply af
 - The game as readable source: functions named and understood, rewritten in C11 one subsystem at a time, each rewrite
   replacing its lifted twin while the game plays the same. 2,213 of 7,818 functions have a name so far.
 - CMake as the build system for Linux and Windows, in place of the shell scripts: CMake can compile the readable
-  source, guest adapters, runtime and tests. The generated code and final link still use the scripts.
+  source, guest adapters, runtime and tests and link the executable. The scripts still compile the generated code.
 - Tests for every rewritten subsystem, bit for bit against the lift.
 
 ## Building
@@ -101,7 +101,8 @@ FO2_CMAKE=1 tools/recomp/build.sh host
 FO2_CMAKE=1 tools/recomp/build-win64.sh host
 ```
 
-The scripts prepare dependencies, compile the generated code, link the executable and package the runtime files.
+CMake also links the executable and skips the link when its inputs are unchanged.
+The scripts prepare dependencies, compile the generated code and package the runtime files.
 Omitting `FO2_CMAKE` keeps the original build path.
 
 On Linux, smoke-test a built program with Gamescope and a Vulkan driver. The Windows test also requires Wine.

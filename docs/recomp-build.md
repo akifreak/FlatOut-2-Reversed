@@ -1309,3 +1309,14 @@ Checked with a scripted quit after 350 frames at 1280×720 in headless Gamescope
 four writers before the change and zero afterwards. Linux reported zero in both runs. Both builds
 logged a clean exit. A separate local check with two writers and a reader verified that the count
 drops on close and that shutdown waits for the remaining writer.
+
+## Incremental host link
+
+With `FO2_CMAKE=1` the scripts also pass the current guest object paths to the `fo2_game` target through
+`guest-objects.txt`. The link and the standalone adapter test read the same registration list.
+Ninja links inside the platform-specific cache. The scripts replace the packaged executable only when
+its contents differ, including after switching from a shell build.
+
+Checked on Linux and Windows x64 under Wine with the headless smoke tests and `check.py --linked`.
+The Windows image base, subsystem and stack reservation match the shell build, as does the Linux DXVK
+search path. Two consecutive unchanged builds preserved both executable timestamps.
