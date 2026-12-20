@@ -15,6 +15,14 @@
       "cacheVariables": { "FO2_SANITIZE": "ON" }
     },
     {
+      "name": "lift",
+      "displayName": "Native Linux tests against the local lift",
+      "inherits": "default",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
+      "binaryDir": "${sourceDir}/build/cmake/lift",
+      "cacheVariables": { "FO2_TEST_LIFT": "ON" }
+    },
+    {
       "name": "win64",
       "displayName": "Windows x64 from Linux with llvm-mingw",
       "inherits": "default",
@@ -26,11 +34,13 @@
   ],
   "buildPresets": [
     { "name": "default", "configurePreset": "default" },
+    { "name": "lift", "configurePreset": "lift" },
     { "name": "win64", "configurePreset": "win64" },
     { "name": "sanitize", "configurePreset": "sanitize" }
   ],
   "testPresets": [
     { "name": "default", "configurePreset": "default", "output": { "outputOnFailure": true } },
+    { "name": "lift", "configurePreset": "lift", "output": { "outputOnFailure": true } },
     { "name": "win64", "configurePreset": "win64", "output": { "outputOnFailure": true } },
     { "name": "sanitize", "configurePreset": "sanitize", "output": { "outputOnFailure": true } }
   ]

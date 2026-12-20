@@ -111,8 +111,15 @@ directory if needed). Only the test run requires Wine. The cache and build scrip
 cmake --preset win64 && cmake --build --preset win64 && ctest --preset win64
 ```
 
-`python3 tests/math/check.py --lift` additionally compares every function with its lifted twin, bit for bit, and needs
-the lift from `lift.sh`.
+After running `lift.sh` on Linux, use the optional `lift` preset to compare the CMake-built functions and adapters
+with the local lift, bit for bit. It requires Python 3.9 or newer and the flatout2-portmaster submodule.
+The generated reference stays under `build/cmake/lift/`.
+
+```sh
+cmake --preset lift && cmake --build --preset lift && ctest --preset lift
+```
+
+The standalone `python3 tests/math/check.py --lift` runs the same comparison with a fresh build in a temporary directory.
 
 ## Repository layout
 
