@@ -93,6 +93,16 @@ on Linux, `MINGW` points at it) and produces `build/win64/FlatOut2/`. On Windows
 `tools/recomp/win64/setup-windows-host.sh` once in Git Bash to fetch the toolchain. `tools/recomp/run-win.ps1` runs the
 result and `tools/recomp/package-win.ps1` packs it into a zip.
 
+For incremental builds of `src/` and the guest adapters, set `FO2_CMAKE=1` on either build script. This
+requires CMake 3.21 or newer and Ninja. After the initial build, use these commands for host-side edits.
+
+```sh
+FO2_CMAKE=1 tools/recomp/build.sh host
+FO2_CMAKE=1 tools/recomp/build-win64.sh host
+```
+
+The scripts still compile the runtime and link the executable. Omitting `FO2_CMAKE` keeps the original build path.
+
 The readable source, guest adapters and tests build with CMake 3.21 or newer and GCC or Clang. They need no
 game files or submodules. The link test checks that every [registered adapter](tools/recomp/readable_targets.sh)
 resolves against the C library and a minimal stand-in for the runtime. It does not execute guest code.

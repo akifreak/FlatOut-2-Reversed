@@ -10,6 +10,7 @@
 # Env: MINGW (default /opt/llvm-mingw), JOBS (default nproc), ARCH_FLAGS (default -march=x86-64-v2),
 #      OPT (default -O2), SDL3_VERSION (default 3.4.22; the MinGW dev package is downloaded once into
 #      build/deps).
+# FO2_CMAKE=1 uses CMake and Ninja for incremental builds of src/ and its adapters.
 # Result: build/win64/FlatOut2/: FlatOut2.exe, SDL3.dll, the VP3-only FFmpeg (avcodec-62.dll, avutil-60.dll) and DXVK's d3d9.dll and dxgi.dll. Copy the
 # game's files into a folder named gamedata next to the exe (or start it from a directory that has one).
 set -euo pipefail
@@ -120,6 +121,7 @@ build_host() {
         -DFO2_D3DX_LIFTED)
 
     source "$root/tools/recomp/host-units.sh"
+    source "$root/tools/recomp/readable.sh" win64
     unit "$CXX" "$root/tools/recomp/dxvk/dxvk_host.cpp" -std=c++17 "${opt[@]}" "${compat[@]}" "${appdef[@]}" "-I$rt/d3d9_gles" "${sdlinc[@]}"
     # the performance overlay; its font is DXVK's HUD font (dxvk_hud_font.cpp)
     unit "$CXX" "$root/tools/recomp/dxvk/perf_overlay.cpp" -std=c++17 "${opt[@]}" "${compat[@]}" "${appdef[@]}" "-I$root/external/dxvk/src/dxvk/hud" "${sdlinc[@]}"
@@ -131,7 +133,6 @@ build_host() {
     unit "$CC" "$rt/native/as2_native.c" "${opt[@]}" "${compat[@]}" "${appdef[@]}" "${appinc[@]}"
     unit "$CC" "$rt/native/fo2_video.c" "${opt[@]}" "${compat[@]}" "${appdef[@]}" "${appinc[@]}" "-I$ffdir/include"
     unit "$CC" "$w64/win64_compat.c" "${opt[@]}" -Wall "-I$w64/compat"
-    source "$root/tools/recomp/readable.sh"
     finish_units
     source "$root/tools/recomp/guest-objects.sh"
 
@@ -143,7 +144,7 @@ build_host() {
     # - -mwindows: no console window behind the game. The log still reaches a redirect (run-win.ps1) or the terminal
     #   the exe was started from (win64_compat.c attaches to its console). main() stays the entry (mingw-w64's CRT).
     mkdir -p "$pkg"
-    "$CXX" -o "$pkg/FlatOut2.exe" $ARCH_FLAGS "${readable_link[@]}" "$hobj"/*.o "${guest_objects[@]}" \
+    "$CXX" -o "$pkg/FlatOut2.exe" $ARCH_FLAGS "${readable_link[@]}" "$hobj"/*.o "${readable_objects[@]}" "${guest_objects[@]}" \
         "$sdl/lib/libSDL3.dll.a" -lpthread -lws2_32 -liphlpapi \
         -lkernel32 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lversion -luuid -ladvapi32 \
         -lsetupapi -lshell32 \

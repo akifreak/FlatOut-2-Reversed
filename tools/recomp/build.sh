@@ -10,6 +10,7 @@
 # Env: JOBS (default nproc), CC/CXX (default clang/clang++), ARCH_FLAGS (default -march=x86-64-v2),
 #      OPT (default -O2), EXTRA_FLAGS (appended to the guest flags).
 # Needs the SDL3 dev package (pkg-config) and a Vulkan 1.3 driver at run time.
+# FO2_CMAKE=1 uses CMake and Ninja for incremental builds of src/ and its adapters.
 # Result: build/fo2.x86_64. Objects newer than their source are kept, so a rerun resumes.
 set -euo pipefail
 
@@ -113,6 +114,7 @@ build_host() {
         -DFO2_D3DX_LIFTED)
 
     source "$root/tools/recomp/host-units.sh"
+    source "$root/tools/recomp/readable.sh" linux
     unit "$CXX" "$root/tools/recomp/dxvk/dxvk_host.cpp" -std=c++17 "${opt[@]}" "${appdef[@]}" "-I$rt/d3d9_gles" "${sdlinc[@]}" -isystem "$dx" -isystem "$dx/windows" -isystem "$dx/directx"
     # the performance overlay; its font is DXVK's HUD font (dxvk_hud_font.cpp)
     unit "$CXX" "$root/tools/recomp/dxvk/perf_overlay.cpp" -std=c++17 "${opt[@]}" "${appdef[@]}" "-I$root/external/dxvk/src/dxvk/hud" "${sdlinc[@]}" -isystem "$dx" -isystem "$dx/windows" -isystem "$dx/directx"
@@ -124,11 +126,10 @@ build_host() {
     unit "$CC" "$rt/native/as2_native.c" "${opt[@]}" "${appdef[@]}" "${appinc[@]}"
     # the videos: FFmpeg's headers for the structs, the VP3-only libraries of build-ffmpeg.sh found at run time
     unit "$CC" "$rt/native/fo2_video.c" "${opt[@]}" "${appdef[@]}" "${appinc[@]}" "-I$ffdir/include" "-DFO2_FFMPEG_LIBDIR=\"$ffdir/lib\"" 
-    source "$root/tools/recomp/readable.sh"
     finish_units
     source "$root/tools/recomp/guest-objects.sh"
 
-    "$CXX" -o "$out" $ARCH_FLAGS "${readable_link[@]}" "$hobj"/*.o "${guest_objects[@]}" \
+    "$CXX" -o "$out" $ARCH_FLAGS "${readable_link[@]}" "$hobj"/*.o "${readable_objects[@]}" "${guest_objects[@]}" \
         $(pkg-config --libs sdl3) "-L$dxvkdir/lib" -ldxvk_d3d9 "-Wl,-rpath,$dxvkdir/lib" \
         -lpthread -ldl -lm -rdynamic -no-pie
     # the runtime's own game files: fo2recomp.bfs, an archive the runtime adds to the game's (pad icons, graphics

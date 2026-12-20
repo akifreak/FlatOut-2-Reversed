@@ -1278,3 +1278,14 @@ older lift with more units stay out of the executable.
 The CMake presets in the [README](../README.md#building) exercise the C code and build scripts with
 synthetic inputs. On Linux, `test_build_inputs` checks missing and stale objects and compiles two files
 with the same basename in different subsystems. The `win64` preset runs the C tests under Wine.
+
+## Incremental CMake objects in the host build
+
+With `FO2_CMAKE=1`, both host scripts configure Ninja in separate directories under `build/cmake/`
+(`host-linux` and `host-win64`). They pass the host C compiler and optimization flags to CMake and build
+`fo2_readable` and `fo2_adapters` explicitly. Building just the adapter object library can leave the
+readable sources uncompiled until a CMake executable needs them.
+
+CMake writes the object paths for both targets to `readable-RelWithDebInfo.txt`. The host linker receives
+each path as one argument. Only the objects from the current source list participate in the link. The
+standalone test presets use separate directories so sanitizer flags cannot leak into a host link.

@@ -47,6 +47,12 @@ target_compile_definitions(fo2_adapters PUBLIC RECOMP_TLS=__thread RECOMP_TLS_ST
 target_compile_options(fo2_adapters PRIVATE ${fo2_flags} ${fo2_warnings} ${fo2_sanitize}
                        -fno-strict-aliasing -fwrapv)
 
+# The shell linkers need every object, including unreferenced wrappers.
+# Use generator paths so a deleted source cannot leave a stale link input.
+file(GENERATE OUTPUT "readable-$<CONFIG>.txt"
+     CONTENT "$<JOIN:$<TARGET_OBJECTS:fo2_readable>,\n>\n$<JOIN:$<TARGET_OBJECTS:fo2_adapters>,\n>\n"
+     NEWLINE_STYLE UNIX)
+
 if(FO2_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests/adapters)
@@ -64,6 +70,14 @@ if(FO2_BUILD_TESTS)
     if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
         add_test(NAME test_build_inputs
                  COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/math/test_build_inputs.sh ${CMAKE_C_COMPILER})
+        find_program(FO2_NINJA ninja HINTS "${CMAKE_CURRENT_SOURCE_DIR}/.venv/bin")
+        if(FO2_NINJA)
+            add_test(NAME test_cmake_host
+                     COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/math/test_cmake_host.sh
+                             ${CMAKE_C_COMPILER} $<IF:$<BOOL:${WIN32}>,win64,linux>)
+            get_filename_component(ninja_dir "${FO2_NINJA}" DIRECTORY)
+            set_tests_properties(test_cmake_host PROPERTIES ENVIRONMENT "PATH=${ninja_dir}:$ENV{PATH}")
+        endif()
     endif()
 
     find_package(Python3 COMPONENTS Interpreter)
