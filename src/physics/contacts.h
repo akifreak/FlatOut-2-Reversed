@@ -1,0 +1,33 @@
+#ifndef FO2_PHYSICS_CONTACTS_H
+#define FO2_PHYSICS_CONTACTS_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+enum { FO2_CULL_MAX_POINTS = 8 };
+
+/* Values the game leaves in its stack frame. */
+typedef struct {
+    float centroid_x;    /* the centroid's x; its y stays in an x87 register */
+    float sum_y;         /* the area-weighted y sum before the last edge (n >= 3) */
+    float angle[FO2_CULL_MAX_POINTS]; /* each point's angle around the centroid */
+    int available[FO2_CULL_MAX_POINTS];
+    float last;          /* the last value stored through the scratch slot */
+    int has_last;
+    int chosen;          /* the last index chosen, -1 when none was searched */
+} Fo2CullTerms;
+
+/* 0x00566840: ODE's cullPoints from the box-box collider. Of n contact points
+ * (x, y pairs in the plane of the contact face, 1 <= n <= 8) keep m: point
+ * i0 first, then the points whose angles around the polygon's centroid lie
+ * closest to i0's angle plus whole steps of 2 pi / m. The indices go to
+ * kept[0..m-1]. Unlike ODE, a single point is answered with index 0 at
+ * once, and of two equally close points the later one wins. */
+void fo2_cull_points(int n, const float *points, int m, int i0, int *kept, Fo2CullTerms *terms);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

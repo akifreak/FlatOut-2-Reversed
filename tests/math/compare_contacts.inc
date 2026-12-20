@@ -1,0 +1,129 @@
+#include "physics/contacts.h"
+
+/* Up to eight contact points and the kept indices in guest memory. */
+enum { CULL = 0x30400, CULL_POINTS = CULL, CULL_KEPT = CULL + 0x40, CULL_END = CULL + 0x60 };
+
+static uint32_t cull_state;
+
+static uint32_t cull_next(void)
+{
+    cull_state = cull_state * 1664525u + 1013904223u;
+    return cull_state >> 8;
+}
+
+static float cull_uniform(float lo, float hi)
+{
+    return lo + (hi - lo) * (float)cull_next() * 0x1p-24f;
+}
+
+static struct {
+    int single, pair, unrolled, unrolled_rest, short_loop, one_kept, wrapped, far_side;
+} cull_cover;
+
+static void compare_contacts(int n_case, const float left[16], const float right[16])
+{
+    float *p = (float *)(memory + CULL_POINTS);
+    int32_t *kept = (int32_t *)(memory + CULL_KEPT);
+
+    cull_state = 0x566840u + (uint32_t)n_case * 2654435761u;
+    reset_guest(left, right);
+
+    /* A contact face's polygon: points in order around a center, as the
+     * box-box clipping leaves them. */
+    const int n = 1 + (int)(cull_next() % 8);
+    const int m = (int)(cull_next() % (unsigned)(n + 1));
+    const int i0 = (int)(cull_next() % (unsigned)n);
+    const float cx = cull_uniform(-2, 2), cy = cull_uniform(-2, 2), start = cull_uniform(-3.2f, 3.2f);
+    for (int i = 0; i < n; ++i) {
+        const float angle = start + 6.2831853f * ((float)i + cull_uniform(-0.3f, 0.3f)) / (float)n;
+        const float radius = cull_uniform(0.2f, 2);
+        p[2 * i] = cx + radius * cosf(angle);
+        p[2 * i + 1] = cy + radius * sinf(angle);
+    }
+    for (int i = n; i < 8; ++i)
+        p[2 * i] = p[2 * i + 1] = cull_uniform(-100, 100);
+    if (n_case % 7 == 3) {
+        /* Anything finite, in any order. */
+        for (int i = 0; i < 2 * n; ++i)
+            p[i] = ldexpf(cull_uniform(-1, 1), (int)(cull_next() % 24) - 12);
+    }
+    int count = n, keep = m, first = i0;
+    if (n_case % 11 == 5) {
+        /* A symmetric triangle around the origin: from point 0 the opposite
+         * direction lies exactly between the other two. */
+        count = 3;
+        keep = 2;
+        first = 0;
+        p[0] = 1;
+        p[1] = 0;
+        p[2] = p[4] = -0.5f;
+        p[3] = 0.75f;
+        p[5] = -0.75f;
+        if (n_case % 22 == 16) {
+            /* A hexagon turned by any angle, keeping 4: from vertex 0 the
+             * targets at +90 and +270 degrees lie between two vertices, and
+             * the angle sums carry bits beyond a float. Nudging one vertex by
+             * a few ulps makes the two candidates closer than a float can tell. */
+            count = 6;
+            keep = 4;
+            const float turn = cull_uniform(-3.1f, 3.1f);
+            for (int i = 0; i < 6; ++i) {
+                p[2 * i] = cosf(turn + 1.04719755f * (float)i);
+                p[2 * i + 1] = sinf(turn + 1.04719755f * (float)i);
+            }
+            const int nudged = 1 + (int)(cull_next() % 5);
+            for (int k = (int)(cull_next() % 7); k > 0; --k)
+                p[2 * nudged + (k & 1)] = nextafterf(p[2 * nudged + (k & 1)], (cull_next() & 1) ? INFINITY : -INFINITY);
+        }
+    }
+    for (int i = 0; i < 8; ++i)
+        kept[i] = (int32_t)(0x77770000u + (uint32_t)i);
+
+    g_eax = 0xabcdef01;
+    g_ecx = 0x10203040;
+    g_edx = CULL_POINTS;
+    g_ebx = 0x13579bdf;
+    g_esi = 0x2468ace0u + (uint32_t)n_case;
+    g_edi = 0xfedcba98;
+    g_ebp = 0x31415927u + (uint32_t)n_case;
+    g_esp -= 16 + 4 * (n_case % 4);
+    memset(memory + g_esp - 0x80, n_case & 255, 0x80);
+    MEM32(g_esp) = RECOMP_RETADDR;
+    MEM32(g_esp + 4) = (uint32_t)count;
+    MEM32(g_esp + 8) = (uint32_t)keep;
+    MEM32(g_esp + 12) = (uint32_t)first;
+    MEM32(g_esp + 16) = CULL_KEPT;
+    check_adapter("cull points", n_case, sub_00566840, __wrap_sub_00566840, CULL, CULL_END - CULL);
+
+    /* The C alone. */
+    int mine[8];
+    for (int i = 0; i < 8; ++i)
+        mine[i] = (int)(0x77770000u + (uint32_t)i);
+    Fo2CullTerms t;
+    fo2_cull_points(count, p, keep, first, mine, &t);
+    if (memcmp(mine, kept, sizeof mine) != 0) {
+        fprintf(stderr, "cull points case %d: kept indices differ\n", n_case);
+        exit(EXIT_FAILURE);
+    }
+    ++comparisons;
+
+    cull_cover.single += count == 1;
+    cull_cover.pair += count == 2;
+    cull_cover.unrolled += count == 5;
+    cull_cover.unrolled_rest += count > 5;
+    cull_cover.short_loop += count == 3 || count == 4;
+    cull_cover.one_kept += count > 1 && keep <= 1;
+    for (int j = 1; j < keep && count > 1; ++j) {
+        cull_cover.wrapped += j * (6.2831855f / (float)keep) + t.angle[first] > 3.1415927f;
+        cull_cover.far_side += fabsf(t.angle[mine[j]] - t.angle[first]) > 3.1415927f;
+    }
+    if (n_case == CASES - 1) {
+        const int *counts = (const int *)&cull_cover;
+        for (size_t i = 0; i < sizeof cull_cover / sizeof *counts; ++i) {
+            if (counts[i] < 5) {
+                fprintf(stderr, "cull coverage: counter %zu taken %d times\n", i, counts[i]);
+                exit(EXIT_FAILURE);
+            }
+        }
+    }
+}

@@ -1,9 +1,9 @@
 # Readable game code
 
-This directory holds 88 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
+This directory holds 89 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
 [math/](math/), the rigid-body physics under [physics/](physics/), the wheel, its tire and the car model under
 [vehicle/](vehicle/) and the camera paths under [camera/](camera/). For the same inputs, every function returns a bit-exact copy of
-the result of the generated code in `build/gen/`. The tests check this. All 88 functions
+the result of the generated code in `build/gen/`. The tests check this. All 89 functions
 replace their generated twin in the game.
 The generated code serves as the reference
 and can be overwritten by any new run of `lift.sh`.
@@ -59,6 +59,7 @@ names its address in the comment above it.
 | [dynamics.c](physics/dynamics.c) | 5 | `0x00564240`–`0x0056AA90` | Rigid body: setup, inertia, one time step |
 | [joint_list.c](physics/joint_list.c) | 3 | `0x00564A20`–`0x00564AA0` | Maintain a body's joint list |
 | [body.c](physics/body.c) | 3 | `0x00564ED0`–`0x005650C0` | Joint anchors and axes in body coordinates |
+| [contacts.c](physics/contacts.c) | 1 | `0x00566840` | Keep m of n contact points, spread around their centroid (ODE's `cullPoints`) |
 | [hinge.c](physics/hinge.c) | 7 | `0x00565220`–`0x0056DDD0` | Hinge joint and its limit motor |
 | [constraints.c](physics/constraints.c) | 4 | `0x00564B40`–`0x005657C0` | Rows for the equation solver |
 | [motor.c](physics/motor.c) | 1 | `0x0056DE30` | A joint's motor and stops in the solver |
@@ -79,7 +80,7 @@ from the handling files. Fields whose meaning is still unclear are named
 
 ## Linked into the game
 
-Linux and Windows link in the 88 functions from
+Linux and Windows link in the 89 functions from
 [readable_targets.sh](../tools/recomp/readable_targets.sh). The adapters in
 [rotation_guest.c](../tools/recomp/rotation_guest.c),
 [matrix_guest.c](../tools/recomp/matrix_guest.c),
@@ -199,6 +200,17 @@ For single triangles the first of the two queries asks `fo2_triangle_may_touch_b
 the triangle's bounds against the box's world bounds, then its vertices in the box's frame against the half
 extents. It skips the triangle's normal and edges, so it can let through a triangle that passes beside a
 corner; it only filters.
+
+## Contact points
+
+The physics engine is built on ODE, the Open Dynamics Engine: the joints, the solver and the box-box
+collider follow its structure. [contacts.c](physics/contacts.c) holds ODE's `cullPoints` (`0x00566840`).
+When two boxes touch in more points than the caller wants, it keeps point i0 and then, step by step around
+the polygon's centroid, the points whose angles lie closest to i0's angle plus whole multiples of 2π / m.
+Three details differ from ODE's source: a single point is answered at once with index 0, of two equally
+close points the later one wins, and the search starts from the engine's infinity at `0x00698C14`. The
+compiler unrolled the centroid's loop four times and keeps other sums in x87 registers in each step, which
+the C follows. In the test race the box-box collider (`0x00566C40`) ran 808 times and never needed it.
 
 ## The joints' system of equations
 
@@ -379,8 +391,8 @@ addresses into a temporary directory and compiles them with the recomp's x87
 macros. The constants and tables from the EXE serve as the game's memory.
 [compare.c](../tests/math/compare.c) and the `compare_*.inc` files pass the
 inputs through the original registers and the stack and compare the results
-bitwise: 10,000 reproducible input sets, 1,140,008 comparisons in total. On top of that
-come 1,067,500 checks of the 88 adapters for registers, flags, stack and x87 state.
+bitwise: 10,000 reproducible input sets, 1,150,008 comparisons in total. On top of that
+come 1,077,500 checks of the 89 adapters for registers, flags, stack and x87 state.
 
 The tests compare finite inputs against the local recomp, not against the
 original Windows EXE at runtime. A linked-in function must therefore

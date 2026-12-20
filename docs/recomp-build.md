@@ -1207,16 +1207,16 @@ online, never on LAN: a LAN lobby of 9 or more showed the first 8 only.
 
 ## Readable source in the game (src/, tests/math, tools/recomp/readable.sh, pcrecomp patch 0017)
 
-`src/` holds hand-written C11 for 88 game functions: the 3D math (`src/math`, 22 functions between `0x529F30`
-and `0x52AEA0`), the rigid-body physics (`src/physics`, 51 between `0x562BB0` and `0x572E60`: bodies, joints,
+`src/` holds hand-written C11 for 89 game functions: the 3D math (`src/math`, 22 functions between `0x529F30`
+and `0x52AEA0`), the rigid-body physics (`src/physics`, 52 between `0x562BB0` and `0x572E60`: bodies, joints,
 hinge and its limit motor, constraint rows, box overlap, sweep and prune, the collision mesh's packed triangles:
-six unpackers and their two callers, the ray's test against the grid's box, cells against a rotated box, a triangle against a box, the joint solver's matrix, right-hand sides and impulse), the wheel, its tire and the car model's node update (`src/vehicle`, 7), a player's motion on the ground (`src/player`, 1)
+six unpackers and their two callers, the ray's test against the grid's box, cells against a rotated box, a triangle against a box, ODE's contact culling, the joint solver's matrix, right-hand sides and impulse), the wheel, its tire and the car model's node update (`src/vehicle`, 7), a player's motion on the ground (`src/player`, 1)
 and the camera paths (`src/camera`, 7 functions at 9 addresses between `0x4CF710` and `0x4D0ED0`; two pairs are the
 same code on other fields). `src/README.md` explains them. `tests/math/check.py` runs their own tests; `--lift` compiles the
-lifted twin of each function from `build/gen/` and compares both bit for bit on 10,000 inputs (1,140,008 results),
+lifted twin of each function from `build/gen/` and compares both bit for bit on 10,000 inputs (1,150,008 results),
 with the exe's `.rdata` and `.data` as guest memory, so constants and tables come from the same image.
 
-Both builds use 88 replacements listed in `tools/recomp/readable_targets.sh`. The table in
+Both builds use 89 replacements listed in `tools/recomp/readable_targets.sh`. The table in
 `src/README.md` maps each address to the C implementation. Linker `--wrap` redirects undefined references.
 When caller and callee share a translation unit, the compiler can bind or inline the lifted function
 before the linker sees the call. For example, all direct calls to the eight solver helpers are in
@@ -1227,7 +1227,7 @@ under each platform's `guest-obj/readable/`. This keeps the calls external and l
 intact for comparison. The `host` build also refreshes affected guest objects when the list changes.
 An unchanged copy keeps its timestamp.
 
-`check.py --lift` runs 1,067,500 adapter checks. It restores the same CPU state, stack, object bytes
+`check.py --lift` runs 1,077,500 adapter checks. It restores the same CPU state, stack, object bytes
 and free-list head before each adapter call. Tests include overlapping matrix operands, all four
 word alignments of the solver stack, all four x87 rounding modes for the sweep markers and list
 nodes on either side of the sentinel address. The sweep query in the game checks its limit after
@@ -1319,6 +1319,16 @@ physics step runs many more times per frame (`0x5630D0` went from 23,792 to 704,
 breakpoints the race matched the earlier runs: 49,536 wheel spins (50,016 before), 11,448 node updates
 (identical), 23,832 calls of `0x5630D0`. At about 17 triangle tests per call that is some 410,000 in a normal
 race. The Windows build under Wine raced as before.
+
+ODE's `cullPoints` (`0x566840`, points in EDX; n, m, i0 and the output on the stack, cdecl) reuses n's argument
+slot as scratch for each rounded edge term and angle difference, so the adapter writes that slot too, along with
+the centroid's x, the y sum, the counter, the free flags and the angles. A single point returns before ESI and
+EDI are pushed, with EAX still holding the output pointer. The comparison builds polygons as the box-box clipping
+leaves them, plus a symmetric triangle (an exact tie: the later point wins) and a hexagon turned by any angle with
+one vertex nudged by a few ulps, where two candidates lie closer than a float can tell: the game keeps the nearest
+distance rounded to float, and the double would choose differently. Checked (2026-12-20): Linux headless race,
+`dBoxBox` (`0x566C40`) 808 calls and `cullPoints` none, since no contact had more points than allowed (normal
+counts: 49,440 wheel spins, 11,448 node updates); the Windows build under Wine raced as before.
 
 The comparison found a lifter bug. The hinge's limit motor (`0x56DE30`) adds a rebound when a joint hits a
 stop. The exe picks the stop with `cmp ebp, 1` (the active limit), computes the speed, then

@@ -173,6 +173,7 @@ static void check_product(const char *name, int n, void (*lift)(void), void (*ad
 #include "compare_body.inc"
 #include "compare_camera.inc"
 #include "compare_constraints.inc"
+#include "compare_contacts.inc"
 #include "compare_conversion.inc"
 #include "compare_dynamics.inc"
 #include "compare_geometry.inc"
@@ -276,6 +277,7 @@ int main(void)
         compare_body(n, left, right);
         compare_camera(n, left, right);
         compare_constraints(n, left, right);
+        compare_contacts(n, left, right);
         compare_conversion(n, left, right);
         compare_dynamics(n, left, right);
         compare_geometry(n, left, right);
