@@ -88,11 +88,13 @@ pub fn check_archive<R: BufRead + Seek>(archive: &mut R) -> Result<(), ReadError
 impl<R: BufRead + Seek> ReadArchive<R> {
     /// Grab the correct file name for a given [FileHeader]
     fn file_header_to_name(&self, file_header: &FileHeader) -> String {
-        format!(
-            "{}/{}",
-            self.decoded_names[file_header.folder_id as usize],
-            self.decoded_names[file_header.file_id as usize],
-        )
+        let folder = &self.decoded_names[file_header.folder_id as usize];
+        let name = &self.decoded_names[file_header.file_id as usize];
+        if folder.is_empty() {
+            name.clone()
+        } else {
+            format!("{folder}/{name}")
+        }
     }
 }
 

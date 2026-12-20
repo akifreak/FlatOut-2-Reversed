@@ -24,6 +24,7 @@ runtime's own archive (`tools/recomp/data/make_recomp_archive.py`) needs one.
 |---|---|
 | `archive` command (aliases `a`, `pack`): builds a `bfs2004b` archive from a directory | `src/bin/cli/archive.rs`, `src/bin/cli/main.rs` |
 | `bfs2004b` writer | `src/formats/bfs2004b/writer.rs`, `src/formats/bfs2004b.rs` |
+| Preserve root-level filenames when reading a `bfs2004b` archive | `src/formats/bfs2004b.rs` |
 | `extract --only <name>`: extract chosen files only | `src/bin/cli/extract.rs` |
 
 ## Upstreaming

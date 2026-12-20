@@ -396,6 +396,54 @@ pub fn write_archive(files: Vec<InputFile>) -> Result<Vec<u8>, WriteError> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn archive_round_trip() {
+        use crate::compression::extract_data;
+        use crate::{CompressionMethod, Format, read_archive};
+        use std::io::{Cursor, Seek, SeekFrom};
+
+        let samples: [(&str, &[u8], bool); 4] = [
+            ("readme.txt", b"archive root", false),
+            ("data/config/readme.txt", b"compressed text", true),
+            ("data/config/empty.txt", b"", true),
+            ("data/raw.bin", &[0, 255, 0, 1], false),
+        ];
+        let pack = || {
+            write_archive(
+                samples
+                    .iter()
+                    .map(|&(name, data, compress)| InputFile {
+                        archive_path: name.to_owned(),
+                        data: data.to_vec(),
+                        compress,
+                    })
+                    .collect(),
+            )
+            .unwrap()
+        };
+        let bytes = pack();
+        assert_eq!(bytes, pack());
+        let mut archive = read_archive(Cursor::new(bytes), Format::Bfs2004b, false).unwrap();
+        assert_eq!(archive.file_count(), samples.len() as u64);
+        for (name, data, compress) in samples {
+            let entries = archive.file_info(name);
+            assert_eq!(entries.len(), 1, "missing or duplicate entry: {name}");
+            let entry = &entries[0];
+            let method = if compress {
+                CompressionMethod::Zlib
+            } else {
+                CompressionMethod::None
+            };
+            assert_eq!(entry.compression_method, method);
+            assert_eq!(entry.size, data.len() as u64);
+            let input = archive.reader();
+            input.seek(SeekFrom::Start(entry.offset)).unwrap();
+            let mut output = Vec::new();
+            extract_data(input, &mut output, entry.compressed_size, method).unwrap();
+            assert_eq!(output, data);
+        }
+    }
+
     /// Values taken from `patch1.bfs` of the GOG release of FlatOut 2.
     #[test]
     fn hash_matches_game() {
