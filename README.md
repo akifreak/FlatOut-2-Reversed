@@ -104,6 +104,15 @@ FO2_CMAKE=1 tools/recomp/build-win64.sh host
 The scripts prepare dependencies, compile the generated code, link the executable and package the runtime files.
 Omitting `FO2_CMAKE` keeps the original build path.
 
+On Linux, smoke-test a built program with Gamescope and a Vulkan driver. The Windows test also requires Wine.
+Each run starts with an empty Savegame in its own directory, uses dummy audio, requests a normal quit after
+350 frames and checks for a clean shutdown with no pending writers. Logs stay in `build/smoke-*/`.
+
+```sh
+tools/recomp/smoke.sh linux "$GAME"
+tools/recomp/smoke.sh win64 "$GAME"
+```
+
 The readable source, guest adapters and tests build with CMake 3.21 or newer and GCC or Clang. They need no
 game files or submodules. The link test checks that every [registered adapter](tools/recomp/readable_targets.sh)
 resolves against the C library and a minimal stand-in for the runtime. It does not execute guest code.

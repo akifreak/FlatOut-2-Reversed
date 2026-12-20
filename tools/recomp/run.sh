@@ -6,6 +6,7 @@
 #
 # The game runs in build/run/: gamedata/ links to every file of the game dir, Savegame/ is real and local,
 # so the install under assets/ is never written. Log: build/run/log.txt.
+# FO2_RUN_DIR selects a separate working directory and Savegame for automated runs.
 # Env: FO2_RENDER (forces the render size; default: the game's setting), and any FO2_* / NFSU2_* variable of
 #      upstream's README.
 #      FO2_TEXTURE_PACK (default: build/upscale/pack when it has an index.txt; 0 = without).
@@ -18,7 +19,7 @@ game="$root/assets/FlatOut2"
 if [[ ${1:-} && $1 != -- ]]; then game=$1; shift; fi
 [[ ${1:-} == -- ]] && shift || true
 bin=$root/build/fo2.x86_64
-run=$root/build/run
+run=${FO2_RUN_DIR:-$root/build/run}
 launch=()
 if [[ ${FO2_WINE:-} == 1 ]]; then
     bin=$root/build/win64/FlatOut2/FlatOut2.exe

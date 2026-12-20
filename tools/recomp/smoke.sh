@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Start a built executable on Linux, render frames, and exercise the normal
+# shutdown path. Each run gets a new Savegame, independent of build/run.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/../.." && pwd)
+platform=${1:-linux}
+case $platform in
+    linux) export FO2_WINE=0 ;;
+    win64) export FO2_WINE=1 ;;
+    *) echo "usage: $0 [linux|win64] [game directory]" >&2; exit 2 ;;
+esac
+game=${2:-$root/assets/FlatOut2}
+[[ -f $game/data.bfs ]] || { echo "Missing $game/data.bfs" >&2; exit 1; }
+command -v gamescope >/dev/null || { echo "Install Gamescope to run this test" >&2; exit 1; }
+
+mkdir -p "$root/build"
+work=$(mktemp -d "$root/build/smoke-$platform.XXXXXX")
+echo "Smoke test log: $work/console.log"
+export FO2_RUN_DIR=$work SDL_AUDIO_DRIVER=dummy SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT=0x0000/0x0000
+export FO2_VIDEO=0 FO2_TEXTURE_PACK=0 FO2_RENDER=1280x720 FO2_FF_TRACE=2 NFSU2_TEST_QUIT=350
+unset NFSU2_KEY_SCRIPT
+if ! timeout --kill-after=5s 90s gamescope --backend headless -W 1280 -H 720 -- \
+    "$root/tools/recomp/run.sh" "$game" >"$work/console.log" 2>&1; then
+    tail -20 "$work/console.log" >&2
+    exit 1
+fi
+
+# Gamescope can exit successfully even if the child failed. Check the
+# runtime's own log for the scripted quit and the completed file flush.
+for marker in 'Hotkey Select+Start triggered' 'Exit: files flushed (0 still open for writing)' 'Clean exit.'; do
+    if ! grep -Fq "$marker" "$work/log.txt"; then
+        echo "Missing runtime event: $marker" >&2
+        tail -20 "$work/console.log" >&2
+        exit 1
+    fi
+done
+# Drop this run's links and any cross-filesystem copies. Keep the logs.
+rm -rf "$work/gamedata"
+echo "$platform: scripted quit after 350 frames, no pending writers, clean exit"
