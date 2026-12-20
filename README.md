@@ -46,11 +46,19 @@ pad and audio, a full session on Windows. Display mode and antialiasing apply af
 
 ## Goals
 
-1. **A modern rebuild of FlatOut 2**, one subsystem at a time: the game's functions are named, understood and rewritten
-   as readable source, and each rewrite replaces its lifted twin while the game plays the same. 2,213 of 7,818
-   functions have a name so far.
-2. **A new renderer** on native Vulkan with DLSS, XeSS and FSR upscaling and HDR output. See [docs/plan.md](docs/plan.md).
-3. **Physics independent of the frame rate**, for high refresh rates.
+**For players**
+
+- A new renderer on native Vulkan with DLSS, XeSS and FSR upscaling and HDR output. See [docs/plan.md](docs/plan.md).
+- Physics independent of the frame rate, so high refresh rates run smoothly.
+- A game that keeps getting better to play on current hardware: more detail, more options, fewer rough edges.
+
+**For development**
+
+- The game as readable source: functions named and understood, rewritten in C11 one subsystem at a time, each rewrite
+  replacing its lifted twin while the game plays the same. 2,213 of 7,818 functions have a name so far.
+- CMake as the build system for Linux and Windows, in place of the shell scripts: the readable source and its tests
+  first, then the runtime and the lifted code.
+- Tests for every rewritten subsystem, bit for bit against the lift.
 
 ## Building
 
