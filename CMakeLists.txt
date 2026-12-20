@@ -77,11 +77,26 @@ if(FO2_BUILD_TESTS)
                  COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/math/test_build_inputs.sh ${CMAKE_C_COMPILER})
         find_program(FO2_NINJA ninja HINTS "${CMAKE_CURRENT_SOURCE_DIR}/.venv/bin")
         if(FO2_NINJA)
+            get_filename_component(ninja_dir "${FO2_NINJA}" DIRECTORY)
+            if(WIN32)
+                set(host_platform win64)
+                get_filename_component(cc_dir "${CMAKE_C_COMPILER}" DIRECTORY)
+                find_program(FO2_TEST_CXX x86_64-w64-mingw32-clang++ HINTS "${cc_dir}")
+            else()
+                set(host_platform linux)
+                find_program(FO2_TEST_CXX NAMES c++ clang++ g++)
+                find_program(FO2_TEST_PKG_CONFIG pkg-config)
+            endif()
             add_test(NAME test_cmake_host
                      COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/math/test_cmake_host.sh
-                             ${CMAKE_C_COMPILER} $<IF:$<BOOL:${WIN32}>,win64,linux>)
-            get_filename_component(ninja_dir "${FO2_NINJA}" DIRECTORY)
+                             ${CMAKE_C_COMPILER} ${host_platform})
             set_tests_properties(test_cmake_host PROPERTIES ENVIRONMENT "PATH=${ninja_dir}:$ENV{PATH}")
+            if(FO2_TEST_CXX AND (WIN32 OR FO2_TEST_PKG_CONFIG))
+                add_test(NAME test_cmake_runtime
+                         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/math/test_cmake_runtime.sh
+                                 ${CMAKE_C_COMPILER} ${host_platform} ${FO2_TEST_CXX})
+                set_tests_properties(test_cmake_runtime PROPERTIES ENVIRONMENT "PATH=${ninja_dir}:$ENV{PATH}")
+            endif()
         endif()
     endif()
 

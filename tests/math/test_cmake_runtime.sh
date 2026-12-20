@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Compile small stand-ins for the patched runtime without submodules or game data.
+set -euo pipefail
+project=$(cd "$(dirname "$0")/../.." && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+root="$tmp/host project"
+rt="$root/build/src/runtime"
+tools="$root/tools/recomp"
+sdl="$root/SDL"
+mkdir -p "$rt"/{host,guest,native} "$tools"/{dxvk,win64} "$root"/{cmake,src/math,build/include}
+cp "$project/CMakeLists.txt" "$root/"
+cp "$project/cmake/Runtime.cmake" "$root/cmake/"
+echo 'int readable;' > "$root/src/math/example.c"
+echo 'int adapter;' > "$tools/example_guest.c"
+echo '#define TEST_PROFILE 1' > "$root/build/include/fo2_exe_profile.h"
+cat > "$rt/host/main.cpp" <<'CPP'
+#include "fo2_exe_profile.h"
+#include <SDL3/SDL.h>
+static_assert(__cplusplus >= 201703L && TEST_PROFILE && TEST_SDL);
+#if !defined(RECOMP_TLS_STRUCT) || !defined(RECOMP_X87_WINDOW) || !defined(NFS_DXVK)
+#error Missing runtime definitions
+#endif
+#if defined(_WIN32) && !defined(TEST_COMPAT)
+#error Missing Windows compatibility header
+#endif
+CPP
+touch "$rt"/guest/{guest_runtime,d3d9_bridge}.cpp "$rt/native/as2_native.c"
+touch "$tools"/dxvk/{dxvk_host,perf_overlay,texture_pack}.cpp
+cat > "$rt/native/fo2_video.c" <<'C'
+#include <libavcodec/avcodec.h>
+#ifndef _WIN32
+const char *library_directory = FO2_FFMPEG_LIBDIR;
+#endif
+C
+
+if [[ $2 == win64 ]]; then
+    count=11
+    mkdir -p "$sdl/include/SDL3"
+    echo '#define TEST_SDL 1' > "$sdl/include/SDL3/SDL.h"
+    echo '#define TEST_COMPAT 1' > "$tools/win64/win64_compat.h"
+    printf '#ifdef TEST_COMPAT\n#error Shim included itself\n#endif\n' > "$tools/win64/win64_compat.c"
+else
+    count=10
+    export PKG_CONFIG_PATH="$tmp"
+    mkdir -p "$tmp/include/SDL3"
+    echo '#define TEST_SDL 1' > "$tmp/include/SDL3/SDL.h"
+    printf 'Name: sdl3\nVersion: 3.0\nDescription: test\nCflags: -I%s/include\n' "$tmp" > "$tmp/sdl3.pc"
+fi
+mkdir -p "$root/build/ffmpeg/$2/include/libavcodec"
+touch "$root/build/ffmpeg/$2/include/libavcodec/avcodec.h"
+
+build_runtime() {
+    local CC=$1 CXX=$3 JOBS=2 opt=(-O2 -g -DNDEBUG) host_objects=() object
+    source "$project/tools/recomp/cmake-host.sh" "$2" runtime
+    [[ ${#host_objects[@]} == "$count" ]]
+    for object in "${host_objects[@]}"; do
+        [[ -s $object ]]
+    done
+    stat -c '%n %y' "${host_objects[@]}" > "$tmp/objects"
+}
+build_runtime "$@"
+cp "$tmp/objects" "$tmp/before"
+echo '#define TEST_PROFILE 2' > "$root/build/include/fo2_exe_profile.h"
+build_runtime "$@"
+[[ $(grep -Fxc -f "$tmp/before" "$tmp/objects") == $((count - 1)) ]]
+grep -Fxv -f "$tmp/before" "$tmp/objects" | grep -F '/host/main.cpp.'
