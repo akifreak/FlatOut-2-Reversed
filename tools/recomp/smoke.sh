@@ -17,9 +17,10 @@ mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/smoke-$platform.XXXXXX")
 echo "Smoke test log: $work/console.log"
 export FO2_RUN_DIR=$work SDL_AUDIO_DRIVER=dummy SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT=0x0000/0x0000
-export FO2_VIDEO=0 FO2_TEXTURE_PACK=0 FO2_RENDER=1280x720 FO2_FF_TRACE=2 NFSU2_TEST_QUIT=350
-unset NFSU2_KEY_SCRIPT
-if ! timeout --kill-after=5s 90s gamescope --backend headless -W 1280 -H 720 -- \
+# Fit a 16:9 picture to a 16:10 display and toggle fullscreen twice.
+export FO2_VIDEO=0 FO2_TEXTURE_PACK=0 FO2_RENDER=1280x720 FO2_FULLSCREEN=1 FO2_FF_TRACE=2
+export DXVK_LOG_LEVEL=info NFSU2_KEY_SCRIPT='0;120:f11:20,270:f11:20' NFSU2_TEST_QUIT=420
+if ! timeout --kill-after=5s 90s gamescope --backend headless -W 1280 -H 800 -- \
     "$root/tools/recomp/run.sh" "$game" >"$work/console.log" 2>&1; then
     tail -20 "$work/console.log" >&2
     exit 1
@@ -34,6 +35,22 @@ for marker in 'Hotkey Select+Start triggered' 'Exit: files flushed (0 still open
         exit 1
     fi
 done
+# The runtime logs the requested window size. DXVK reports the actual
+# presentation sizes, including the return to fullscreen after the second F11.
+if ! awk '
+    /Buffer size:/ {
+        sub(/\r$/, "")
+        if (step == 0 && $NF == "1280x800") step = 1
+        else if (step == 1 && $NF == "1088x612") step = 2
+        else if (step == 2 && $NF == "1280x800") step = 3
+    }
+    END { exit step != 3 }
+' "$work/log.txt"; then
+    echo "Expected fullscreen, windowed, fullscreen at 1280x800, 1088x612, 1280x800" >&2
+    grep -E 'Buffer size:|key script|window [0-9]+x' "$work/log.txt" >&2 || true
+    exit 1
+fi
+
 # Drop this run's links and any cross-filesystem copies. Keep the logs.
 rm -rf "$work/gamedata"
-echo "$platform: scripted quit after 350 frames, no pending writers, clean exit"
+echo "$platform: fullscreen round trip, scripted quit after 420 frames, no pending writers, clean exit"

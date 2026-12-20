@@ -41,8 +41,8 @@ changes as patches in [tools/recomp/patches/](tools/recomp/patches/) (runtime), 
   [src/](src/README.md). Each gives bit for bit the result of the lifted function, checked by
   [tests/math/check.py](tests/math/check.py), and all 74 run in the game in place of their lifted twins.
 
-Still open: a letterboxed fullscreen for screens that are not 16:9, frame pacing on more setups, more hand testing of
-pad and audio, a full session on Windows. Display mode and antialiasing apply after a restart.
+Fullscreen preserves the selected aspect ratio with black bars when needed. Still open are frame pacing on more
+setups, more hand testing of pad and audio, and a full session on Windows. Display mode and antialiasing apply after a restart.
 
 ## Goals
 
@@ -111,8 +111,9 @@ Ninja tracks the included headers and compiler flags and skips the link if nothi
 with an existing shell-built guest, use `FO2_CMAKE=1 tools/recomp/build.sh host` or its Windows equivalent.
 
 On Linux, smoke-test a built program with Gamescope and a Vulkan driver. The Windows test also requires Wine.
-Each run starts with an empty Savegame in its own directory, uses dummy audio, requests a normal quit after
-350 frames and checks for a clean shutdown with no pending writers. Logs stay in `build/smoke-*/`.
+Each run starts with an empty Savegame in its own directory and uses dummy audio. It checks the switch from
+fullscreen to a window and back on a 16:10 display, then requests a normal quit after 420 frames and checks
+for a clean shutdown with no pending writers. Logs stay in `build/smoke-*/`.
 
 ```sh
 tools/recomp/smoke.sh linux "$GAME"

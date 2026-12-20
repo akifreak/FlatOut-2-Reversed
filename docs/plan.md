@@ -203,7 +203,8 @@ produces. That data has to be recoverable from the game code:
   phase 3: pcrecomp stays pinned (no fix needed), and the desktop window and `flatout2.cfg` are done
   (patch 0007).
 - Phase 1 leftovers: the window and aspect are done (patch 0007), the counter (F3, in the window title) and
-  screenshots (F12, PNG) too (0008). The DXT path and render state 26 were no problem. Still open:
-  a letterboxed fullscreen for screens that are not 16:9, and frame pacing (immediate present + the runtime's
-  limiter; fine so far, to be judged by hand).
+  screenshots (F12, PNG) too (0008). The DXT path and render state 26 were no problem. Patches 0029 and
+  0034 preserve the picture aspect in fullscreen and on returning to a window. The Linux and Wine smoke
+  tests check both transitions. Frame pacing with immediate present and the runtime limiter still needs
+  testing on more setups.
 - Phase 4 (more players): done beyond the plan, 24 cars in a race and 24 players on a LAN (`recomp-build.md`, patches 0019 and 0032).
