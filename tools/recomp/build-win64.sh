@@ -119,13 +119,7 @@ build_host() {
         -DNFS_R36S -DNFS_DXVK -DNFS_D3D9_BACKEND -DNFS_SDL_AUDIO -DRECOMP_STRICT_ICALL -DRECOMP_X87_WINDOW
         -DFO2_D3DX_LIFTED)
 
-    local pids=() names=()
-    unit() {   # <compiler> <source> <flags...>
-        local cc=$1 s=$2; shift 2
-        local name; name=$(basename "${s%.*}")
-        ( "$cc" -c "$s" -o "$hobj/$name.o" "$@" 2> "$hobj/$name.log" ) &
-        pids+=($!); names+=("$name")
-    }
+    source "$root/tools/recomp/host-units.sh"
     unit "$CXX" "$root/tools/recomp/dxvk/dxvk_host.cpp" -std=c++17 "${opt[@]}" "${compat[@]}" "${appdef[@]}" "-I$rt/d3d9_gles" "${sdlinc[@]}"
     # the performance overlay; its font is DXVK's HUD font (dxvk_hud_font.cpp)
     unit "$CXX" "$root/tools/recomp/dxvk/perf_overlay.cpp" -std=c++17 "${opt[@]}" "${compat[@]}" "${appdef[@]}" "-I$root/external/dxvk/src/dxvk/hud" "${sdlinc[@]}"
@@ -138,13 +132,7 @@ build_host() {
     unit "$CC" "$rt/native/fo2_video.c" "${opt[@]}" "${compat[@]}" "${appdef[@]}" "${appinc[@]}" "-I$ffdir/include"
     unit "$CC" "$w64/win64_compat.c" "${opt[@]}" -Wall "-I$w64/compat"
     source "$root/tools/recomp/readable.sh"
-    local failed=0 i
-    for i in "${!pids[@]}"; do
-        if wait "${pids[$i]}"; then echo "  CC ${names[$i]}"
-        else failed=$((failed + 1)); echo "  FAILED ${names[$i]}:"; grep -m15 'error:' "$hobj/${names[$i]}.log" | sed 's/^/    /'
-        fi
-    done
-    (( failed == 0 )) || { echo "host: $failed failed"; exit 1; }
+    finish_units
 
     # - image base below 4 GiB, no ASLR: the indirect-call cache (arm64_guest.h) keeps host function
     #   addresses in 32 bits, as the Linux build's -no-pie does. MinGW's default base is 0x140000000.

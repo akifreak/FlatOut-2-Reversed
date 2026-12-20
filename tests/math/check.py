@@ -115,14 +115,8 @@ def main():
             subprocess.run([*common, "-std=gnu11", "-fno-strict-aliasing", "-fwrapv",
                             "-DRECOMP_TLS_STRUCT", "-DRECOMP_X87_WINDOW", "-DRECOMP_TLS=__thread",
                             "-I", tmp, "-I", GEN, "-I", ROOT / "tools/recomp/include",
-                            "-I", guest, *objects, ROOT / "tools/recomp/rotation_guest.c",
-                            ROOT / "tools/recomp/matrix_guest.c",
-                            ROOT / "tools/recomp/physics_guest.c",
-                            ROOT / "tools/recomp/pose_guest.c",
-                            ROOT / "tools/recomp/solver_guest.c",
-                            ROOT / "tools/recomp/sweep_guest.c",
-                            ROOT / "tools/recomp/constraint_guest.c",
-                            ROOT / "tools/recomp/triangle_guest.c",
+                            "-I", guest, *objects,
+                            *sorted((ROOT / "tools/recomp").glob("*_guest.c")),
                             HERE / "compare.c", "-lm", "-o", exe], check=True)
             subprocess.run([exe], input=guest_data(), check=True)
 

@@ -112,13 +112,7 @@ build_host() {
         -DNFS_R36S -DNFS_DXVK -DNFS_D3D9_BACKEND -DNFS_SDL_AUDIO -DRECOMP_STRICT_ICALL -DRECOMP_X87_WINDOW
         -DFO2_D3DX_LIFTED)
 
-    local pids=() names=()
-    unit() {   # <compiler> <source> <flags...>
-        local cc=$1 src=$2; shift 2
-        local name; name=$(basename "${src%.*}")
-        ( "$cc" -c "$src" -o "$hobj/$name.o" "$@" 2> "$hobj/$name.log" ) &
-        pids+=($!); names+=("$name")
-    }
+    source "$root/tools/recomp/host-units.sh"
     unit "$CXX" "$root/tools/recomp/dxvk/dxvk_host.cpp" -std=c++17 "${opt[@]}" "${appdef[@]}" "-I$rt/d3d9_gles" "${sdlinc[@]}" -isystem "$dx" -isystem "$dx/windows" -isystem "$dx/directx"
     # the performance overlay; its font is DXVK's HUD font (dxvk_hud_font.cpp)
     unit "$CXX" "$root/tools/recomp/dxvk/perf_overlay.cpp" -std=c++17 "${opt[@]}" "${appdef[@]}" "-I$root/external/dxvk/src/dxvk/hud" "${sdlinc[@]}" -isystem "$dx" -isystem "$dx/windows" -isystem "$dx/directx"
@@ -131,13 +125,7 @@ build_host() {
     # the videos: FFmpeg's headers for the structs, the VP3-only libraries of build-ffmpeg.sh found at run time
     unit "$CC" "$rt/native/fo2_video.c" "${opt[@]}" "${appdef[@]}" "${appinc[@]}" "-I$ffdir/include" "-DFO2_FFMPEG_LIBDIR=\"$ffdir/lib\"" 
     source "$root/tools/recomp/readable.sh"
-    local failed=0 i
-    for i in "${!pids[@]}"; do
-        if wait "${pids[$i]}"; then echo "  CC ${names[$i]}"
-        else failed=$((failed + 1)); echo "  FAILED ${names[$i]}:"; grep -m15 'error:' "$hobj/${names[$i]}.log" | sed 's/^/    /'
-        fi
-    done
-    (( failed == 0 )) || { echo "host: $failed failed"; exit 1; }
+    finish_units
 
     "$CXX" -o "$out" $ARCH_FLAGS "${readable_link[@]}" "$hobj"/*.o "$gobj"/*.o \
         $(pkg-config --libs sdl3) "-L$dxvkdir/lib" -ldxvk_d3d9 "-Wl,-rpath,$dxvkdir/lib" \
