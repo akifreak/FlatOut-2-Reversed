@@ -1199,16 +1199,16 @@ online, never on LAN: a LAN lobby of 9 or more showed the first 8 only.
 
 ## Readable source in the game (src/, tests/math, tools/recomp/readable.sh, pcrecomp patch 0017)
 
-`src/` holds hand-written C11 for 84 game functions: the 3D math (`src/math`, 22 functions between `0x529F30`
+`src/` holds hand-written C11 for 85 game functions: the 3D math (`src/math`, 22 functions between `0x529F30`
 and `0x52AEA0`), the rigid-body physics (`src/physics`, 48 between `0x564240` and `0x572E60`: bodies, joints,
 hinge and its limit motor, constraint rows, box overlap, sweep and prune, the collision mesh's packed triangles:
-six unpackers and their two callers, the joint solver's matrix, right-hand sides and impulse), the wheel, its tire and the car model's node update (`src/vehicle`, 7)
+six unpackers and their two callers, the joint solver's matrix, right-hand sides and impulse), the wheel, its tire and the car model's node update (`src/vehicle`, 7), a player's motion on the ground (`src/player`, 1)
 and the camera paths (`src/camera`, 7 functions at 9 addresses between `0x4CF710` and `0x4D0ED0`; two pairs are the
 same code on other fields). `src/README.md` explains them. `tests/math/check.py` runs their own tests; `--lift` compiles the
-lifted twin of each function from `build/gen/` and compares both bit for bit on 10,000 inputs (1,100,008 results),
+lifted twin of each function from `build/gen/` and compares both bit for bit on 10,000 inputs (1,110,008 results),
 with the exe's `.rdata` and `.data` as guest memory, so constants and tables come from the same image.
 
-Both builds use 84 replacements listed in `tools/recomp/readable_targets.sh`. The table in
+Both builds use 85 replacements listed in `tools/recomp/readable_targets.sh`. The table in
 `src/README.md` maps each address to the C implementation. Linker `--wrap` redirects undefined references.
 When caller and callee share a translation unit, the compiler can bind or inline the lifted function
 before the linker sees the call. For example, all direct calls to the eight solver helpers are in
@@ -1219,7 +1219,7 @@ under each platform's `guest-obj/readable/`. This keeps the calls external and l
 intact for comparison. The `host` build also refreshes affected guest objects when the list changes.
 An unchanged copy keeps its timestamp.
 
-`check.py --lift` runs 1,027,500 adapter checks. It restores the same CPU state, stack, object bytes
+`check.py --lift` runs 1,037,500 adapter checks. It restores the same CPU state, stack, object bytes
 and free-list head before each adapter call. Tests include overlapping matrix operands, all four
 word alignments of the solver stack, all four x87 rounding modes for the sweep markers and list
 nodes on either side of the sentinel address. The sweep query in the game checks its limit after
@@ -1264,6 +1264,18 @@ Checked (2026-12-20): `check.py --lift --sanitize`; Linux headless race (Timberl
 rail, off the track in the first bend as the key script steers nowhere. The Windows build under Wine: 70 to 122 km/h,
 the same bend. The `[FO2 ENGINE] ... nan ... repaired` lines of upstream's engine guard appear in every earlier log
 as well.
+
+A player's motion (`0x46B8C0`, player in ESI, no arguments) writes 0x58 bytes at player + 0x428 and, for the local
+player in a career, the profile's odometer at settings + 0x1404 (settings pointer at `0x8E8410`). The game reads the
+game mode before it tests the profile's address (settings + 0xFE0) for zero, so a settings pointer of `0xFFFFF020`
+would fault in the game as well; the comparison leaves that case out. The adapter writes the 0x24-byte frame (the
+saved EBX below it, the wheel heading sum, the steering vector before it is normalized) and EAX/ECX/EDX from the last
+path: the normalized z, the sum's address and the pose's after steering, the heading's floats without.
+`compare_player.inc` builds the limits by hand: the nose at exactly ±0.99, exactly 1 m/s, a steering length squared
+between `1e-5f` and `1e-5`, an odometer as small as the distance (rounding the distance first would differ), and no
+horizontal heading at all (infinity times zero gives NaN in the heading's y). Each of these fails when its comparison
+or rounding changes. Checked (2026-12-20): Linux headless race under gdb, 11,720 hits next to 50,080 tire updates;
+the Windows build under Wine raced at 70 to 73 km/h, from fourth place to first.
 
 The comparison found a lifter bug. The hinge's limit motor (`0x56DE30`) adds a rebound when a joint hits a
 stop. The exe picks the stop with `cmp ebp, 1` (the active limit), computes the speed, then

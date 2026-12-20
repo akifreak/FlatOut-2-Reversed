@@ -1,9 +1,9 @@
 # Readable game code
 
-This directory holds 84 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
+This directory holds 85 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
 [math/](math/), the rigid-body physics under [physics/](physics/), the wheel, its tire and the car model under
 [vehicle/](vehicle/) and the camera paths under [camera/](camera/). For the same inputs, every function returns a bit-exact copy of
-the result of the generated code in `build/gen/`. The tests check this. All 84 functions
+the result of the generated code in `build/gen/`. The tests check this. All 85 functions
 replace their generated twin in the game.
 The generated code serves as the reference
 and can be overwritten by any new run of `lift.sh`.
@@ -69,6 +69,7 @@ names its address in the comment above it.
 | [wheel.c](vehicle/wheel.c) | 4 | `0x0044D940`–`0x0044DFA0` | Wheel: setup, reset, rotation, gravity |
 | [tire.c](vehicle/tire.c) | 2 | `0x0044E0F0`–`0x0044F080` | Tire forces from slip and load, the wheel's spin |
 | [nodes.c](vehicle/nodes.c) | 1 | `0x0043D200` | Move the car model's nodes after the physics step |
+| [motion.c](player/motion.c) | 1 | `0x0046B8C0` | A player's position, heading, travel and steering direction on the ground |
 | [path.c](camera/path.c) | 7 | `0x004CF710`–`0x004D0ED0` | Camera paths: position, target and field of view along keyframes |
 
 [handling.h](vehicle/handling.h) also describes the vehicle values the game reads
@@ -77,7 +78,7 @@ from the handling files. Fields whose meaning is still unclear are named
 
 ## Linked into the game
 
-Linux and Windows link in the 84 functions from
+Linux and Windows link in the 85 functions from
 [readable_targets.sh](../tools/recomp/readable_targets.sh). The adapters in
 [rotation_guest.c](../tools/recomp/rotation_guest.c),
 [matrix_guest.c](../tools/recomp/matrix_guest.c),
@@ -88,7 +89,8 @@ Linux and Windows link in the 84 functions from
 [triangle_guest.c](../tools/recomp/triangle_guest.c),
 [constraint_guest.c](../tools/recomp/constraint_guest.c),
 [vehicle_guest.c](../tools/recomp/vehicle_guest.c),
-[tire_guest.c](../tools/recomp/tire_guest.c) and
+[tire_guest.c](../tools/recomp/tire_guest.c),
+[player_guest.c](../tools/recomp/player_guest.c) and
 [camera_guest.c](../tools/recomp/camera_guest.c) take over the game's registers,
 call the C function and restore the expected state on return.
 
@@ -255,6 +257,30 @@ would need the previous frame's transforms from here.
 The node fields have names by what the code does with them, not by what they show in the car
 model. What the link and arm nodes are, and which part spins, is still open.
 
+## A player's motion on the ground
+
+Once per frame and player, [motion.c](player/motion.c) (`0x0046B8C0`, Ghidra's
+`Player_UpdatePositionAndVelocity`) reads the car's rigid body and fills a block of 0x58 bytes at
+player + 0x428 (`Fo2PlayerMotion`):
+
+- the position with the height set to zero,
+- the heading: the car's forward axis without its height, normalized. When the nose points within
+  about 8° of straight up or down, the up axis takes its place, turned to face forward,
+- the right-hand side, the heading turned by 90°,
+- the travel direction: the velocity on the ground, normalized, above 1 m/s, otherwise the heading,
+- the steering direction: both front wheels' headings added, turned into the world and normalized,
+  or the heading when the wheels cancel out,
+- the velocity, and an acceleration smoothed as a quarter of the last value plus 75 times the change
+  in velocity,
+- the speed on the ground.
+
+The local player in a career also adds the distance driven to the profile's odometer (settings + 0x1404).
+In a test race the function ran 11,720 times, about eight times per frame. Which parts of the game read
+these fields is still open: offsets like 0x44C appear in too many other structs to tell from the code
+alone. The x87 shows in two places. The heading's x is scaled by the reciprocal in double, its z by the
+same value rounded to float. Each axis of the acceleration rounds its intermediate values to float at
+a different step.
+
 ## The camera paths
 
 Some of the game's cameras fly along keyframes: [path.c](camera/path.c) holds the code that
@@ -325,8 +351,8 @@ addresses into a temporary directory and compiles them with the recomp's x87
 macros. The constants and tables from the EXE serve as the game's memory.
 [compare.c](../tests/math/compare.c) and the `compare_*.inc` files pass the
 inputs through the original registers and the stack and compare the results
-bitwise: 10,000 reproducible input sets, 1,100,008 comparisons in total. On top of that
-come 1,027,500 checks of the 84 adapters for registers, flags, stack and x87 state.
+bitwise: 10,000 reproducible input sets, 1,110,008 comparisons in total. On top of that
+come 1,037,500 checks of the 85 adapters for registers, flags, stack and x87 state.
 
 The tests compare finite inputs against the local recomp, not against the
 original Windows EXE at runtime. A linked-in function must therefore

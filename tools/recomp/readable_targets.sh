@@ -1,7 +1,7 @@
 # Used both to omit lifted definitions and to redirect references at link time.
 readable_targets=(
     sub_0043D200 sub_0044D940 sub_0044DB20 sub_0044DBF0
-    sub_0044DFA0 sub_0044E0F0 sub_0044F080 sub_004CF710 sub_004CFC90 sub_004D0070
+    sub_0044DFA0 sub_0044E0F0 sub_0044F080 sub_0046B8C0 sub_004CF710 sub_004CFC90 sub_004D0070
     sub_004D04E0 sub_004D0630 sub_004D0950 sub_004D0ED0
     sub_00529F30 sub_0052A170 sub_0052A250 sub_0052A300
     sub_0052A330 sub_0052A4B0 sub_0052A5E0 sub_0052A630
