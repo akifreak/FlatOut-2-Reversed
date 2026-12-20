@@ -2,7 +2,6 @@
 #include "recomp_types.h"
 #include "physics/sweep.h"
 #include "physics/overlap.h"
-#include "physics/contacts.h"
 
 static double round_position(double value)
 {
@@ -351,88 +350,5 @@ void __wrap_sub_00562DA0(void)
     g_flag_a = e - 0x38;
     g_flag_b = 0x38;
     g_flag_cf = g_flag_a + 0x38 < g_flag_a;
-    g_esp = e + 4;
-}
-
-/* 0x00566260. The second and third arguments double as scratch slots. */
-void __wrap_sub_00566260(void)
-{
-    const uint32_t e = g_esp, f = e - 0x58, out = MEM32(e + 12);
-    Fo2ClipTerms t;
-    const int count = fo2_clip_quad((const float *)ADDR(MEM32(e + 4)),
-                                    (const float *)ADDR(MEM32(e + 8)), (float *)ADDR(out), &t);
-    MEM32(f) = g_edi;
-    MEM32(f + 4) = g_esi;
-    MEM32(f + 8) = g_ebp;
-    MEM32(f + 12) = g_ebx;
-    MEM32(f + 16) = (uint32_t)t.next_inside;
-    for (int i = 0; i < 2 * t.scratch_count; ++i)
-        MEMF(f + 24 + 4 * i) = t.scratch[i];
-    MEMF(e + 8) = t.bound;
-    if (t.side == 3) {
-        MEM32(e + 12) = (uint32_t)t.remaining;
-        g_edx = out + 8 * (uint32_t)count;
-    } else if (t.side == 1) {
-        g_edx = t.crossing ? MEM32(e + 8) : 1;
-    } else {
-        /* Eight points in the temporary buffer trigger an unrolled copy. */
-        const uint32_t delta = f + 24 - out;
-        MEM32(e + 4) = delta + 4;
-        MEM32(e + 8) = delta + 16;
-        MEM32(f + 16) = delta + 12;
-        MEM32(f + 20) = delta + 24;
-        g_edx = delta + 20;
-    }
-    g_eax = g_ecx = (uint32_t)count;
-    g_flag_k = FK_ADD;
-    g_flag_a = e - 0x48;
-    g_flag_b = 0x48;
-    g_flag_cf = g_flag_a + 0x48 < g_flag_a;
-    g_esp = e + 4;
-}
-
-/* 0x00566840: the points in EDX; n, m, i0 and the output on the stack,
- * popped by the caller. The game reuses n's argument slot as scratch. */
-void __wrap_sub_00566840(void)
-{
-    const uint32_t e = g_esp;
-    const int n = (int)MEM32(e + 4), m = (int)MEM32(e + 8), i0 = (int)MEM32(e + 12);
-    const uint32_t kept = MEM32(e + 16);
-    Fo2CullTerms t;
-    fo2_cull_points(n, (const float *)ADDR(g_edx), m, i0, (int *)ADDR(kept), &t);
-
-    g_flag_k = FK_ADD;
-    g_flag_a = e - 0x4C;
-    g_flag_b = 0x4C;
-    g_flag_cf = g_flag_a + 0x4C < g_flag_a;
-    if (n == 1) {
-        /* sub esp, 0x4c; push ebx; push ebp; then straight back. */
-        MEM32(e - 0x50) = g_ebx;
-        MEM32(e - 0x54) = g_ebp;
-        g_eax = kept;
-        g_esp = e + 4;
-        return;
-    }
-
-    const uint32_t f = e - 0x5C;
-    MEM32(f + 0x00) = g_edi;
-    MEM32(f + 0x04) = g_esi;
-    MEM32(f + 0x08) = g_ebp;
-    MEM32(f + 0x0C) = g_ebx;
-    MEMF(f + 0x10) = t.centroid_x;
-    if (n >= 3)
-        MEMF(f + 0x14) = t.sum_y;
-    MEM32(f + 0x18) = m > 1 ? (uint32_t)m : 1;
-    for (int i = 0; i < n; ++i) {
-        MEM32(f + 0x1C + 4 * i) = (uint32_t)t.available[i];
-        MEMF(f + 0x3C + 4 * i) = t.angle[i];
-    }
-    if (t.has_last)
-        MEMF(e + 4) = t.last;
-
-    g_eax = m > 1 ? (uint32_t)m : 1;
-    g_ecx = (uint32_t)m;
-    if (m > 1)
-        g_edx = (uint32_t)t.chosen;
     g_esp = e + 4;
 }

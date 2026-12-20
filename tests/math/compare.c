@@ -25,7 +25,7 @@ static void observe_box_axis(unsigned code, uint32_t frame)
 #include "lifted.inc"
 
 /* The lifted code addresses memory by 32-bit offsets. */
-enum { STACK = 0x1000, LEFT = 0x2000, RIGHT = 0x2100, OUT = 0x2200 };
+enum { STACK = 0x1000, STACK_BELOW = 896, LEFT = 0x2000, RIGHT = 0x2100, OUT = 0x2200 };
 static _Alignas(16) unsigned char memory[0x904000];
 ptrdiff_t g_mem_base;
 RECOMP_TLS RecompCpu g_cpu;
@@ -115,8 +115,8 @@ static void compare_bytes(const char *name, int n, const char *region,
 static void check_adapter(const char *name, int n, void (*lift)(void), void (*adapter)(void),
                           uint32_t object, size_t size)
 {
-    enum { FREE_HEAD = 0x69d2fc, STACK_BYTES = 448 };
-    unsigned char *stack = memory + STACK - 384;
+    enum { FREE_HEAD = 0x69d2fc, STACK_BYTES = STACK_BELOW + 64 };
+    unsigned char *stack = memory + STACK - STACK_BELOW;
     unsigned char before[0x4000], after[0x4000], saved[STACK_BYTES], expected_stack[STACK_BYTES];
     if (size > sizeof before) abort();
     const RecompCpu entry = g_cpu;

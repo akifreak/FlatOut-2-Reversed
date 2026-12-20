@@ -36,9 +36,9 @@ changes as patches in [tools/recomp/patches/](tools/recomp/patches/) (runtime), 
 - **HD texture pack** (optional): the game's textures upscaled 4x with an AI model and swapped in at run time, with 16x
   anisotropic filtering. You make it from your own game files with [tools/recomp/upscale/](tools/recomp/upscale/)
   (PyTorch and a GPU; about 21 GB at 4K).
-- **Readable source**: 90 game functions (3D math, rigid-body physics, joint solver, ray box test, wheel, tire forces, car model nodes, player motion, camera paths)
+- **Readable source**: 91 game functions (3D math, rigid-body physics, joint solver, ray box test, wheel, tire forces, car model nodes, player motion, camera paths)
   written in C11 under [src/](src/README.md). Each gives bit for bit the result of the lifted function, checked by
-  [tests/math/check.py](tests/math/check.py), and all 90 run in the game in place of their lifted twins.
+  [tests/math/check.py](tests/math/check.py), and all 91 run in the game in place of their lifted twins.
 
 Fullscreen preserves the selected aspect ratio with black bars when needed. Still open are frame pacing on more
 setups, more hand testing of pad and audio, and a full session on Windows. Display mode and antialiasing apply after a restart.
@@ -100,8 +100,8 @@ A goal is checked when it is done and tested in the game.
 <!-- progress:begin -->
 | | Progress | Done |
 |---|---|---|
-| Readable C, by code size | `█░░░░░░░░░░░░░░░░░░░░░░░░░░░░░` | 1.7 % (34 of 2,091 KB) |
-| Readable C, by function | `█░░░░░░░░░░░░░░░░░░░░░░░░░░░░░` | 1.2 % (90 of 7,818) |
+| Readable C, by code size | `█░░░░░░░░░░░░░░░░░░░░░░░░░░░░░` | 2.1 % (44 of 2,091 KB) |
+| Readable C, by function | `█░░░░░░░░░░░░░░░░░░░░░░░░░░░░░` | 1.2 % (91 of 7,818) |
 | Named (Ghidra database) | `████████░░░░░░░░░░░░░░░░░░░░░░` | 28.3 % (2,213 of 7,818) |
 <!-- progress:end -->
 
@@ -204,7 +204,7 @@ The standalone `python3 tests/math/check.py --lift` runs the same comparison wit
 
 | Path | What |
 |---|---|
-| [src/](src/README.md) | The readable C11 source of 90 game functions |
+| [src/](src/README.md) | The readable C11 source of 91 game functions |
 | [tests/math/](tests/math) | Tests for it, with a bit-exact comparison against the lift |
 | [CMakeLists.txt](CMakeLists.txt) | CMake build of `src/`, the guest adapters, the runtime and tests |
 | [tools/recomp/](tools/recomp) | Lift, build and run scripts, the patches, hooks and lift patches, the DXVK additions, the texture-pack tools |

@@ -175,6 +175,12 @@ static void compare_contact_axis(int n, const float a[6], const float ta[16],
         tb = rotated;
     }
     reset_guest(ta, tb);
+    g_esp += 4 * (n % 4);
+    g_ebp = 0xbad0faceu;
+    g_esi = 0x92345678u;
+    g_edi = 0x89abcdefu;
+    g_ebx = 0x76543210u;
+    memset(memory + STACK - STACK_BELOW, n & 255, STACK_BELOW);
     g_ecx = OUT;
     g_eax = OUT + 24;
     memcpy(memory + g_ecx, a, 24);
@@ -183,10 +189,11 @@ static void compare_contact_axis(int n, const float a[6], const float ta[16],
     MEM32(g_esp + 4) = LEFT;
     MEM32(g_esp + 8) = RIGHT;
     enum { CONTACTS = OUT + 0x100 };
+    memset(memory + CONTACTS, 0xa5, 8 * 56);
     MEM32(g_esp + 12) = CONTACTS;
     MEM32(g_esp + 16) = 1 + n % 8;
     observed_code = 0;
-    sub_00566C40();
+    check_adapter("box collider", n, sub_00566C40, __wrap_sub_00566C40, LEFT, CONTACTS + 8*56 - LEFT);
     const Fo2ContactAxis axis = fo2_box_contact_axis(a, ta, b, tb);
     if ((unsigned)axis.code != observed_code) {
         fprintf(stderr, "box contact axis case %d: C %d, lift %u\n", n, axis.code, observed_code);

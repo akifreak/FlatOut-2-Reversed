@@ -22,11 +22,6 @@ typedef struct {
     float position[3], normal[3], depth;
 } Fo2BoxContact;
 
-/* For an edge pair (axis.code >= 8), return the midpoint between
- * the closest points. Contact normals point from B toward A. */
-Fo2BoxContact fo2_edge_contact(const float a[6], const float ta[16],
-                               const float b[6], const float tb[16], Fo2ContactAxis axis);
-
 /* 0x00566C40. Generate contacts in the order used by the game.
  * The caller requests at least one contact. */
 int fo2_box_contacts(const float a[6], const float ta[16], const float b[6], const float tb[16],
@@ -35,7 +30,7 @@ int fo2_box_contacts(const float a[6], const float ta[16], const float b[6], con
 /* Intermediate writes needed by the guest adapter. */
 typedef struct {
     float scratch[16];
-    int scratch_count;
+    int scratch_count, output_count;
     int side, next_inside, remaining, crossing;
     float bound;
 } Fo2ClipTerms;

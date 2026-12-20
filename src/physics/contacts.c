@@ -1,4 +1,4 @@
-#include "physics/contacts.h"
+#include "physics/box_terms.h"
 
 #include "math/basis.h"
 #include "math/transform.h"
@@ -25,10 +25,12 @@ static double edge_radius(const float *a, const float *b, const float *r, int i,
     return au + av + bp + bq;
 }
 
-Fo2ContactAxis fo2_box_contact_axis(const float a[6], const float ta[16],
-                                    const float b[6], const float tb[16])
+static Fo2ContactAxis contact_axis(const float a[6], const float ta[16], const float b[6],
+                                   const float tb[16], Fo2AxisTerms *t)
 {
-    float ca[3], cb[3], delta[3], local[3], rotation[16], magnitude[12];
+    float *ca = t->center[0], *cb = t->center[1], *delta = t->delta;
+    float *local = t->local[0], *rotation = t->rotation, *magnitude = t->magnitude;
+    t->faces = t->edges = t->winner = 0;
     fo2_transform_point(ca, ta, a);
     fo2_transform_point(cb, tb, b);
     for (int i = 0; i < 3; ++i)
@@ -38,39 +40,44 @@ Fo2ContactAxis fo2_box_contact_axis(const float a[6], const float ta[16],
         magnitude[i] = fabsf(rotation[i]);
 
     Fo2ContactAxis result = {0};
-    float best = -INFINITY;
+    t->best = -INFINITY;
     int flip = 0;
-    for (int face = 0; face < 6; ++face) {
-        const int i = face % 3;
-        const float *axis = (face < 3 ? ta : tb) + 4*i;
-        const float distance = project(delta, axis, 1);
-        float radius;
-        if (face < 3) {
-            local[i] = distance;
-            radius = a[3+i] + project(b+3, magnitude+i, 4);
-        } else {
-            radius = b[3+i] + project(a+3, magnitude+4*i, 1);
+    for (int group = 0; group < 2; ++group) {
+        /* All three projections and radii are ready before the first
+         * separating test of each box. */
+        const float *basis = group ? tb : ta;
+        for (int i = 0; i < 3; ++i) {
+            t->local[group][i] = project(delta, basis + 4*i, 1);
+            t->radius[i] = group ? b[3+i] + project(a+3, magnitude+4*i, 1)
+                                 : a[3+i] + project(b+3, magnitude+i, 4);
         }
-        const double gap = fabs((double)distance) - radius;
-        if (gap > 0)
-            return (Fo2ContactAxis){0};
-        if (gap > best) {
-            result.code = face + 1;
-            best = (float)gap;
-            flip = distance < 0;
-            memcpy(result.normal, axis, sizeof result.normal);
+        for (int i = 0; i < 3; ++i) {
+            ++t->faces;
+            const float distance = t->local[group][i];
+            const double gap = fabs((double)distance) - t->radius[i];
+            if (gap > 0)
+                return (Fo2ContactAxis){0};
+            if (gap > t->best) {
+                result.code = t->faces;
+                t->best = (float)gap;
+                flip = distance < 0;
+                memcpy(result.normal, basis + 4*i, sizeof result.normal);
+            }
         }
     }
 
     /* Apply the face preference once. Compare subsequent edges against
      * the normalized winner without applying the preference again. */
-    float threshold = best * 0.99f;
+    t->threshold = t->best * 0.99f;
     for (int i = 0; i < 3; ++i) {
         const int u = (i + 1) % 3, v = (i + 2) % 3;
         for (int j = 0; j < 3; ++j) {
             const float *r = rotation + 4*j;
             const double distance = (double)r[u] * local[v] - (double)r[v] * local[u];
             const double gap = fabs(distance) - edge_radius(a+3, b+3, magnitude, i, j);
+            ++t->edges;
+            t->distance = (float)distance;
+            t->gap = (float)gap;
             if (gap > 0)
                 return (Fo2ContactAxis){0};
 
@@ -80,12 +87,18 @@ Fo2ContactAxis fo2_box_contact_axis(const float a[6], const float ta[16],
             const double square = (double)r[k] * r[k];
             const double length = sqrt((i == 2 ? (float)square : square)
                                        + (double)(i == 2 ? r[1]*r[1] : r[2]*r[2]));
-            if (length <= 1e-19f || threshold * length >= (float)gap)
+            if (length <= 1e-19f || t->threshold * length >= t->gap)
                 continue;
-            best = threshold = (float)((float)gap / length);
+            t->best = (float)(t->gap / length);
+            /* The last pair has no subsequent threshold test. */
+            if (t->edges < 9)
+                t->threshold = t->best;
+            t->length = (float)length;
+            t->winner = t->edges;
             result.code = 8 + 4*i + j;
             flip = (float)distance < 0;
-            float cross[3] = {0};
+            float *cross = t->cross;
+            cross[i] = 0;
             cross[u] = -r[v];
             cross[v] = r[u];
             const float scale = 1.0f / (float)length;
@@ -96,8 +109,15 @@ Fo2ContactAxis fo2_box_contact_axis(const float a[6], const float ta[16],
     if (flip)
         for (int c = 0; c < 3; ++c)
             result.normal[c] = -result.normal[c];
-    result.depth = -best;
+    result.depth = -t->best;
     return result;
+}
+
+Fo2ContactAxis fo2_box_contact_axis(const float a[6], const float ta[16],
+                                    const float b[6], const float tb[16])
+{
+    Fo2AxisTerms t;
+    return contact_axis(a, ta, b, tb, &t);
 }
 
 /* Select a corner on the supporting edge of each box. The two
@@ -116,15 +136,15 @@ static void support_offset(float out[3], const float box[6], const float t[16],
         out[i] = project(corner, t+i, 4);
 }
 
-Fo2BoxContact fo2_edge_contact(const float a[6], const float ta[16],
-                               const float b[6], const float tb[16], Fo2ContactAxis axis)
+static Fo2BoxContact edge_contact(const float a[6], const float ta[16], const float b[6],
+                                  const float tb[16], Fo2BoxTerms *t)
 {
+    const Fo2ContactAxis axis = t->axis;
+    Fo2EdgeTerms *edge = &t->edge;
     const float *u = ta + 4*((axis.code - 8) / 4);
     const float *v = tb + 4*(axis.code & 3);
-    float ca[3], cb[3], pa[3], offset[3];
+    float *ca = t->axes.center[0], *cb = t->axes.center[1], pa[3], offset[3];
     double pb[3], delta[3];
-    fo2_transform_point(ca, ta, a);
-    fo2_transform_point(cb, tb, b);
     support_offset(pa, a, ta, axis.normal, 0);
     support_offset(offset, b, tb, axis.normal, 1);
     for (int i = 0; i < 3; ++i) {
@@ -138,11 +158,16 @@ Fo2BoxContact fo2_edge_contact(const float a[6], const float ta[16],
      * keep their original support points. */
     const double dot = (double)u[0]*v[0] + (double)u[1]*v[1] + (double)u[2]*v[2];
     const double det = 1 - dot * (float)dot;
+    edge->dot = (float)dot;
+    edge->determinant = det;
     double along_a = 0, along_b = 0;
     if (det > 1e-4f) {
         const float inverse = (float)(1 / det);
         const float da = (float)(delta[2]*u[2] + delta[0]*u[0] + delta[1]*u[1]);
         const float db = (float)-(delta[1]*v[1] + delta[0]*v[0] + delta[2]*v[2]);
+        edge->inverse = inverse;
+        edge->da = da;
+        edge->db = db;
         along_a = ((double)db * (float)dot + da) * inverse;
         along_b = ((double)da * (float)dot + db) * inverse;
     }
@@ -151,6 +176,9 @@ Fo2BoxContact fo2_edge_contact(const float a[6], const float ta[16],
         const float x = (float)(pa[i] + along_a*u[i]);
         const double y = pb[i] + along_b*v[i];
         const float sum = (float)(x + (i == 2 ? y : (float)y));
+        edge->first[i] = x;
+        edge->second[i] = i == 2 ? offset[i] : (float)y;
+        edge->sum[i] = sum;
         contact.position[i] = sum * 0.5f;
         contact.normal[i] = -axis.normal[i];
     }
@@ -165,22 +193,27 @@ static double face_dot(const float a[3], const float b[3])
 
 /* Reference and incident boxes are in that order, even when B won. */
 static int face_contacts(const float ref[6], const float tr[16], const float inc[6],
-                         const float ti[16], Fo2ContactAxis axis, int limit, Fo2BoxContact *out)
+                         const float ti[16], Fo2BoxTerms *t, int limit, Fo2BoxContact *out)
 {
+    const Fo2ContactAxis axis = t->axis;
+    Fo2FaceTerms *f = &t->face;
     const int face = (axis.code - 1) % 3;
-    float origin[3], center[3], normal[3], alignment[3];
-    fo2_transform_point(origin, tr, ref);
-    fo2_transform_point(center, ti, inc);
+    f->face = face;
+    const float *origin = t->axes.center[axis.code > 3];
+    float *center = f->center, *normal = f->normal, alignment[3];
+    memcpy(center, t->axes.center[axis.code <= 3], sizeof f->center);
     for (int k = 0; k < 3; ++k)
         normal[k] = axis.code <= 3 ? axis.normal[k] : -axis.normal[k];
     for (int k = 0; k < 3; ++k)
-        alignment[k] = fabsf(project(normal, ti + 4*k, 1));
+        f->alignment[k] = project(normal, ti + 4*k, 1);
+    for (int k = 0; k < 3; ++k)
+        alignment[k] = fabsf(f->alignment[k]);
     int opposite = alignment[1] > alignment[0] ? 1 : 0;
     if (alignment[2] >= alignment[opposite])
         opposite = 2;
 
     const float *inward = ti + 4*opposite;
-    const float shift = project(normal, inward, 1) < 0 ? inc[3+opposite] : -inc[3+opposite];
+    const float shift = f->alignment[opposite] < 0 ? inc[3+opposite] : -inc[3+opposite];
     for (int k = 0; k < 3; ++k) {
         double delta = (double)center[k] - origin[k];
         if (k == 1)
@@ -204,11 +237,23 @@ static int face_contacts(const float ref[6], const float tr[16], const float inc
         (float)(ux + vx + cx), (float)(uy + vy + cy),
         (float)(ux + cx - vx), (float)(uy + cy - vy)
     };
-    const float half[2] = {ref[3+x], ref[3+y]};
-    float clipped[16], points[8][3], depth[8];
-    const int count = fo2_clip_quad(half, quad, clipped, NULL);
-    if (!count)
+    f->u = u;
+    f->v = v;
+    f->cx = cx;
+    f->cy = cy;
+    f->half[0] = ref[3+x];
+    f->half[1] = ref[3+y];
+    memcpy(f->quad, quad, sizeof quad);
+    float *clipped = f->clipped, (*points)[3] = f->points, *depth = f->depth;
+    const int count = fo2_clip_quad(f->half, quad, clipped, &f->clip);
+    f->count = count;
+    if (!count) {
+        f->projection[0] = xu;
+        f->projection[1] = xv;
+        f->projection[2] = yu;
+        f->projection[3] = yv;
         return 0;
+    }
 
     /* Invert the projection. The first coordinate rounds to float
      * before the first offset is added, the other stays in double. */
@@ -216,31 +261,38 @@ static int face_contacts(const float ref[6], const float tr[16], const float inc
     const double inverse = 1.0 / det;
     const float a = (float)(xu*inverse), b = (float)(xv*inverse);
     const float c = (float)(yu*inverse), d = (float)(yv*inverse);
+    f->projection[0] = a;
+    f->projection[1] = b;
+    f->projection[2] = c;
+    f->projection[3] = d;
     int valid = 0;
     for (int i = 0; i < count; ++i) {
         const double dx = (double)clipped[2*i] - cx, dy = (double)clipped[2*i+1] - cy;
         const float du = (float)(d*dx - b*dy);
+        f->last_du = du;
+        f->slots = valid + 1;
         const double dv = a*dy - c*dx;
         for (int k = 0; k < 3; ++k) {
             const float partial = (float)(center[k] + (double)du*iu[k]);
             points[valid][k] = (float)(partial + dv*iv[k]);
         }
         const double penetration = ref[3+face] - face_dot(normal, points[valid]);
+        depth[valid] = (float)penetration;
         if (penetration >= 0) {
-            depth[valid] = (float)penetration;
             clipped[2*valid] = clipped[2*i];
             clipped[2*valid+1] = clipped[2*i+1];
             ++valid;
         }
     }
 
-    int kept[8];
+    f->valid = valid;
+    int *kept = f->kept;
     if (valid > limit) {
         int deepest = 0;
         for (int i = 1; i < valid; ++i)
             if (depth[i] > depth[deepest])
                 deepest = i;
-        fo2_cull_points(valid, clipped, limit, deepest, kept, NULL);
+        fo2_cull_points(valid, clipped, limit, deepest, kept, &f->cull);
     }
     const int written = valid > limit ? limit : valid;
     for (int i = 0; i < written; ++i) {
@@ -254,26 +306,33 @@ static int face_contacts(const float ref[6], const float tr[16], const float inc
     return written;
 }
 
+int fo2_box_contacts_with_terms(const float a[6], const float ta[16], const float b[6],
+                                const float tb[16], int limit, Fo2BoxContact out[8], Fo2BoxTerms *t)
+{
+    t->axis = contact_axis(a, ta, b, tb, &t->axes);
+    if (!t->axis.code)
+        return 0;
+    if (t->axis.code >= 8) {
+        out[0] = edge_contact(a, ta, b, tb, t);
+        return 1;
+    }
+    if (t->axis.code <= 3)
+        return face_contacts(a, ta, b, tb, t, limit, out);
+    return face_contacts(b, tb, a, ta, t, limit, out);
+}
+
 int fo2_box_contacts(const float a[6], const float ta[16], const float b[6], const float tb[16],
                      int limit, Fo2BoxContact out[8])
 {
-    const Fo2ContactAxis axis = fo2_box_contact_axis(a, ta, b, tb);
-    if (!axis.code)
-        return 0;
-    if (axis.code >= 8) {
-        out[0] = fo2_edge_contact(a, ta, b, tb, axis);
-        return 1;
-    }
-    if (axis.code <= 3)
-        return face_contacts(a, ta, b, tb, axis, limit, out);
-    return face_contacts(b, tb, a, ta, axis, limit, out);
+    Fo2BoxTerms t;
+    return fo2_box_contacts_with_terms(a, ta, b, tb, limit, out, &t);
 }
 
 int fo2_clip_quad(const float half[2], const float quad[8], float out[16], Fo2ClipTerms *terms)
 {
     Fo2ClipTerms local;
     Fo2ClipTerms *t = terms ? terms : &local;
-    t->scratch_count = 0;
+    t->scratch_count = t->output_count = 0;
     t->remaining = 0;
     const float *src = quad;
     int count = 4;
@@ -311,6 +370,8 @@ int fo2_clip_quad(const float half[2], const float quad[8], float out[16], Fo2Cl
         }
         if (!lower && written > t->scratch_count)
             t->scratch_count = written;
+        if (lower && written > t->output_count)
+            t->output_count = written;
         if (written == 8) {
             if (!lower)
                 memcpy(out, dst, 16 * sizeof(float));
