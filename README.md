@@ -54,8 +54,8 @@ A goal is checked when it is done and tested in the game.
   remembered), so a game can be joined across subnets, over a VPN or when the broadcast search finds nothing.
   Hosting shows the address and port to give the others.
 - [ ] **Pads that work, with full mapping**: every pad SDL3 knows works without setup (Xbox, PlayStation, Switch,
-  8BitDo and generic DirectInput pads), pads plugged in while the game runs are picked up, and each player in a
-  split or LAN session gets the pad they press a button on. Every action can be put on any button or axis in the
+  8BitDo and generic DirectInput pads), pads plugged in while the game runs are picked up, and with several pads
+  connected the game uses the one a button is pressed on. Every action can be put on any button or axis in the
   options menu, with a picture of the pad that shows what each button does. Saved per pad type, with a reset to
   the defaults. Any menu screen can be used with the pad alone, so no pad gets stuck behind the UI.
 - [ ] **Keyboard mapping**: every action can be put on any key, in the options menu, as a list. Saved, with a
