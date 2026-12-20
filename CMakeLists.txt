@@ -80,6 +80,7 @@ if(FO2_BUILD_TESTS)
 
     find_package(Python3 COMPONENTS Interpreter)
     if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+        add_test(NAME test_launcher COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/runtime/test_launcher.sh)
         add_test(NAME test_build_inputs
                  COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/math/test_build_inputs.sh ${CMAKE_C_COMPILER})
         find_program(FO2_NINJA ninja HINTS "${CMAKE_CURRENT_SOURCE_DIR}/.venv/bin")

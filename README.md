@@ -88,6 +88,9 @@ FO2_GAME_DIR="$GAME" tools/recomp/build.sh    # DXVK, a VP3-only FFmpeg, the run
 tools/recomp/run.sh "$GAME"               # runs it in build/run/; the game folder is never written
 ```
 
+`run.sh` and `smoke.sh` also accept `FO2_GAME_DIR` when no game directory is passed. Set `FO2_RUN_DIR` on
+`run.sh` to keep a separate working directory and Savegame for another installation.
+
 The Windows build is `tools/recomp/build-win64.sh` (cross-build with [llvm-mingw](https://github.com/mstorsjo/llvm-mingw)
 on Linux, `MINGW` points at it) and produces `build/win64/FlatOut2/`. On Windows itself, run
 `tools/recomp/win64/setup-windows-host.sh` once in Git Bash to fetch the toolchain. `tools/recomp/run-win.ps1` runs the

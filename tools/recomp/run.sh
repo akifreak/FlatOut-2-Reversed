@@ -6,6 +6,7 @@
 #
 # The game runs in build/run/: gamedata/ links to every file of the game dir, Savegame/ is real and local,
 # so the install under assets/ is never written. Log: build/run/log.txt.
+# FO2_GAME_DIR overrides the default game directory. A positional path takes precedence.
 # FO2_RUN_DIR selects a separate working directory and Savegame for automated runs.
 # Env: FO2_RENDER (forces the render size; default: the game's setting), and any FO2_* / NFSU2_* variable of
 #      upstream's README.
@@ -15,7 +16,7 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
-game="$root/assets/FlatOut2"
+game=${FO2_GAME_DIR:-$root/assets/FlatOut2}
 if [[ ${1:-} && $1 != -- ]]; then game=$1; shift; fi
 [[ ${1:-} == -- ]] && shift || true
 bin=$root/build/fo2.x86_64
@@ -32,14 +33,38 @@ if [[ ${FO2_WINE:-} == 1 ]]; then
 fi
 [[ -f $bin ]] || { echo "no $bin: run tools/recomp/build.sh" >&2; exit 1; }
 
+[[ -d $game ]] || { echo "Missing game directory: $game" >&2; exit 1; }
+game=$(realpath -- "$game")
+run=$(realpath -m -- "$run")
+data=$(realpath -m -- "$run/gamedata")
+if [[ $run/ == "${game%/}/"* || $game/ == "${data%/}/"* || $data/ == "${game%/}/"* ]]; then
+    echo "Game directory and launch output overlap: $game, $run/gamedata" >&2
+    exit 1
+fi
+
 # Hard links, not symlinks: the runtime refuses a symlink that leaves its data root ("Guest symlink leaves
 # data root"). Same filesystem as assets/, so no space is used; otherwise a reflink or plain copy.
+shopt -s nullglob
 mkdir -p "$run/gamedata/Savegame"
 link_tree() {   # <src dir> <dst dir>
-    local f name
+    local f name target parent
+    local ancestors=("${ancestors[@]}" "$1")
     for f in "$1"/*; do
-        name=$(basename "$f")
-        [[ $name == Savegame ]] && continue
+        name=${f##*/}
+        [[ ${name,,} == savegame ]] && continue
+        if [[ -L $f && -d $f ]]; then
+            target=$(realpath -- "$f")
+            if [[ $target/ == "${data%/}/"* || $data/ == "${target%/}/"* ]]; then
+                echo "Game directory link and launch output overlap: $f" >&2
+                return 1
+            fi
+            for parent in "${ancestors[@]}"; do
+                if [[ $target -ef $parent ]]; then
+                    echo "Recursive game directory link: $f" >&2
+                    return 1
+                fi
+            done
+        fi
         [[ -L $2/$name ]] && rm -f "$2/$name"   # symlinks from an earlier version of this script
         if [[ -d $f ]]; then mkdir -p "$2/$name"; link_tree "$f" "$2/$name"
         elif [[ ! -e $2/$name ]]; then ln "$f" "$2/$name" 2>/dev/null || cp --reflink=auto "$f" "$2/$name"

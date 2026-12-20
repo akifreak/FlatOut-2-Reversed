@@ -9,7 +9,7 @@ case $platform in
     win64) export FO2_WINE=1 ;;
     *) echo "usage: $0 [linux|win64] [game directory]" >&2; exit 2 ;;
 esac
-game=${2:-$root/assets/FlatOut2}
+game=${2:-${FO2_GAME_DIR:-$root/assets/FlatOut2}}
 [[ -f $game/data.bfs ]] || { echo "Missing $game/data.bfs" >&2; exit 1; }
 command -v gamescope >/dev/null || { echo "Install Gamescope to run this test" >&2; exit 1; }
 
