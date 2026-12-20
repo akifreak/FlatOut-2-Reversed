@@ -57,7 +57,7 @@ pad and audio, a full session on Windows. Display mode and antialiasing apply af
 - The game as readable source: functions named and understood, rewritten in C11 one subsystem at a time, each rewrite
   replacing its lifted twin while the game plays the same. 2,213 of 7,818 functions have a name so far.
 - CMake as the build system for Linux and Windows, in place of the shell scripts: the readable source and its tests
-  first, then the runtime and the lifted code.
+  are done, the runtime and the lifted code follow.
 - Tests for every rewritten subsystem, bit for bit against the lift.
 
 ## Building
@@ -93,12 +93,15 @@ on Linux, `MINGW` points at it) and produces `build/win64/FlatOut2/`. On Windows
 `tools/recomp/win64/setup-windows-host.sh` once in Git Bash to fetch the toolchain. `tools/recomp/run-win.ps1` runs the
 result and `tools/recomp/package-win.ps1` packs it into a zip.
 
-The tests of the readable source need only Python 3 and a C compiler; `--lift` also needs the lift:
+The readable source and its tests build with CMake (3.21 or newer, any C11 compiler):
 
 ```sh
-python3 tests/math/check.py
-python3 tests/math/check.py --lift
+cmake --preset default && cmake --build --preset default && ctest --preset default
+cmake --preset sanitize && cmake --build --preset sanitize && ctest --preset sanitize   # with ASan and UBSan
 ```
+
+`python3 tests/math/check.py --lift` additionally compares every function with its lifted twin, bit for bit, and needs
+the lift from `lift.sh`.
 
 ## Repository layout
 
@@ -106,6 +109,7 @@ python3 tests/math/check.py --lift
 |---|---|
 | [src/](src/README.md) | The readable C11 source of 74 game functions (documented in German) |
 | [tests/math/](tests/math) | Tests for it, with a bit-exact comparison against the lift |
+| [CMakeLists.txt](CMakeLists.txt) | CMake build of `src/` and its tests |
 | [tools/recomp/](tools/recomp) | Lift, build and run scripts, the patches, hooks and lift patches, the DXVK additions, the texture-pack tools |
 | [tools/bfstool/](tools/bfstool/VENDORED.md) | `.bfs` archive tool with write support |
 | [external/](external) | The submodules listed above |

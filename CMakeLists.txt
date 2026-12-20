@@ -1,0 +1,55 @@
+cmake_minimum_required(VERSION 3.21)
+project(FlatOut2Recomp LANGUAGES C)
+
+# The readable source of FlatOut 2 (src/) and its tests (tests/math/). The runtime and the lifted
+# game are still built by tools/recomp/build.sh and build-win64.sh.
+
+option(FO2_WERROR "Treat warnings as errors" ON)
+option(FO2_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+option(FO2_BUILD_TESTS "Build the tests" ON)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release)
+endif()
+
+# The functions match the game bit for bit: no fused multiply-add, no errno side channel.
+set(fo2_flags -ffp-contract=off -fno-math-errno)
+set(fo2_warnings -Wall -Wextra -pedantic)
+if(FO2_WERROR)
+    list(APPEND fo2_warnings -Werror)
+endif()
+if(FO2_SANITIZE)
+    set(fo2_sanitize -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
+endif()
+
+file(GLOB fo2_sources CONFIGURE_DEPENDS src/*/*.c)
+add_library(fo2_readable STATIC ${fo2_sources})
+target_include_directories(fo2_readable PUBLIC src)
+target_compile_options(fo2_readable PRIVATE ${fo2_flags} ${fo2_warnings} ${fo2_sanitize})
+target_link_options(fo2_readable PUBLIC ${fo2_sanitize})
+if(NOT WIN32)
+    target_link_libraries(fo2_readable PUBLIC m)
+endif()
+
+if(FO2_BUILD_TESTS)
+    enable_testing()
+    file(GLOB fo2_tests CONFIGURE_DEPENDS tests/math/test_*.c)
+    foreach(test_source IN LISTS fo2_tests)
+        get_filename_component(test_name ${test_source} NAME_WE)
+        add_executable(${test_name} ${test_source})
+        target_link_libraries(${test_name} PRIVATE fo2_readable)
+        target_compile_options(${test_name} PRIVATE ${fo2_flags} ${fo2_warnings} ${fo2_sanitize})
+        # The tests use assert(): keep it on in every build type.
+        target_compile_options(${test_name} PRIVATE -UNDEBUG)
+        add_test(NAME ${test_name} COMMAND ${test_name})
+    endforeach()
+
+    find_package(Python3 COMPONENTS Interpreter)
+    if(Python3_FOUND)
+        add_test(NAME test_readable_guest
+                 COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/math/test_readable_guest.py)
+    endif()
+endif()
