@@ -12,7 +12,9 @@ extern "C" {
  * at 0x0044D7B0 embeds the rigid body and points it at the inertia below.
  * Guest references remain 32-bit. Unidentified fields retain their offsets. */
 typedef struct {
-    uint8_t unknown_000[0x104];
+    uint8_t unknown_000[0x40];
+    float transform[16]; /* the wheel's pose in vehicle space, copied to its scene node */
+    uint8_t unknown_080[0x84];
     float moment_of_inertia, inverse_moment_of_inertia;
     uint8_t unknown_10c[0x10];
     float angular_speed, unknown_120;

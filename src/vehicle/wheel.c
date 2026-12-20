@@ -6,6 +6,7 @@
 #include <stddef.h>
 #include <string.h>
 
+_Static_assert(offsetof(Fo2Wheel, transform) == 0x40, "wheel transform");
 _Static_assert(offsetof(Fo2Wheel, body) == 0x130, "wheel rigid body");
 _Static_assert(offsetof(Fo2Wheel, inertia) == 0x2A0, "wheel inertia");
 _Static_assert(offsetof(Fo2Wheel, spin_angle) == 0x32C, "wheel spin angle");

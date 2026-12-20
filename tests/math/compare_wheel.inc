@@ -9,7 +9,9 @@ static void fill_wheel(Fo2Wheel *wheel, int n)
     float *f = (float *)wheel;
     for (size_t i = 0; i < sizeof *wheel / sizeof *f; ++i) {
         state = state * 1664525u + 1013904223u;
-        f[i] = ldexpf((float)((int)(state >> 8) - 0x800000) * 0x1p-23f, (int)(state & 15) - 6);
+        /* Exponent from the high bits: the low bits repeat every 16 steps. */
+        f[i] = ldexpf((float)((int)((state >> 4) & 0xffffff) - 0x800000) * 0x1p-23f,
+                      (int)(state >> 28) - 6);
     }
 }
 

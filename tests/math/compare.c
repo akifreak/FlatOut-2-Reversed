@@ -107,7 +107,7 @@ static void check_adapter(const char *name, int n, void (*lift)(void), void (*ad
 {
     enum { FREE_HEAD = 0x69d2fc, STACK_BYTES = 448 };
     unsigned char *stack = memory + STACK - 384;
-    unsigned char before[0x1200], after[0x1200], saved[STACK_BYTES], expected_stack[STACK_BYTES];
+    unsigned char before[0x4000], after[0x4000], saved[STACK_BYTES], expected_stack[STACK_BYTES];
     if (size > sizeof before) abort();
     const RecompCpu entry = g_cpu;
     const uint32_t head = MEM32(FREE_HEAD);
@@ -182,6 +182,7 @@ static void check_product(const char *name, int n, void (*lift)(void), void (*ad
 #include "compare_solver.inc"
 #include "compare_sweep.inc"
 #include "compare_triangles.inc"
+#include "compare_vehicle.inc"
 #include "compare_wheel.inc"
 
 static void compare_physics_adapters(int n, const float left[16], const float right[16])
@@ -282,6 +283,7 @@ int main(void)
         compare_sweep(n, left, right);
         compare_triangles(n, left, right);
         compare_triangle_blocks(n, left, right);
+        compare_vehicle(n, left, right);
         compare_wheel(n, left, right);
         compare_physics_adapters(n, left, right);
         compare_interpolation(n, left, right);

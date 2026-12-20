@@ -1,9 +1,9 @@
 # Readable game code
 
-This directory holds 81 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
-[math/](math/), the rigid-body physics under [physics/](physics/), the wheel under
+This directory holds 82 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
+[math/](math/), the rigid-body physics under [physics/](physics/), the wheel and the car model under
 [vehicle/](vehicle/) and the camera paths under [camera/](camera/). For the same inputs, every function returns a bit-exact copy of
-the result of the generated code in `build/gen/`. The tests check this. All 81 functions
+the result of the generated code in `build/gen/`. The tests check this. All 82 functions
 replace their generated twin in the game.
 The generated code serves as the reference
 and can be overwritten by any new run of `lift.sh`.
@@ -67,6 +67,7 @@ names its address in the comment above it.
 | [sweep.c](physics/sweep.c) | 8 | `0x0056D6D0`–`0x0056F060` | Sorted lists for finding nearby objects quickly |
 | [solver.c](physics/solver.c) | 8 | `0x005720A0`–`0x00572E60` | The solver's system of equations and its helper calculations |
 | [wheel.c](vehicle/wheel.c) | 4 | `0x0044D940`–`0x0044DFA0` | Wheel: setup, reset, rotation, gravity |
+| [nodes.c](vehicle/nodes.c) | 1 | `0x0043D200` | Move the car model's nodes after the physics step |
 | [path.c](camera/path.c) | 7 | `0x004CF710`–`0x004D0ED0` | Camera paths: position, target and field of view along keyframes |
 
 [handling.h](vehicle/handling.h) also describes the vehicle values the game reads
@@ -75,7 +76,7 @@ from the handling files. Fields whose meaning is still unclear are named
 
 ## Linked into the game
 
-Linux and Windows link in the 81 functions from
+Linux and Windows link in the 82 functions from
 [readable_targets.sh](../tools/recomp/readable_targets.sh). The adapters in
 [rotation_guest.c](../tools/recomp/rotation_guest.c),
 [matrix_guest.c](../tools/recomp/matrix_guest.c),
@@ -84,7 +85,8 @@ Linux and Windows link in the 81 functions from
 [solver_guest.c](../tools/recomp/solver_guest.c),
 [sweep_guest.c](../tools/recomp/sweep_guest.c),
 [triangle_guest.c](../tools/recomp/triangle_guest.c),
-[constraint_guest.c](../tools/recomp/constraint_guest.c) and
+[constraint_guest.c](../tools/recomp/constraint_guest.c),
+[vehicle_guest.c](../tools/recomp/vehicle_guest.c) and
 [camera_guest.c](../tools/recomp/camera_guest.c) take over the game's registers,
 call the C function and restore the expected state on return.
 
@@ -98,6 +100,7 @@ keep using the complete files from `build/gen/`.
 | --- | --- |
 | `0x0044D940`, `0x0044DB20` | `fo2_wheel_setup`, `fo2_wheel_update_rotation` |
 | `0x0044DBF0`, `0x0044DFA0` | `fo2_wheel_reset`, `fo2_wheel_apply_gravity` |
+| `0x0043D200` | `fo2_vehicle_update_nodes` |
 | `0x004CF710`, `0x004D0950` | `fo2_path_point_in_frame` |
 | `0x004CFC90`, `0x004D0630` | `fo2_path_point` |
 | `0x004D0070` | `fo2_path_offset_key_in_frame` |
@@ -187,6 +190,29 @@ at a time. Along the way it rounds some intermediate values to float and
 others not, depending on whether they stay in a register. The C code follows this
 pattern step by step; otherwise the results would not be bit-exact.
 
+## The car model after the physics step
+
+Once per frame and car, [nodes.c](vehicle/nodes.c) moves the parts of the car model that
+follow the physics. Ghidra calls the function `CreateMatrix_ModelViewMaybe`, but it builds
+no view matrix. A part of the model is a scene node with its local transform at +0x40.
+`fo2_vehicle_update_nodes` does the following:
+
+- Each wheel node takes its wheel's pose, which the wheel keeps at +0x40.
+- For each wheel the vehicle records two heights as ratios, one against a link node and
+  one against an arm node.
+- An axle node per axle lies along the line between its two wheels and tilts with their
+  height difference.
+- A spinning part turns about the car's length, one turn every 255 frames, driven by the
+  frame counter of the PlayerHost.
+- A point that the vehicle reads from a record at +0x26C is moved into world space.
+
+In a test race with eight cars the function ran 17,880 times, eight times per frame. For the
+rebuild this is the place where the car model gets its transforms each frame. Motion vectors
+would need the previous frame's transforms from here.
+
+The node fields have names by what the code does with them, not by what they show in the car
+model. What the link and arm nodes are, and which part spins, is still open.
+
 ## The camera paths
 
 Some of the game's cameras fly along keyframes: [path.c](camera/path.c) holds the code that
@@ -202,8 +228,9 @@ camera's position or the spot it looks at. `fo2_path_fov` moves the field of vie
 degrees and returned in radians. `fo2_path_point_in_frame` first moves every key by a matrix
 that the camera manager (pointer at `0x008E8424`) holds, so that the path can follow a car.
 `fo2_path_key_in_frame` and `fo2_path_offset_key_in_frame` return a single key that way,
-without a curve. In a test race the first three run about 2,200 times each, once per frame
-of the camera that uses them. Which cameras use the other four is still open.
+without a curve. In a test race the first three run on every frame, as often as the cars
+are updated, so the race camera itself moves along such a path. Which cameras use the
+other four is still open.
 
 The game writes the curve out for each axis, and the three axes round differently: X keeps
 its halved neighbours in an x87 register, Y and Z store them as floats first. The two point
@@ -256,8 +283,8 @@ addresses into a temporary directory and compiles them with the recomp's x87
 macros. The constants and tables from the EXE serve as the game's memory.
 [compare.c](../tests/math/compare.c) and the `compare_*.inc` files pass the
 inputs through the original registers and the stack and compare the results
-bitwise: 10,000 reproducible input sets, 1,070,008 comparisons in total. On top of that
-come 997,500 checks of the 81 adapters for registers, flags, stack and x87 state.
+bitwise: 10,000 reproducible input sets, 1,080,008 comparisons in total. On top of that
+come 1,007,500 checks of the 82 adapters for registers, flags, stack and x87 state.
 
 The tests compare finite inputs against the local recomp, not against the
 original Windows EXE at runtime. A linked-in function must therefore
