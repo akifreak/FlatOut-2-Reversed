@@ -1344,3 +1344,15 @@ Removing a patch or restoring older source files now invalidates the cache. Edit
 `patches/pcrecomp/` leaves it alone. Both build scripts stage patch application under `build/` before
 replacing `build/src`. A failed patch leaves the last working source tree available. Identical files retain
 their timestamps so unrelated objects do not need recompiling.
+
+## Fullscreen transitions and SDL window queries (patch 0034)
+
+The main thread now publishes the SDL window's pixel dimensions as one atomic value at creation
+and on `SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED`. It also resolves the Win32 window handle at creation.
+The presentation bridge reads the cached values. A back buffer change while fullscreen stays pending
+until the first windowed frame, so the window takes the right aspect after F11 or Alt+Enter.
+
+`NFSU2_KEY_SCRIPT` accepts `f11` alongside `f3` and `f12`. Checked in headless Gamescope at 1280×800
+with a 1280×720 back buffer, `FO2_FULLSCREEN=1`, `NFSU2_KEY_SCRIPT='0;120:f11:20,270:f11:20'` and
+`NFSU2_TEST_QUIT=420`. Both Linux and Wine reported presentation sizes of 1280×800, 1088×612 and
+1280×800 in that order and exited cleanly.

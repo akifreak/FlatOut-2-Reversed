@@ -1,0 +1,39 @@
+--- a/runtime/host/main.cpp
++++ b/runtime/host/main.cpp
+@@ -440,2 +440,3 @@
+ extern "C" void nfsInstallCrashHandler();   // guest_runtime.cpp
++extern "C" void dxvkHostSetWindowPixels(int w, int h);
+ extern "C" bool dxvkHostTakeBackBufferSize(unsigned* w, unsigned* h);   // dxvk_host.cpp: the game's back buffer size, once changed
+@@ -817,5 +818,5 @@
+                     uint32_t scan = n == "enter" ? 0x1c : n == "esc" ? 0x01 : n == "up" ? 0xc8 : n == "down" ? 0xd0 :
+                                     n == "left" ? 0xcb : n == "right" ? 0xcd : n == "space" ? 0x39 : n == "tab" ? 0x0f :
+-                                    n == "f3" ? 0x100 : n == "f12" ? 0x101 :   // the window keys: sent as SDL events
++                                    n == "f3" ? 0x100 : n == "f12" ? 0x101 : n == "f11" ? 0x102 :   // the window keys: sent as SDL events
+                                     static_cast<uint32_t>(std::strtoul(name, nullptr, 16));
+                     v.push_back({f, scan, len});
+@@ -840,5 +841,5 @@
+                     held[i] = want;
+                     if (t.scan >= 0x100) {
+-                        if (want) { SDL_Event e{}; e.type = SDL_EVENT_KEY_DOWN; e.key.key = t.scan == 0x100 ? SDLK_F3 : SDLK_F12; e.key.down = true; SDL_PushEvent(&e); }
++                        if (want) { SDL_Event e{}; e.type = SDL_EVENT_KEY_DOWN; e.key.key = t.scan == 0x100 ? SDLK_F3 : t.scan == 0x102 ? SDLK_F11 : SDLK_F12; e.key.down = true; SDL_PushEvent(&e); }
+                     } else
+                     setGuestKey(t.scan, want);
+@@ -999,5 +1000,8 @@
+         {   // the game's back buffer changed (device creation / reset): the window takes its aspect and a fitting size
+             unsigned bw = 0, bh = 0;
+-            if (dxvkHostTakeBackBufferSize(&bw, &bh) && bw && bh && !(SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN)) {
++            // Keep the latest back buffer pending while fullscreen. The first
++            // windowed frame needs it to restore the correct aspect and size.
++            if (!(SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN) &&
++                dxvkHostTakeBackBufferSize(&bw, &bh) && bw && bh) {
+                 int w, h;
+                 fitWindow(bw, bh, config.screenWidth, config.screenHeight, w, h);
+@@ -1015,4 +1019,8 @@
+         while (SDL_PollEvent(&event)) {
+             switch (event.type) {
++                case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
++                    if (event.window.windowID == SDL_GetWindowID(g_window))
++                        dxvkHostSetWindowPixels(event.window.data1, event.window.data2);
++                    break;
+                 case SDL_EVENT_QUIT:
+                     g_running = false;

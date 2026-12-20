@@ -49,7 +49,8 @@ struct DxvkEnvironment {
 #endif
     }
 } g_dxvkEnvironment;
-std::atomic<void*> g_window{nullptr};
+std::atomic<HWND> g_window{nullptr};
+std::atomic<uint64_t> g_windowPixels{0};
 std::atomic<long> g_gameTid{0};
 std::atomic<uint64_t> g_waitNs[14];
 std::mutex g_csWaitMutex;
@@ -68,26 +69,34 @@ extern "C" bool dxvkHostTakeBackBufferSize(unsigned* w, unsigned* h) {
     return true;
 }
 
-extern "C" void dxvkAndroidSetWindow(void* window) { g_window = window; }
-// The window's size in pixels (the bridge letterboxes the picture into it, d3d9_bridge.cpp).
-extern "C" bool dxvkHostWindowPixels(unsigned* w, unsigned* h) {
-    void* window = g_window.load();
-    int pw = 0, ph = 0;
-    if (!window || !SDL_GetWindowSizeInPixels(static_cast<SDL_Window*>(window), &pw, &ph) || pw <= 0 || ph <= 0) return false;
-    *w = unsigned(pw); *h = unsigned(ph);
-    return true;
+// SDL window queries belong to the main thread. Publish both dimensions
+// together so the render thread sees one complete resize event.
+extern "C" void dxvkHostSetWindowPixels(int w, int h) {
+    g_windowPixels = w > 0 && h > 0 ? (uint64_t(w) << 32) | unsigned(h) : 0;
 }
-extern "C" HWND dxvkAndroidGetWindowHandle() {
-    void* window = g_window.load();
+
+extern "C" void dxvkAndroidSetWindow(void* window) {
+    auto* sdl = static_cast<SDL_Window*>(window);
+    int w = 0, h = 0;
+    if (sdl) SDL_GetWindowSizeInPixels(sdl, &w, &h);
+    dxvkHostSetWindowPixels(w, h);
 #if defined(_WIN32)
-    // DXVK's Win32 window system wants the real HWND of the SDL window
-    if (!window) return nullptr;
-    return static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(static_cast<SDL_Window*>(window)),
-                                                    SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
+    g_window = sdl ? static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(sdl),
+                            SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr)) : nullptr;
 #else
-    return static_cast<HWND>(window);   // DXVK's SDL3 window system takes the SDL_Window*
+    g_window = static_cast<HWND>(window);
 #endif
 }
+
+extern "C" bool dxvkHostWindowPixels(unsigned* w, unsigned* h) {
+    const uint64_t size = g_windowPixels.load();
+    if (!size) return false;
+    *w = unsigned(size >> 32);
+    *h = unsigned(size);
+    return true;
+}
+
+extern "C" HWND dxvkAndroidGetWindowHandle() { return g_window.load(); }
 
 #if defined(_WIN32)
 // DXVK's d3d9.dll, loaded from the exe's own folder by full path: the system has a d3d9.dll of its own, and
