@@ -245,7 +245,8 @@ no view matrix. A part of the model is a scene node with its local transform at 
   height difference.
 - A spinning part turns about the car's length, one turn every 255 frames, driven by the
   frame counter of the PlayerHost.
-- A point that the vehicle reads from a record at +0x26C is moved into world space.
+- The center of mass, which the rigid body keeps in its inertia record (`+0x26C` points to it), is moved into
+  world space.
 
 In a test race with eight cars the function ran 17,880 times, eight times per frame. For the
 rebuild this is the place where the car model gets its transforms each frame. Motion vectors

@@ -1,6 +1,6 @@
 #include "vehicle/nodes.h"
 
-/* A vehicle, its scene nodes and anchor record in one compared region, and
+/* A vehicle, its scene nodes and inertia record in one compared region, and
  * a PlayerHost for the frame counter. */
 enum { CAR = 0x14000, CAR_NODES = CAR + 0x2A00, CAR_NODE_SIZE = 0x80, CAR_ANCHOR = CAR + 0x3300,
        CAR_END = CAR + 0x3340, CAR_HOST = 0x18000 };
@@ -40,7 +40,7 @@ static void compare_vehicle(int n, const float left[16], const float right[16])
         memcpy(car->wheels[1].transform + 12, car->wheels[0].transform + 12, 8);
         memcpy(car->wheels[2].transform + 12, car->wheels[3].transform + 12, 8);
     }
-    car->anchor_record = CAR_ANCHOR - 8;
+    car->body.inertia_address = CAR_ANCHOR - 8;
     car->spinner = n % 5 - 1; /* -1 (none) to 3 */
     for (int i = 0; i < 4; ++i)
         MEM32(CAR + 0x1BB8 + 4 * i) = i == 2 ? 0 : CAR_NODES + 15 * CAR_NODE_SIZE;
@@ -66,7 +66,7 @@ static void compare_vehicle(int n, const float left[16], const float right[16])
     static unsigned char copy[CAR_END - CAR];
     memcpy(copy, before, sizeof copy);
     Fo2Vehicle *mine = (Fo2Vehicle *)copy;
-    Fo2VehicleNodes nodes = {.anchor = (const float *)(copy + CAR_ANCHOR - CAR)};
+    Fo2VehicleNodes nodes = {.center_of_mass = (const float *)(copy + CAR_ANCHOR - CAR)};
     for (int i = 0; i < 15; ++i) {
         const uint32_t address = *(uint32_t *)(copy + ((unsigned char *)fields[i] - (memory + CAR)));
         Fo2SceneNode *node = address ? (Fo2SceneNode *)(copy + (address - CAR)) : NULL;

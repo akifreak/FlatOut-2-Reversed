@@ -24,7 +24,8 @@ void __wrap_sub_0043D200(void)
 {
     const uint32_t e = g_esp, address = MEM32(e + 4);
     Fo2Vehicle *vehicle = (Fo2Vehicle *)ADDR(address);
-    Fo2VehicleNodes nodes = {.anchor = (const float *)ADDR(vehicle->anchor_record + 8)};
+    const uint32_t center = vehicle->body.inertia_address + offsetof(Fo2BodyInertia, center);
+    Fo2VehicleNodes nodes = {.center_of_mass = (const float *)ADDR(center)};
     for (int k = 0; k < 4; ++k) {
         nodes.wheel[k] = node_at(vehicle->wheel_nodes[k]);
         nodes.arm[k] = node_at(vehicle->arm_nodes[k]);
@@ -40,7 +41,7 @@ void __wrap_sub_0043D200(void)
 
     /* ECX ends with the last link pointer loaded after a wheel node copy,
      * unless an axle node or the spinner sets it later. */
-    uint32_t ecx = vehicle->anchor_record + 8;
+    uint32_t ecx = center;
     for (int k = 0; k < 4; ++k)
         if (nodes.wheel[k])
             ecx = vehicle->link_nodes[k];
@@ -52,9 +53,9 @@ void __wrap_sub_0043D200(void)
     MEM32(a - 0x58) = g_ebx;
     MEM32(a - 0x5c) = g_esi;
     MEM32(a - 0x60) = g_edi;
-    MEM32(a - 0x4c) = address + offsetof(Fo2Vehicle, anchor);
-    MEM32(a - 0x48) = address + offsetof(Fo2Vehicle, world);
-    MEM32(a - 0x44) = vehicle->anchor_record + 8;
+    MEM32(a - 0x4c) = address + offsetof(Fo2Vehicle, center_of_mass);
+    MEM32(a - 0x48) = address + offsetof(Fo2Vehicle, body.transform);
+    MEM32(a - 0x44) = center;
     for (int i = 0; i < 2; ++i) {
         const uint32_t axle = vehicle->axle_nodes[i];
         if (!axle)

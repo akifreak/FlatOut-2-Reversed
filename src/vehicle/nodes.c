@@ -6,15 +6,15 @@
 #include <string.h>
 
 _Static_assert(offsetof(Fo2SceneNode, transform) == 0x40, "node transform");
-_Static_assert(offsetof(Fo2Vehicle, world) == 0x1B0, "vehicle world matrix");
-_Static_assert(offsetof(Fo2Vehicle, anchor_record) == 0x26C, "vehicle anchor record");
+_Static_assert(offsetof(Fo2Vehicle, body) == 0x1B0, "vehicle body");
+_Static_assert(offsetof(Fo2Vehicle, body.velocity) == 0x280, "vehicle velocity");
 _Static_assert(offsetof(Fo2Vehicle, wheels) == 0xA00, "vehicle wheels");
 _Static_assert(offsetof(Fo2Vehicle, wheel_nodes) == 0x1988, "vehicle wheel nodes");
 _Static_assert(offsetof(Fo2Vehicle, link_ratios) == 0x19D0, "vehicle link ratios");
 _Static_assert(offsetof(Fo2Vehicle, axle_center_ratio) == 0x1A50, "vehicle axle ratio");
 _Static_assert(offsetof(Fo2Vehicle, spinner) == 0x1BB0, "vehicle spinner index");
-_Static_assert(offsetof(Fo2Vehicle, anchor_ready) == 0x2928, "vehicle anchor flag");
-_Static_assert(offsetof(Fo2Vehicle, anchor) == 0x292C, "vehicle anchor");
+_Static_assert(offsetof(Fo2Vehicle, center_of_mass_ready) == 0x2928, "vehicle center flag");
+_Static_assert(offsetof(Fo2Vehicle, center_of_mass) == 0x292C, "vehicle center of mass");
 
 static double height(const float transform[16])
 {
@@ -46,8 +46,8 @@ Fo2VehicleNodeTerms fo2_vehicle_update_nodes(Fo2Vehicle *vehicle, const Fo2Vehic
                                              uint32_t timer)
 {
     Fo2VehicleNodeTerms terms = {.spinner_cos = 0};
-    vehicle->anchor_ready = 1;
-    fo2_transform_point(vehicle->anchor, vehicle->world, nodes->anchor);
+    vehicle->center_of_mass_ready = 1;
+    fo2_transform_point(vehicle->center_of_mass, vehicle->body.transform, nodes->center_of_mass);
 
     for (int k = 0; k < 4; ++k) {
         const float *wheel = vehicle->wheels[k].transform;

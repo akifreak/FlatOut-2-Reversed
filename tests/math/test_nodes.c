@@ -20,9 +20,10 @@ int main(void)
     Fo2SceneNode wheel[4], axle[2], arm, link, center, spinner;
     memset(wheel, 0, sizeof wheel);
     const float anchor[3] = {1, 2, 3};
-    memset(car->world, 0, sizeof car->world);
-    car->world[0] = car->world[5] = car->world[10] = car->world[15] = 1;
-    car->world[12] = 10;
+    float *world = car->body.transform;
+    memset(world, 0, sizeof car->body.transform);
+    world[0] = world[5] = world[10] = world[15] = 1;
+    world[12] = 10;
     place_wheel(car, 0, -1, 0.25f);
     place_wheel(car, 1, 1, 0.25f);
     place_wheel(car, 2, 1, 0.5f);
@@ -41,11 +42,12 @@ int main(void)
     const Fo2VehicleNodes nodes = {
         .wheel = {&wheel[0], &wheel[1], &wheel[2], &wheel[3]},
         .axle_center = &center, .axle = {&axle[0], &axle[1]},
-        .arm = {&arm}, .link = {&link}, .spinner = &spinner, .anchor = anchor};
+        .arm = {&arm}, .link = {&link}, .spinner = &spinner, .center_of_mass = anchor};
     const Fo2VehicleNodeTerms terms = fo2_vehicle_update_nodes(car, &nodes, 0x100);
 
-    /* The anchor moves with the car; wheel nodes copy their wheel. */
-    assert(car->anchor_ready && car->anchor[0] == 11 && car->anchor[1] == 2 && car->anchor[2] == 3);
+    /* The center of mass moves with the car; wheel nodes copy their wheel. */
+    assert(car->center_of_mass_ready && car->center_of_mass[0] == 11 && car->center_of_mass[1] == 2 &&
+           car->center_of_mass[2] == 3);
     for (int k = 0; k < 4; ++k)
         assert(!memcmp(wheel[k].transform, car->wheels[k].transform, sizeof wheel[k].transform));
     /* (1 - 0.25 - 0.25) / 0.5 and (0.25 + 0.25) / 2 */

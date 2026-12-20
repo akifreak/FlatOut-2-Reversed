@@ -25,10 +25,8 @@ typedef struct {
  * hold 32-bit guest pointers, zero where the car model has no such node. */
 typedef struct {
     uint8_t unknown_0000[0x1b0];
-    float world[16];                /* 0x01B0 */
-    uint8_t unknown_01f0[0x7c];
-    uint32_t anchor_record;         /* 0x026C: a record with a point at +8 */
-    uint8_t unknown_0270[0x790];
+    Fo2RigidBody body;              /* 0x01B0: its transform is the car's pose in the world */
+    uint8_t unknown_0320[0x6e0];
     Fo2Wheel wheels[4];             /* 0x0A00 */
     uint8_t unknown_1880[0x108];
     uint32_t wheel_nodes[4];        /* 0x1988 */
@@ -43,15 +41,15 @@ typedef struct {
     uint8_t unknown_1a60[0x150];
     int32_t spinner;                /* 0x1BB0: index into the part nodes at 0x1BB8, or -1 */
     uint8_t unknown_1bb4[0xd74];
-    uint8_t anchor_ready;           /* 0x2928 */
+    uint8_t center_of_mass_ready;   /* 0x2928 */
     uint8_t unknown_2929[3];
-    float anchor[3];                /* 0x292C: the record's point in world space */
+    float center_of_mass[3];        /* 0x292C: in world space */
 } Fo2Vehicle;
 
 /* The vehicle's nodes as native pointers, NULL where a field is zero. */
 typedef struct {
     Fo2SceneNode *wheel[4], *axle_center, *axle[2], *arm[4], *link[4], *spinner;
-    const float *anchor; /* the point in vehicle space */
+    const float *center_of_mass; /* body.inertia_address + 8, in vehicle space */
 } Fo2VehicleNodes;
 
 /* Intermediate values the game keeps in its stack frame. */
@@ -60,7 +58,8 @@ typedef struct {
     float spinner_cos, spinner_sin;
 } Fo2VehicleNodeTerms;
 
-/* 0x0043D200: after the physics step, move the car model's nodes. Each
+/* 0x0043D200: after the physics step, move the car model's nodes and
+ * place the center of mass in the world. Each
  * wheel node takes its wheel's pose; the arm and link ratios record how
  * high each wheel sits; the axle nodes tilt with the height difference of
  * their wheels; a spinning part turns with the frame counter `timer`. */
