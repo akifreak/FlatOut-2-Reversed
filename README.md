@@ -1,14 +1,14 @@
 # FlatOut 2 Recomp
 
-FlatOut 2 (2006) as a **native 64-bit program for Linux and Windows**, built by static recompilation: the game's x86 code
-is lifted to C, compiled for x86-64 and run on a runtime that implements the Win32 and DirectX 9 calls the game makes.
-No emulator, no 32-bit process. Rendering is DirectX 9 on Vulkan through [DXVK](https://github.com/doitsujin/dxvk).
+FlatOut 2 (2006) as a **native 64-bit program for Linux and Windows**. The game's x86 code is lifted to C by static
+recompilation, compiled for x86-64 and run on a runtime that provides the Win32 and DirectX 9 calls the game makes.
+Rendering is DirectX 9 on Vulkan through [DXVK](https://github.com/doitsujin/dxvk). The long-term goal is a modern
+rebuild of the game, grown from readable source code (see [Goals](#goals)).
 
-This repository holds **no game files and no code lifted from them**. You need your own copy of the game. The lift and
-everything derived from it are built on your machine and land in `build/`.
+The repository holds no game files and no code lifted from them. You need your own copy of the game; the lift and
+everything derived from it are built on your machine into `build/`.
 
-> Work in progress, built and tested by one person. It boots, plays menus and races, and has been tried mostly on
-> Linux. See [Status](#status) for what is known to work and what is not.
+> Work in progress. It boots and plays menus and races, mostly tested on Linux. See [Status](#status).
 
 ## What it is built on
 
@@ -26,43 +26,31 @@ changes as patches in [tools/recomp/patches/](tools/recomp/patches/) (runtime), 
 
 ## Status
 
-What works:
-
-- **Linux x86-64**: intro videos, menus, races, DXVK on Vulkan 1.3.
-- **Windows x64**: cross-built on Linux (llvm-mingw) or built on Windows in Git Bash. Boots to the menu on Windows 11 and
-  plays a race under Wine. A hand test of a full session on Windows is still open.
-- **Double-precision physics**, as the original computes it (the x87 stack is kept in `double`). The single-precision
-  step some ports apply is deliberately not applied.
-- **Desktop use**: SDL3 window and input, 16:9 to 32:9 widescreen with the HUD at the screen edges, 16:9 intro videos,
-  analog pad driving, button icons for Xbox and PlayStation pads, rumble, a performance overlay (F3), screenshots (F12).
+- **Linux x86-64** and **Windows x64** (cross-built on Linux or built on Windows in Git Bash): intro videos, menus
+  and races on Vulkan 1.3. Windows is tested to the menu on Windows 11 and in a race under Wine.
+- **Physics in double precision**, as the original computes it.
+- **Desktop use**: SDL3 window and input, 16:9 to 32:9 widescreen with the HUD at the screen edges, analog pad driving,
+  Xbox and PlayStation button icons, rumble, performance overlay (F3), screenshots (F12).
 - **Settings in the game's own options menu**: resolution, fullscreen, antialiasing up to 8x, HD textures, texture
-  quality, view distance. No launcher.
-- **Up to 24 cars in a race** (you and 23 AI) and up to 24 players in a **LAN** game. Everyone needs this build; the
-  original game cannot join such a session. GameSpy is gone (its servers are).
-- **HD texture pack** at run time (optional): the game's textures upscaled 4x with an AI model and swapped in at draw
-  time, with 16x anisotropic filtering. The pack is not distributed: [tools/recomp/upscale/](tools/recomp/upscale/)
-  makes it from your own game files and needs PyTorch and a GPU. At 4K it is about 21 GB.
-- **Readable source**: 74 game functions (3D math, rigid-body physics, the joint solver, the wheel) written by hand in
-  C11 under [src/](src/README.md). Each returns bit for bit what the lifted function returns, checked by
+  quality, view distance.
+- **Up to 24 cars in a race** (you and 23 AI) and up to 24 players in a **LAN** game, with this build on every machine.
+- **HD texture pack** (optional): the game's textures upscaled 4x with an AI model and swapped in at run time, with 16x
+  anisotropic filtering. You make it from your own game files with [tools/recomp/upscale/](tools/recomp/upscale/)
+  (PyTorch and a GPU; about 21 GB at 4K).
+- **Readable source**: 74 game functions (3D math, rigid-body physics, joint solver, wheel) written in C11 under
+  [src/](src/README.md). Each gives bit for bit the result of the lifted function, checked by
   [tests/math/check.py](tests/math/check.py), and all 74 run in the game in place of their lifted twins.
 
-Open:
-
-- Fullscreen on screens that are not 16:9 is stretched (a letterboxed mode is planned).
-- Frame pacing is an immediate present plus the runtime's own limiter; not yet judged on many setups.
-- Pad and audio need more hand testing.
-- Display mode and antialiasing take effect after a restart.
+Still open: a letterboxed fullscreen for screens that are not 16:9, frame pacing on more setups, more hand testing of
+pad and audio, a full session on Windows. Display mode and antialiasing apply after a restart.
 
 ## Goals
 
-1. **A modern rebuild of FlatOut 2** from the readable source, one subsystem at a time. Not the whole game in one go:
-   a subsystem is done when the lifted functions it replaces are gone and the game plays the same. 2,213 of the game's
-   7,818 functions have a name so far; the rest of the lift is one line of C per x86 instruction.
-2. **A renderer for the rebuild**: native Vulkan only, with DLSS, XeSS and FSR upscaling and HDR output. No frame
-   generation, no DirectX 12. This needs data the original renderer never produces (motion vectors, camera cuts,
-   a separate UI pass, what glows), which has to be recovered from the game code first. Details in
-   [docs/plan.md](docs/plan.md).
-3. **Physics tick independent of the frame rate**, so high refresh rates work without touching the simulation.
+1. **A modern rebuild of FlatOut 2**, one subsystem at a time: the game's functions are named, understood and rewritten
+   as readable source, and each rewrite replaces its lifted twin while the game plays the same. 2,213 of 7,818
+   functions have a name so far.
+2. **A new renderer** on native Vulkan with DLSS, XeSS and FSR upscaling and HDR output. See [docs/plan.md](docs/plan.md).
+3. **Physics independent of the frame rate**, for high refresh rates.
 
 ## Building
 
