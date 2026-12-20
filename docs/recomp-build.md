@@ -1199,16 +1199,16 @@ online, never on LAN: a LAN lobby of 9 or more showed the first 8 only.
 
 ## Readable source in the game (src/, tests/math, tools/recomp/readable.sh, pcrecomp patch 0017)
 
-`src/` holds hand-written C11 for 86 game functions: the 3D math (`src/math`, 22 functions between `0x529F30`
-and `0x52AEA0`), the rigid-body physics (`src/physics`, 49 between `0x564240` and `0x572E60`: bodies, joints,
+`src/` holds hand-written C11 for 87 game functions: the 3D math (`src/math`, 22 functions between `0x529F30`
+and `0x52AEA0`), the rigid-body physics (`src/physics`, 50 between `0x562BB0` and `0x572E60`: bodies, joints,
 hinge and its limit motor, constraint rows, box overlap, sweep and prune, the collision mesh's packed triangles:
-six unpackers and their two callers, the ray's test against the grid's box, the joint solver's matrix, right-hand sides and impulse), the wheel, its tire and the car model's node update (`src/vehicle`, 7), a player's motion on the ground (`src/player`, 1)
+six unpackers and their two callers, the ray's test against the grid's box, cells against a rotated box, the joint solver's matrix, right-hand sides and impulse), the wheel, its tire and the car model's node update (`src/vehicle`, 7), a player's motion on the ground (`src/player`, 1)
 and the camera paths (`src/camera`, 7 functions at 9 addresses between `0x4CF710` and `0x4D0ED0`; two pairs are the
 same code on other fields). `src/README.md` explains them. `tests/math/check.py` runs their own tests; `--lift` compiles the
-lifted twin of each function from `build/gen/` and compares both bit for bit on 10,000 inputs (1,120,008 results),
+lifted twin of each function from `build/gen/` and compares both bit for bit on 10,000 inputs (1,130,008 results),
 with the exe's `.rdata` and `.data` as guest memory, so constants and tables come from the same image.
 
-Both builds use 86 replacements listed in `tools/recomp/readable_targets.sh`. The table in
+Both builds use 87 replacements listed in `tools/recomp/readable_targets.sh`. The table in
 `src/README.md` maps each address to the C implementation. Linker `--wrap` redirects undefined references.
 When caller and callee share a translation unit, the compiler can bind or inline the lifted function
 before the linker sees the call. For example, all direct calls to the eight solver helpers are in
@@ -1219,7 +1219,7 @@ under each platform's `guest-obj/readable/`. This keeps the calls external and l
 intact for comparison. The `host` build also refreshes affected guest objects when the list changes.
 An unchanged copy keeps its timestamp.
 
-`check.py --lift` runs 1,047,500 adapter checks. It restores the same CPU state, stack, object bytes
+`check.py --lift` runs 1,057,500 adapter checks. It restores the same CPU state, stack, object bytes
 and free-list head before each adapter call. Tests include overlapping matrix operands, all four
 word alignments of the solver stack, all four x87 rounding modes for the sweep markers and list
 nodes on either side of the sentinel address. The sweep query in the game checks its limit after
@@ -1287,6 +1287,15 @@ sees the miss), and cells a few denormal steps wide, where halving rounds. The r
 generator's high bits: the low bits of the LCG cycle with a short period and gave the doubled center only even
 values. Checked (2026-12-20): Linux headless race under gdb, 38,316 hits in 1,431 frames, all from `0x4D8080`
 (once per frame; its sibling `0x4D7F10` never ran); the Windows build under Wine raced the same way.
+
+The cell box against an oriented box (`0x562BB0`, ESI first cell, EDX last cell, EAX cell size; the frame and the
+reach frame on the stack, cdecl) aligns its frame to 16 bytes like the box overlap test. The callers build the
+second matrix from `fabs` of the rotation's entries. The adapter writes the frame's final slots (the turned offset
+with y and z as absolute values, the size, the reach, the last two margins and the zero at +0x2C). On a pass `mov
+eax, 1` keeps the flags of the last `test ah, 5`, so they carry that comparison's status word, NaN included; a fail
+ends with `xor eax, eax`. The comparison adds a case where the turned x is 2^53 + 1 − 2^53: summed in another order
+it gives 1 instead of 0. Checked (2026-12-20): Linux headless race under gdb, 155,575 hits in 1,431 frames
+(`0x5630D0` 23,792 calls, `0x570040` 12,247); the Windows build under Wine raced normally.
 
 The comparison found a lifter bug. The hinge's limit motor (`0x56DE30`) adds a rebound when a joint hits a
 stop. The exe picks the stop with `cmp ebp, 1` (the active limit), computes the speed, then

@@ -284,6 +284,7 @@ int main(void)
         compare_player(n, left, right);
         compare_pose(n, left, right);
         compare_ray(n, left, right);
+        compare_cell_box(n, left, right);
         compare_solver(n, left, right);
         compare_sweep(n, left, right);
         compare_tire(n, left, right);

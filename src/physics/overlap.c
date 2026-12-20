@@ -87,3 +87,46 @@ bool fo2_test_box_axes(const float a[6], const float b[6], const float relative[
     }
     return true;
 }
+
+/* Row vector times the 3x3 part, summed in the x87's order. */
+static void turn(float out[3], const float v[3], const float m[16])
+{
+    for (int j = 0; j < 3; ++j)
+        out[j] = (float)((double)v[0] * m[j] + (double)v[1] * m[4 + j] + (double)v[2] * m[8 + j]);
+}
+
+bool fo2_cell_box_within_axes(const int32_t first[3], const int32_t last[3], const float cell_size[3],
+                              const float frame[16], const float reach_frame[16],
+                              Fo2CellBoxAxes *axes)
+{
+    Fo2CellBoxAxes t;
+    const float *s = cell_size;
+
+    /* The corners in metres. The x87 keeps the first corner's x and y and
+     * the last corner's x in double. */
+    const double a0 = (double)first[0] * s[0], a1 = (double)first[1] * s[1];
+    const float a2 = (float)((double)first[2] * s[2]);
+    const double b0 = (double)last[0] * s[0];
+    const float b1 = (float)((double)last[1] * s[1]), b2 = (float)((double)last[2] * s[2]);
+    t.twice_center[0] = (float)(b0 + a0);
+    t.twice_center[1] = (float)(b1 + a1);
+    t.twice_center[2] = (float)((double)b2 + a2);
+    t.size[0] = (float)(b0 - a0);
+    t.size[1] = (float)(b1 - a1);
+    t.size[2] = (float)((double)b2 - a2);
+    for (int i = 0; i < 3; ++i)
+        t.offset[i] = frame[12 + i] - t.twice_center[i];
+
+    turn(t.rotated, t.offset, frame);
+    for (int j = 0; j < 3; ++j)
+        t.reach[j] = (float)((double)t.size[0] * reach_frame[j] + (double)t.size[1] * reach_frame[4 + j] +
+                             (double)t.size[2] * reach_frame[8 + j] + reach_frame[12 + j]);
+
+    /* Only the first margin is compared before it is rounded; rounding
+     * keeps the sign, so the floats decide the same way. */
+    for (int i = 0; i < 3; ++i)
+        t.margin[i] = t.reach[i] - fabsf(t.rotated[i]);
+    if (axes)
+        *axes = t;
+    return !(t.margin[0] < 0) && !(t.margin[1] < 0) && !(t.margin[2] < 0);
+}

@@ -263,3 +263,46 @@ void __wrap_sub_0056D830(void)
     g_ebp = MEM32(sp - 4);
     g_esp = sp + 8;
 }
+
+/* 0x00562BB0: the first cell in ESI, the last in EDX, the cell size in EAX;
+ * the frame and the reach frame on the stack, popped by the caller. */
+void __wrap_sub_00562BB0(void)
+{
+    const uint32_t e = g_esp, f = ((e - 4) & ~15u) - 0x50;
+    Fo2CellBoxAxes t;
+    const bool within = fo2_cell_box_within_axes(
+        (const int32_t *)ADDR(g_esi), (const int32_t *)ADDR(g_edx), (const float *)ADDR(g_eax),
+        (const float *)ADDR(MEM32(e + 4)), (const float *)ADDR(MEM32(e + 8)), &t);
+
+    /* push ebp; mov ebp, esp; and esp, -16; sub esp, 0x50. */
+    MEM32(e - 4) = g_ebp;
+    MEM32(f + 0x08) = f + 0x20;
+    MEM32(f + 0x0C) = f + 0x40;
+    MEMF(f + 0x10) = t.rotated[0];
+    MEMF(f + 0x14) = fabsf(t.rotated[1]);
+    MEMF(f + 0x18) = fabsf(t.rotated[2]);
+    for (int i = 0; i < 3; ++i) {
+        MEMF(f + 0x20 + 4 * i) = t.size[i];
+        MEMF(f + 0x40 + 4 * i) = t.reach[i];
+    }
+    MEM32(f + 0x2C) = 0;
+    MEMF(f + 0x30) = t.offset[0];
+    MEMF(f + 0x34) = t.margin[1];
+    MEMF(f + 0x38) = t.margin[2];
+
+    g_ecx = f + 0x20;
+    g_edx = MEM32(e + 8);
+    g_eax = within;
+    g_flag_k = FK_TEST;
+    g_flag_a = g_flag_b = g_flag_cf = 0;
+    if (within) {
+        /* mov eax, 1 keeps the flags of TEST AH, 5 after the last FCOMP. */
+        const float m = t.margin[2];
+        const uint32_t status = (isnan(m) ? 0x4500u : m == 0 ? 0x4000u : 0) |
+                                ((0u - (uint32_t)g_fp_top) & 7) << 11;
+        g_flag_k = FK_NARROW(FK_TEST, 24);
+        g_flag_a = status << 16;
+        g_flag_b = 5u << 24;
+    }
+    g_esp = e + 4;
+}

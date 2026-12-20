@@ -68,9 +68,44 @@ static void test_skew_edges(void)
     }
 }
 
+/* Cells 0..2 of 2 m on each axis span 0..4 m: doubled center 4, size 4.
+ * A box of half size 1 (doubled 2), not rotated. */
+static void test_cell_box(void)
+{
+    static const int32_t first[3] = {0, 0, 0}, last[3] = {2, 2, 2};
+    static const float cell[3] = {2, 2, 2};
+    float frame[16], reach[16];
+    memcpy(frame, identity, sizeof frame);
+    memcpy(reach, identity, sizeof reach);
+    reach[12] = reach[13] = reach[14] = 2;
+    Fo2CellBoxAxes t;
+
+    /* Centered on the block: offset 0, reach 4 + 2 on every axis. */
+    frame[12] = frame[13] = frame[14] = 4;
+    assert(fo2_cell_box_within_axes(first, last, cell, frame, reach, &t));
+    assert(t.twice_center[0] == 4 && t.size[1] == 4 && t.reach[2] == 6 && t.margin[0] == 6);
+
+    /* Touching: a doubled offset of exactly 6 still counts. */
+    frame[12] = 10;
+    assert(fo2_cell_box_within_axes(first, last, cell, frame, reach, &t) && t.margin[0] == 0);
+    frame[12] = 10.5f;
+    assert(!fo2_cell_box_within_axes(first, last, cell, frame, reach, &t));
+
+    /* Turned 90 degrees about y: the offset along x shows up on z. */
+    memset(frame, 0, sizeof frame);
+    frame[2] = 1;
+    frame[5] = 1;
+    frame[8] = -1;
+    frame[12] = 11;
+    frame[13] = frame[14] = 4;
+    assert(!fo2_cell_box_within_axes(first, last, cell, frame, reach, &t));
+    assert(t.rotated[2] == 7 && t.margin[2] == -1);
+}
+
 int main(void)
 {
     test_faces();
     test_skew_edges();
+    test_cell_box();
     return 0;
 }

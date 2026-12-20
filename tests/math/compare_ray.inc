@@ -162,3 +162,116 @@ static void compare_ray(int n, const float left[16], const float right[16])
         }
     }
 }
+
+/* The cell box against an oriented box (0x562BB0). */
+enum { CELLS = 0x30100, CELLS_FIRST = CELLS, CELLS_LAST = CELLS + 0x10, CELLS_SIZE = CELLS + 0x20,
+       CELLS_FRAME = CELLS + 0x40, CELLS_REACH = CELLS + 0x80, CELLS_END = CELLS + 0xC0 };
+
+static struct {
+    int within, out_x, out_y, out_z, touching, nan;
+} cells_cover;
+
+static void compare_cell_box(int n, const float left[16], const float right[16])
+{
+    int32_t *first = (int32_t *)(memory + CELLS_FIRST), *last = (int32_t *)(memory + CELLS_LAST);
+    float *cell = (float *)(memory + CELLS_SIZE), *frame = (float *)(memory + CELLS_FRAME);
+    float *reach = (float *)(memory + CELLS_REACH);
+
+    ray_state = 0x562BB0u + (uint32_t)n * 2654435761u;
+    reset_guest(left, right);
+
+    /* A car-sized box somewhere near a block of track cells, set up as the
+     * callers do: the rotation with the doubled center, its absolute values
+     * with the doubled half extents. */
+    fo2_euler_to_matrix(frame, ray_uniform(-3.2f, 3.2f), ray_uniform(-3.2f, 3.2f), ray_uniform(-3.2f, 3.2f));
+    for (int i = 0; i < 3; ++i) {
+        cell[i] = n % 3 ? ray_uniform(0.5f, 40) : ldexpf(1, (int)((ray_next() >> 16) % 6));
+        first[i] = (int32_t)((ray_next() >> 16) % 200) - 100;
+        last[i] = first[i] + (int32_t)((ray_next() >> 16) % 8);
+        const float center = ((float)first[i] + (float)last[i]) * cell[i];
+        frame[12 + i] = center + ray_uniform(-1, 1) * ((float)(last[i] - first[i]) * cell[i] + 8);
+    }
+    for (int i = 0; i < 16; ++i)
+        reach[i] = fabsf(frame[i]);
+    for (int i = 0; i < 3; ++i)
+        reach[12 + i] = ray_uniform(1, 5);
+    switch (n % 8) {
+    case 3: /* anything finite, cells far out where an int no longer fits a float */
+        for (int i = 0; i < 3; ++i) {
+            cell[i] = ray_any();
+            first[i] = (int32_t)ray_next() >> ((ray_next() >> 16) % 8);
+            last[i] = (int32_t)ray_next() >> ((ray_next() >> 16) % 8);
+        }
+        for (int i = 0; i < 16; ++i) {
+            frame[i] = ray_any();
+            reach[i] = ray_any();
+        }
+        break;
+    case 5: { /* axis-aligned on whole metres: a margin of exactly zero */
+        fo2_euler_to_matrix(frame, 0, 0, 0);
+        fo2_euler_to_matrix(reach, 0, 0, 0);
+        const int axis = (int)((ray_next() >> 16) % 3);
+        for (int i = 0; i < 3; ++i) {
+            cell[i] = 1;
+            frame[12 + i] = (float)(first[i] + last[i]);
+            reach[12 + i] = 2;
+        }
+        frame[12 + axis] += (float)(last[axis] - first[axis]) + 2;
+        break;
+    }
+    case 1: /* the rotated x cancels: 2^53 + 1 - 2^53 depends on the order */
+        for (int i = 0; i < 3; ++i) {
+            cell[i] = 1;
+            first[i] = -(int32_t)((ray_next() >> 16) % 50);
+            last[i] = -first[i];
+        }
+        frame[0] = 0x1p26f;
+        frame[4] = 1;
+        frame[8] = -0x1p26f;
+        frame[12] = 0x1p27f;
+        frame[13] = 1;
+        frame[14] = 0x1p27f;
+        break;
+    case 7: /* a NaN in the reach */
+        reach[12 + (ray_next() >> 16) % 3] = NAN;
+        break;
+    }
+
+    g_eax = CELLS_SIZE;
+    g_ecx = 0x10203040;
+    g_edx = CELLS_LAST;
+    g_ebx = 0x13579bdf;
+    g_esi = CELLS_FIRST;
+    g_edi = 0x2468ace0u + n;
+    g_ebp = 0x31415927u + n;
+    g_esp -= 8 + 4 * (n % 4);
+    memset(memory + g_esp - 0xA0, n & 255, 0xA0);
+    MEM32(g_esp) = RECOMP_RETADDR;
+    MEM32(g_esp + 4) = CELLS_FRAME;
+    MEM32(g_esp + 8) = CELLS_REACH;
+    check_adapter("cell box axes", n, sub_00562BB0, __wrap_sub_00562BB0, CELLS, CELLS_END - CELLS);
+
+    Fo2CellBoxAxes t;
+    const bool within = fo2_cell_box_within_axes(first, last, cell, frame, reach, &t);
+    if (within != (g_eax == 1)) {
+        fprintf(stderr, "cell box axes case %d: C %d, lift %u\n", n, within, g_eax);
+        exit(EXIT_FAILURE);
+    }
+    ++comparisons;
+
+    cells_cover.within += within;
+    cells_cover.out_x += t.margin[0] < 0;
+    cells_cover.out_y += !(t.margin[0] < 0) && t.margin[1] < 0;
+    cells_cover.out_z += !(t.margin[0] < 0) && !(t.margin[1] < 0) && t.margin[2] < 0;
+    cells_cover.touching += within && (t.margin[0] == 0 || t.margin[1] == 0 || t.margin[2] == 0);
+    cells_cover.nan += within && (isnan(t.margin[0]) || isnan(t.margin[1]) || isnan(t.margin[2]));
+    if (n == CASES - 1) {
+        const int *counts = (const int *)&cells_cover;
+        for (size_t i = 0; i < sizeof cells_cover / sizeof *counts; ++i) {
+            if (counts[i] < 5) {
+                fprintf(stderr, "cell box coverage: branch %zu taken %d times\n", i, counts[i]);
+                exit(EXIT_FAILURE);
+            }
+        }
+    }
+}
