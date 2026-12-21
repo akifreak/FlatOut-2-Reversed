@@ -24,5 +24,6 @@ readable_targets=(
     sub_00572DA0 sub_00572E60 sub_00572FB0 sub_00573780
     sub_005739C0 sub_00573B80 sub_00573C90 sub_00573EB0 sub_00573F50
     sub_00570910 sub_00571080
+    sub_005B1EA0 sub_005B1F40 sub_005B2010
 )
 readable_link=("${readable_targets[@]/#/-Wl,--wrap=}")
