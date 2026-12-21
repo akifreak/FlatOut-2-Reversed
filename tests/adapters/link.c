@@ -113,3 +113,8 @@ int main(void)
     }
     return 0;
 }
+
+void sub_005B1940(void)
+{
+    abort();
+}

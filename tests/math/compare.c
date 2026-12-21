@@ -203,7 +203,7 @@ static void check_adapter(const char *name, int n, void (*lift)(void), void (*ad
     memcpy(memory + object, before, size);
     memcpy(stack, saved, sizeof saved);
     adapter();
-    if (lift == sub_00570910 || lift == sub_00571080)
+    if (lift == sub_00570910 || lift == sub_00571080 || lift == sub_0056F7D0)
         mesh_compare_cpu(name, n, &expected, lift == sub_00570910);
     else
         compare_bytes(name, n, "CPU", &expected, &g_cpu, sizeof expected);
@@ -376,6 +376,7 @@ int main(void)
         compare_ldlt(n, left, right);
         compare_mesh_depth(n, left, right);
         compare_mesh_contact(n, left, right);
+        compare_mesh_reduce(n, left, right);
         compare_motor(n, left, right);
         compare_overlap(n, left, right);
         compare_player(n, left, right);

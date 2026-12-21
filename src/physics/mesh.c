@@ -1,6 +1,7 @@
 #include "physics/mesh.h"
 
 #include <math.h>
+#include <string.h>
 
 /* Pick the minimum and maximum the way the x87 comparisons do. In particular
  * the second operand wins ties, including between +0 and -0. */
@@ -290,4 +291,143 @@ Fo2MeshContactResult fo2_mesh_box_contact(const float triangle[3][4],
     for (unsigned i = 0; i < 3; ++i)
         terms->unit_normal[i] = (float)((double)terms->original_normal[i] * inverse);
     return FO2_MESH_CONTACT;
+}
+
+typedef struct {
+    float min_p, max_p, min_q;
+    double max_q;
+    unsigned index[4];
+    float scratch;
+} MeshExtremes;
+
+/* The three products are summed in an order that depends on where the
+ * original unrolled the contact. */
+static double ordered_dot(const float a[3], const float b[3], const unsigned order[3])
+{
+    return ((double)a[order[0]] * b[order[0]] + (double)a[order[1]] * b[order[1]]) +
+           (double)a[order[2]] * b[order[2]];
+}
+
+static void visit_contact(MeshExtremes *e, float basis[2][3], const Fo2MeshContact *contact,
+                          unsigned index, const unsigned order[3])
+{
+    const double p = ordered_dot(basis[0], contact->position, order);
+    const float q = e->scratch = (float)ordered_dot(basis[1], contact->position, order);
+    /* The first comparison sees the unrounded sum; JP skips it for NaN. */
+    if (p < e->min_p) {
+        e->min_p = (float)p;
+        e->index[0] = index;
+    } else if (p > e->max_p) {
+        e->max_p = (float)p;
+        e->index[1] = index;
+    }
+    if (q < e->min_q) {
+        e->min_q = q;
+        e->index[2] = index;
+    } else if (q > e->max_q) {
+        e->max_q = q;
+        e->index[3] = index;
+    }
+}
+
+/* 0x0056F7D0: reduce a contact list to at most five. The deepest contact
+ * always stays. With limit >= 5 the contacts with the least and greatest
+ * coordinate along two axes perpendicular to the mean normal stay too. The
+ * lift unrolls both scans by four, so the products below are summed in the
+ * order of each unrolled slot. */
+unsigned fo2_mesh_reduce_contacts(const Fo2MeshContact *contacts, Fo2MeshContact *out,
+                                  uint32_t limit, uint32_t count, float epsilon,
+                                  Fo2MeshPlaneBasis plane_basis, void *context,
+                                  Fo2MeshReduceTerms *terms)
+{
+    static const unsigned yzx[3] = {1, 2, 0}, xyz[3] = {0, 1, 2}, zxy[3] = {2, 0, 1},
+                          xzy[3] = {0, 2, 1};
+    *terms = (Fo2MeshReduceTerms){0};
+
+    /* Mean normal: x stays in an x87 register, so it is never rounded. */
+    double x = 0.0;
+    float y = 0.0f, z = 0.0f, best = -1.0f;
+    unsigned deepest = 0, i = 0;
+#define ACCUMULATE(k) do { \
+        const Fo2MeshContact *c_ = &contacts[(k)]; \
+        x += c_->normal[0]; \
+        y = (float)((double)y + c_->normal[1]); \
+        z = (float)((double)z + c_->normal[2]); \
+        if (c_->depth > best) { best = c_->depth; deepest = (k); } \
+    } while (0)
+    if ((int32_t)count >= 4) {
+        do {
+            ACCUMULATE(i);
+            ACCUMULATE(i + 1);
+            ACCUMULATE(i + 2);
+            ACCUMULATE(i + 3);
+            i += 4;
+        } while (i < count - 3);
+    }
+    for (; i < count; ++i)
+        ACCUMULATE(i);
+#undef ACCUMULATE
+    terms->deepest = deepest;
+    terms->deepest_depth = best;
+    terms->centroid_yz[0] = y;
+    terms->centroid_yz[1] = z;
+    if (limit < 5) {
+        out[0] = contacts[deepest];
+        return 1;
+    }
+    terms->reduced = true;
+
+    double length_squared = ((double)y * y + (double)z * z) + x * x;
+    if (length_squared <= epsilon) {
+        x = contacts[deepest].normal[0];
+        y = contacts[deepest].normal[1];
+        z = contacts[deepest].normal[2];
+        length_squared = ((double)y * y + (double)z * z) + x * x;
+    }
+    const double inverse = 1.0 / sqrt(length_squared);
+    const float inverse_float = terms->scratch = (float)inverse;
+    terms->direction[0] = (float)(inverse * x);
+    terms->direction[1] = (float)((double)y * inverse_float);
+    terms->direction[2] = (float)((double)z * inverse_float);
+    plane_basis(context, terms->direction, terms->basis[0], terms->basis[1]);
+
+    MeshExtremes e = {0};
+    const float *first = contacts[0].position;
+    e.min_p = e.max_p = (float)ordered_dot(terms->basis[0], first, yzx);
+    const double q0 = ordered_dot(terms->basis[1], first, yzx);
+    e.min_q = (float)q0;
+    e.max_q = q0;
+    e.scratch = terms->scratch;
+    unsigned next = 1;
+    if ((int32_t)(count - 1) >= 4) {
+        do {
+            visit_contact(&e, terms->basis, &contacts[next], next, yzx);
+            visit_contact(&e, terms->basis, &contacts[next + 1], next + 1, xyz);
+            visit_contact(&e, terms->basis, &contacts[next + 2], next + 2, xyz);
+            visit_contact(&e, terms->basis, &contacts[next + 3], next + 3, zxy);
+            next += 4;
+        } while (next < count - 3);
+    }
+    for (; next < count; ++next)
+        visit_contact(&e, terms->basis, &contacts[next], next, xzy);
+    terms->scratch = e.scratch;
+    terms->min_p = e.min_p;
+    terms->max_p = e.max_p;
+    terms->min_q = e.min_q;
+    memcpy(terms->extreme, e.index, sizeof e.index);
+
+    /* The deepest contact first, then each extreme not listed yet. */
+    unsigned size = 0;
+    terms->list[size++] = deepest;
+    for (unsigned k = 0; k < 4; ++k) {
+        unsigned seen = 0;
+        while (seen < size && terms->list[seen] != e.index[k])
+            ++seen;
+        if (seen == size && e.index[k] != 0xffffffffu)
+            terms->list[size++] = e.index[k];
+    }
+    terms->list_count = size;
+    for (unsigned k = 0; k < size; ++k)
+        out[k] = contacts[terms->list[k]];
+    return size;
 }

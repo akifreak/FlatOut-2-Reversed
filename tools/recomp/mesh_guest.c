@@ -289,3 +289,77 @@ void __wrap_sub_00571080(void)
     g_edi = edi;
     g_esp = entry + 4;
 }
+
+/* 0x0056F7D0 asks the lifted 0x005B1940 for two vectors perpendicular to a
+ * direction, which it reads from and writes to the caller's frame. */
+extern void sub_005B1940(void);
+
+static void plane_basis_hook(void *context, const float direction[3], float first[3], float second[3])
+{
+    const uint32_t f = *(const uint32_t *)context;
+    save_floats(f + 0x18, direction, 3);
+    g_ecx = f + 0x18;
+    g_edx = f + 0x34;
+    g_esi = f + 0x28;
+    MEM32(f - 4) = RECOMP_RETADDR;
+    g_esp = f - 4;
+    sub_005B1940();
+    g_esp = f;
+    memcpy(first, (const void *)ADDR(f + 0x28), 12);
+    memcpy(second, (const void *)ADDR(f + 0x34), 12);
+}
+
+/* 0x0056F7D0: EDI holds the contacts (0x38 bytes each); the arguments are the
+ * destination, the limit and the count. EAX returns the number kept. */
+void __wrap_sub_0056F7D0(void)
+{
+    enum { CONTACT = 0x38 };
+    const uint32_t entry = g_esp, f = entry - 0x48;
+    const uint32_t out = MEM32(entry + 4), limit = MEM32(entry + 8), count = MEM32(entry + 12);
+    const uint32_t ebx = g_ebx, ebp = g_ebp, esi = g_esi, edi = g_edi;
+    uint32_t frame = f;
+    Fo2MeshReduceTerms terms;
+    const unsigned kept = fo2_mesh_reduce_contacts(
+        (const Fo2MeshContact *)ADDR(edi), (Fo2MeshContact *)ADDR(out), limit, count,
+        MEMF(0x67de60), plane_basis_hook, &frame, &terms);
+
+    MEM32(f) = esi;
+    MEM32(f + 4) = ebp;
+    MEM32(f + 8) = ebx;
+    MEMF(f + 0x0c) = terms.reduced ? terms.min_p : terms.deepest_depth;
+    if (!terms.reduced) {
+        MEMF(f + 0x1c) = terms.centroid_yz[0];
+        MEMF(f + 0x20) = terms.centroid_yz[1];
+        g_ecx = out;
+        g_edx = MEM32(edi + CONTACT * terms.deepest + 0x30);
+    } else {
+        MEMF(f + 0x10) = terms.max_p;
+        MEMF(f + 0x14) = terms.min_q;
+        for (unsigned i = 0; i < 4; ++i)
+            MEM32(f + 0x18 + 4*i) = terms.extreme[i];
+        save_floats(f + 0x28, terms.basis[0], 3);
+        save_floats(f + 0x34, terms.basis[1], 3);
+        for (unsigned i = 0; i < kept; ++i)
+            MEM32(f + 0x34 + 4*i) = terms.list[i];
+        MEMF(f + 0x50) = terms.scratch;
+        /* The copy loop takes four contacts per pass, then the rest one by one. */
+        const unsigned passes = kept >= 4 ? (kept - 3 + 3) / 4 : 0;
+        if (4*passes < kept) {
+            g_ecx = MEM32(edi + CONTACT * terms.list[kept - 1] + 0x34);
+            g_edx = out + 0x14 + CONTACT * kept;
+        } else {
+            g_ecx = out + 0x4c + 0xe0 * passes;
+            g_edx = MEM32(edi + CONTACT * terms.list[4*passes - 1] + 0x34);
+        }
+    }
+    g_eax = kept;
+    g_ebx = ebx;
+    g_ebp = ebp;
+    g_esi = esi;
+    g_edi = edi;
+    g_esp = entry + 16;
+    g_flag_k = FK_ADD;
+    g_flag_a = f + 0x0c;
+    g_flag_b = 0x3c;
+    g_flag_cf = g_flag_a > UINT32_MAX - g_flag_b;
+}

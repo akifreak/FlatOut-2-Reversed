@@ -72,7 +72,7 @@ names its address in the comment above it.
 | [solver.c](physics/solver.c) | 11 | `0x005720A0`–`0x00573780` | The solver's system of equations and its helper calculations |
 | [lcp.c](physics/lcp.c) | 6 | `0x005739C0`–`0x00574030` | Swap, add, remove indices, and the direction of a step, in the sets of the LCP solver |
 | [ldlt.c](physics/ldlt.c) | 5 | `0x005B1EA0`–`0x005B21D0`, `0x00575420` | The LDLT factor of the LCP solver: the three solves, the factorization, the removal of a row |
-| [mesh.c](physics/mesh.c) | 2 | `0x00570910`, `0x00571080` | Signed triangle–box overlap depth and contact generation for track triangles |
+| [mesh.c](physics/mesh.c) | 3 | `0x00570910`–`0x0056F7D0` | Signed triangle–box overlap depth, contact generation for track triangles, and the reduction of a contact list |
 | [wheel.c](vehicle/wheel.c) | 4 | `0x0044D940`–`0x0044DFA0` | Wheel: setup, reset, rotation, gravity |
 | [tire.c](vehicle/tire.c) | 2 | `0x0044E0F0`–`0x0044F080` | Tire forces from slip and load, the wheel's spin |
 | [nodes.c](vehicle/nodes.c) | 1 | `0x0043D200` | Move the car model's nodes after the physics step |
@@ -164,6 +164,7 @@ keep using the complete files from `build/gen/`.
 | `0x0056F2B0` | `fo2_pair_mode` |
 | `0x00570910` | `fo2_triangle_box_depth` |
 | `0x00571080` | `fo2_mesh_box_contact` |
+| `0x0056F7D0` | `fo2_mesh_reduce_contacts` |
 | `0x0056F750`, `0x0056F770`, `0x0056F7A0` | `fo2_group_push`, `fo2_group_release`, `fo2_group_adopt` |
 | `0x00565C40`, `0x00565E30` | `fo2_body_enter_sweep`, `fo2_body_leave_motion`, `fo2_body_enqueue` |
 | `0x00565D50` | `fo2_body_join_flags`, `fo2_world_link_body` |
@@ -651,6 +652,42 @@ function writes, so every unread and unwritten byte is checked as well.
 - **Cutting the row out.** Afterwards the entries right of column r of the rows above move left by one (a `memmove` per row, the lifted CRT call), the first r entries of each row below move up by one row, the block right of r moves up diagonally (both as inline `rep movsd`), and d shifts left over entry r (one more CRT call). r = 0 has no rows above and nothing in the first columns, and its code skips straight to the diagonal block.
 - **The stack.** The game keeps nine words of locals and counters below the saved `ebp`; the adapter leaves the final value of each, including counters that run down to zero and the last dot product. The two lifted callees are called with the registers the game holds at each call (they show on the stack, `0x005B1A00` saves four of them).
 - **The comparison** covers every pair (n2, r) up to 8 clamped rows (the last row, r = 0, blocks of four from nC = 4 and r = 4) with a consistent state (an SPD matrix, its factor, the reciprocals, a random permutation C), so that the lifted `0x00573EB0` cases in `compare_lcp.inc` reach the real removal now and no longer a stand-in.
+
+### The reduction of mesh contacts (`0x0056F7D0`)
+
+Reduces a mesh contact list to at most five contacts. Done and bit-exact against the lift
+(10,000 cases, `mesh reduce`).
+
+- **Inputs.** EDI = contacts (stride 0x38: position[3] +0, normal[3] +0xc, velocity[3] +0x18,
+  local position[3] +0x24, depth +0x30, tag +0x34, as 0x00571080 writes them). Stack, `ret 0xc`:
+  destination (+4), limit (+8, unsigned), count (+0xc). Frame: 0x3c bytes + saved ebx, ebp, esi.
+  Constants: 0.0 (0x67db6c), 1.0 (0x67db74), epsilon 1e-5 (0x67de60, passed in).
+- **Output.** EAX = number of contacts written to the destination (1 to 5). ECX/EDX leave the copy
+  loops' last values (the adapter replays them). Flags: `add esp, 0x3c`.
+- **Callee.** 0x005B1940 (lifted, through `Fo2MeshPlaneBasis`): ECX = unit direction, ESI and EDX
+  receive two unit vectors perpendicular to it. It reads/writes only the caller's frame at
+  esp+0x18/0x28/0x34 and 8 bytes below the call.
+- **Pass 1** (unrolled by 4, then singly): x += normal.x in an x87 register (never rounded), y and z
+  rounded to float each step; the deepest contact (strictly greater depth, first wins, start -1.0).
+  If limit < 5, copy the deepest to the destination and return 1.
+- **Pass 2**: direction = sum / |sum|, but the deepest contact's normal if |sum|^2 <= epsilon. The
+  x component uses the double inverse, y and z the float-rounded one (frame +0x50). Basis p, q from
+  the callee. Per contact the p and q products of the position are summed in a slot-dependent order
+  (contact 0 and slot 1: y,z,x; slots 2 and 3: x,y,z; slot 4: z,x,y; singles: x,z,y). p is compared
+  unrounded against float min/max, q is rounded to float and compared against float min and the
+  *unrounded* initial / stored max in an x87 register. Update min only on strictly less, else max
+  only on strictly greater. Indices are kept in frame +0x18..0x24.
+- **Pass 3**: list = deepest, then each of the four extreme indices not yet in it (max five).
+  Copy the contacts to the destination.
+- **Frame image the adapter writes** (so the saved stack compares): +0 esi, +4 ebp, +8 ebx, +0xc
+  deepest depth (min p when reduced), +0x10 max p, +0x14 min q, +0x18..0x24 extreme indices (when
+  limit < 5: +0x1c, +0x20 hold the y and z sums), +0x28 p, +0x34 q then the list over it, +0x50 the
+  last float scratch.
+- **Not modelled:** a negative or huge count (the lift loops on unsigned compares), a destination
+  overlapping the contacts, and NaN normals (NaN operand order is compiler-dependent; the cases
+  avoid them).
+- **For P3 (stable declarations in mesh.h):** `Fo2MeshContact`, `Fo2MeshPlaneBasis` and
+  `fo2_mesh_reduce_contacts` are new and stay. Existing declarations are untouched.
 
 ## The constraint of a joint
 

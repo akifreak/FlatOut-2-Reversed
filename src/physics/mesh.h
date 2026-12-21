@@ -68,4 +68,31 @@ Fo2MeshContactResult fo2_mesh_box_contact(const float triangle[3][4],
                                          const float velocity[3], const float spin[3],
                                          Fo2MeshClipBuffers *buffers, Fo2MeshContactTerms *terms);
 
+/* One contact record of the mesh collision (0x38 bytes). */
+typedef struct {
+    float position[3], normal[3], velocity[3], local_position[3], depth;
+    uint32_t tag;
+} Fo2MeshContact;
+
+/* Two unit vectors perpendicular to a unit direction: the lifted 0x005B1940. */
+typedef void (*Fo2MeshPlaneBasis)(void *context, const float direction[3],
+                                  float first[3], float second[3]);
+
+/* Values the original leaves in its frame and registers (see NOTES.md). */
+typedef struct {
+    unsigned deepest;
+    float deepest_depth, centroid_yz[2];
+    bool reduced;
+    float direction[3], scratch, basis[2][3];
+    float min_p, max_p, min_q;
+    unsigned extreme[4], list[5], list_count;
+} Fo2MeshReduceTerms;
+
+/* 0x0056F7D0: keep the deepest contact and the extremes along two axes
+ * perpendicular to the mean normal (limit >= 5), or only the deepest. */
+unsigned fo2_mesh_reduce_contacts(const Fo2MeshContact *contacts, Fo2MeshContact *out,
+                                  uint32_t limit, uint32_t count, float epsilon,
+                                  Fo2MeshPlaneBasis plane_basis, void *context,
+                                  Fo2MeshReduceTerms *terms);
+
 #endif
