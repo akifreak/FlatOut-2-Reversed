@@ -238,6 +238,7 @@ static void check_product(const char *name, int n, void (*lift)(void), void (*ad
 #include "compare_conversion.inc"
 #include "compare_dynamics.inc"
 #include "compare_geometry.inc"
+#include "compare_lcp.inc"
 #include "compare_motor.inc"
 #include "compare_overlap.inc"
 #include "compare_player.inc"
@@ -344,6 +345,7 @@ int main(void)
         compare_conversion(n, left, right);
         compare_dynamics(n, left, right);
         compare_geometry(n, left, right);
+        compare_lcp(n, left, right);
         compare_motor(n, left, right);
         compare_overlap(n, left, right);
         compare_player(n, left, right);

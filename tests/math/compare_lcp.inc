@@ -1,0 +1,133 @@
+/* The helpers of the LCP solver: swap, the three moves between the sets and
+ * the preparation of a row. Every helper carries the prefix lcp_, since all
+ * these files share one translation unit. */
+
+enum {
+    LCP_OBJECT = 0x200000,
+    LCP_A = LCP_OBJECT + 0x100,
+    LCP_L = LCP_OBJECT + 0x200,
+    LCP_D = LCP_OBJECT + 0x300,
+    LCP_DELL = LCP_OBJECT + 0x340,
+    LCP_ELL = LCP_OBJECT + 0x380,
+    LCP_X = LCP_OBJECT + 0x3c0,
+    LCP_B = LCP_OBJECT + 0x3e0,
+    LCP_W = LCP_OBJECT + 0x400,
+    LCP_LO = LCP_OBJECT + 0x420,
+    LCP_HI = LCP_OBJECT + 0x440,
+    LCP_P = LCP_OBJECT + 0x460,
+    LCP_FINDEX = LCP_OBJECT + 0x480,
+    LCP_C = LCP_OBJECT + 0x4a0,
+    LCP_STATE = LCP_OBJECT + 0x4c0,
+    LCP_SIZE = 0x600
+};
+
+static uint32_t lcp_random(uint32_t *state)
+{
+    *state = *state * 1664525u + 1013904223u;
+    return *state >> 8;
+}
+
+static float lcp_value(uint32_t *state)
+{
+    const float v = (float)((int32_t)(lcp_random(state) % 4001) - 2000) / 512.0f;
+    return v;
+}
+
+/* A problem of n rows with nc clamped indices and nn at a bound. The
+ * permutation, C and the state are consistent with that. */
+static void lcp_build(int n, uint32_t *state, int rows, int clamped, int bounded)
+{
+    memset(memory + LCP_OBJECT, 0, LCP_SIZE);
+    MEM32(LCP_OBJECT + 0x00) = lcp_random(state) % 3 % (clamped + 1);
+    MEM32(LCP_OBJECT + 0x04) = (uint32_t)clamped;
+    MEM32(LCP_OBJECT + 0x08) = (uint32_t)bounded;
+    MEM32(LCP_OBJECT + 0x0c) = (uint32_t)rows;
+    MEM32(LCP_OBJECT + 0x10) = LCP_A;
+    MEM32(LCP_OBJECT + 0x14) = LCP_X;
+    MEM32(LCP_OBJECT + 0x18) = LCP_B;
+    MEM32(LCP_OBJECT + 0x1c) = LCP_W;
+    MEM32(LCP_OBJECT + 0x20) = LCP_LO;
+    MEM32(LCP_OBJECT + 0x24) = LCP_HI;
+    MEM32(LCP_OBJECT + 0x28) = LCP_P;
+    MEM32(LCP_OBJECT + 0x30) = LCP_L;
+    MEM32(LCP_OBJECT + 0x34) = LCP_D;
+    MEM32(LCP_OBJECT + 0x40) = LCP_DELL;
+    MEM32(LCP_OBJECT + 0x44) = LCP_ELL;
+    MEM32(LCP_OBJECT + 0x54) = LCP_FINDEX;
+    MEM32(LCP_OBJECT + 0x58) = LCP_C;
+    MEM32(LCP_OBJECT + 0x5c) = LCP_STATE;
+    for (int i = 0; i < 6 * 8; ++i) {
+        const float a = lcp_value(state), l = lcp_value(state);
+        memcpy(memory + LCP_A + 4 * i, &a, 4);
+        memcpy(memory + LCP_L + 4 * i, &l, 4);
+    }
+    for (int i = 0; i < 6; ++i) {
+        const float d = 0.25f + (float)(lcp_random(state) % 64) / 16.0f;
+        const float x = lcp_value(state), b = lcp_value(state), w = lcp_value(state),
+                    lo = lcp_value(state), hi = lcp_value(state);
+        memcpy(memory + LCP_D + 4 * i, &d, 4);
+        memcpy(memory + LCP_X + 4 * i, &x, 4);
+        memcpy(memory + LCP_B + 4 * i, &b, 4);
+        memcpy(memory + LCP_W + 4 * i, &w, 4);
+        memcpy(memory + LCP_LO + 4 * i, &lo, 4);
+        memcpy(memory + LCP_HI + 4 * i, &hi, 4);
+        MEM32(LCP_P + 4 * i) = (uint32_t)(5 - i) ^ (lcp_random(state) & 0x100);
+        MEM32(LCP_FINDEX + 4 * i) = lcp_random(state) % 3 ? 0xffffffffu : lcp_random(state) % 6;
+        MEM32(LCP_C + 4 * i) = (uint32_t)i;
+        memory[LCP_STATE + i] = (unsigned char)lcp_random(state);
+    }
+    /* the rows of Dell and ell, the leftovers of solve_row */
+    for (int i = 0; i < 6; ++i) {
+        const float dell = lcp_value(state), ell = lcp_value(state);
+        memcpy(memory + LCP_DELL + 4 * i, &dell, 4);
+        memcpy(memory + LCP_ELL + 4 * i, &ell, 4);
+    }
+    /* C holds a permutation of the first nc positions, as it does after moves */
+    for (int i = clamped - 1; i > 0; --i) {
+        const uint32_t j = lcp_random(state) % (uint32_t)(i + 1);
+        const uint32_t t = MEM32(LCP_C + 4 * i);
+        MEM32(LCP_C + 4 * i) = MEM32(LCP_C + 4 * j);
+        MEM32(LCP_C + 4 * j) = t;
+    }
+}
+
+static void lcp_registers(uint32_t first, uint32_t second)
+{
+    g_ebx = 0x13572468;
+    g_ebp = 0x76543210;
+    g_esi = 0x12345678;
+    g_edi = 0x9abcdef0;
+    g_ecx = first;
+    g_edx = 0x0badf00d;
+    g_eax = second;
+    g_flag_k = FK_ADD;
+    g_flag_a = 0x1111;
+    g_flag_b = 0x2222;
+    g_flag_cf = 1;
+    g_fpu_cw = 0x27f;
+    memset(memory + STACK - 896, 0x5a, 896);
+}
+
+/* 0x005739C0 */
+static void compare_lcp_swap(int n, const float left[16], const float right[16])
+{
+    uint32_t state = 0x2468ace + (uint32_t)n * 2654435761u;
+    reset_guest(left, right);
+    const int rows = 3 + (int)(lcp_random(&state) % 4);
+    lcp_build(n, &state, rows, (int)(lcp_random(&state) % (unsigned)(rows + 1)), 0);
+    int first = (int)(lcp_random(&state) % (unsigned)rows), second = (int)(lcp_random(&state) % (unsigned)rows);
+    if (first > second) {
+        const int t = first;
+        first = second;
+        second = t;
+    }
+    g_esp = STACK;
+    MEM32(STACK + 4) = LCP_OBJECT;
+    lcp_registers((uint32_t)first, (uint32_t)second);
+    check_adapter("lcp swap", n, sub_005739C0, __wrap_sub_005739C0, LCP_OBJECT, LCP_SIZE);
+}
+
+static void compare_lcp(int n, const float left[16], const float right[16])
+{
+    compare_lcp_swap(n, left, right);
+}
