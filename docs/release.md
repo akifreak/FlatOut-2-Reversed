@@ -92,6 +92,43 @@ unambiguously. Publish completion atomically after all lift outputs are
 present; an interrupted run must not count as complete. Compile and archive
 stages have their own keys.
 
+## The builder: `tools/release/fo2build.py`
+
+Run from the unpacked kit with the Python that has capstone and pefile (the kit's `tools/python` on Windows):
+
+    python3 tools/release/fo2build.py --game <folder> --out <install dir> [--jobs N] [--work <dir>]
+    python3 tools/release/fo2build.py --dry-run          # stages, reads and writes; no game needed
+    python3 tools/release/fo2build.py --game <folder> --check-game
+
+`--work` defaults to `<kit>/work`; it holds everything derived from the game (`build/{lift,lift_d3dx,gen,include,src,
+cmake}`, `state/`, `logs/`, `tmp/`, `archive/`). The kit itself stays unchanged, which is why the CMake projects take
+`FO2_BUILD_DIR` (default `<source>/build`, the old behaviour): the builder passes `<work>/build`. Temporary files of the
+child tools go to `<work>/tmp`; `--out` and `--work` inside the game folder, or the game folder inside them, are refused.
+
+Progress lines on stdout, one per line, flushed: `[fo2build] <stage> <percent|-> <message>`. Stages: `validate`, `lift`,
+`compile`, `archive`, `install`, then `done`; `plan` (dry run) and `failed` (the message, also on stderr, exit code 1;
+130 after an interrupt). A `-` line with "(running, N s)" is a heartbeat of a long step. Tool output is in
+`<work>/logs/*.log`.
+
+Keys (SHA-256, names and contents length-prefixed) and completion records `<work>/state/<stage>.json`, written
+atomically after the stage's outputs exist:
+
+| Stage | Key covers |
+|---|---|
+| lift | both binaries, all of `external/pcrecomp`, portmaster `scripts/` and `config/`, `lift_patches.py`, `lift-patches.txt`, capstone and pefile versions, Python minor version, the source of the builder's lift functions |
+| compile | the lift key, platform, flags, compiler/CMake/Ninja versions, the kit's `CMakeLists.txt`, `cmake/`, `src/`, `tools/recomp/`, imgui, runtime, third_party, pcrecomp runtime headers and `deps/`, the compile functions |
+| archive | `filesystem`/`patch`, size and modification time of each archive (they are gigabytes), the archive script, the pad icons, the packer binary |
+
+The lift also keeps a marker per step (`exe-catalog`, `exe-lift`, `dll-catalog`, `dll-lift`, `lw`, `headers`); an
+interrupted run resumes at the first step without a marker and starts from nothing when the key differs. Tools run in
+their own process group and are stopped on SIGINT/SIGTERM. Windows: the Windows paths and `.exe` names are coded after
+`build-win64.sh` but have not been run.
+
+Install layout: Linux `fo2.x86_64` with RUNPATH `$ORIGIN/lib`, `lib/` (SDL3, DXVK, FFmpeg), `fo2recomp/fo2recomp.bfs`,
+`LICENSES.txt`, `fo2build-install.json` (the three keys); the FFmpeg path compiled into the exe is the kit's, the bare
+soname in `lib/` is the fallback. Windows: `FlatOut2.exe` with the SDL3, FFmpeg and DXVK DLLs beside it. The host build
+sets `FO2_WERROR=OFF` so a newer compiler's warnings cannot stop a player's build.
+
 ## Manifest and publication
 
 UTF-8 JSON with `kit_version` (integer format version, currently `1`),
