@@ -5,9 +5,13 @@ import io
 import json
 from pathlib import Path
 import re
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
+import zipfile
 
 from tools.release import fo2build
 
@@ -169,6 +173,31 @@ class KeyTests(unittest.TestCase):
         (kit / "external/flatout2-portmaster/config/extra.txt").write_text("new")
         self.assertNotEqual(self.key(kit, game), base)
 
+    def test_key_changes_with_lift_scheduler_source(self):
+        kit, game = self.kit()
+        base = self.key(kit, game)
+        getsource = fo2build.inspect.getsource
+        for driver in (fo2build.run_lift, fo2build.lift_layout, fo2build.lift_outputs_present):
+            def changed_source(function):
+                source = getsource(function)
+                return source + "\n# changed\n" if function is driver else source
+
+            with self.subTest(driver=driver.__name__), mock.patch.object(
+                    fo2build.inspect, "getsource", side_effect=changed_source):
+                self.assertNotEqual(self.key(kit, game), base)
+
+    def test_key_tracks_step_mapping_and_order_but_not_progress_percentages(self):
+        kit, game = self.kit()
+        base = self.key(kit, game)
+        mapping = fo2build.LIFT_FUNCTIONS
+        swapped = {"exe-lift": mapping["dll-lift"], "dll-lift": mapping["exe-lift"]}
+        with mock.patch.dict(mapping, swapped):
+            self.assertNotEqual(self.key(kit, game), base)
+        with mock.patch.object(fo2build, "LIFT_STEPS", fo2build.LIFT_STEPS[::-1]):
+            self.assertNotEqual(self.key(kit, game), base)
+        with mock.patch.dict(fo2build.LIFT_SHARE, {"exe-lift": 42}):
+            self.assertEqual(self.key(kit, game), base)
+
     def test_names_and_contents_cannot_be_confused(self):
         a, b = fo2build.Key("x"), fo2build.Key("x")
         a.add_text("ab", "c")
@@ -321,6 +350,110 @@ class OutputTests(unittest.TestCase):
             target = Path(temporary) / "r.json"
             fo2build.write_atomic(target, json.dumps({"keys": {"lift": "a"}}))
             self.assertEqual(json.loads(target.read_text())["keys"]["lift"], "a")
+
+
+class LiftOnlyTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.kit = self.root / "kit"
+        self.kit.mkdir()
+        (self.kit / "manifest.json").write_text('{"platform": "linux-x64", "dry_run": true}')
+        self.game = self.root / "game"
+        self.game.mkdir()
+        make_game(self.game, listing=["data.bfs"])
+        self.enterContext(mock.patch.object(fo2build, "KIT", self.kit))
+        self.enterContext(mock.patch.object(fo2build, "EXE_MD5", fo2build.md5_of(self.game / fo2build.EXE_NAME)))
+        self.work = self.root / "work"
+        self.args = ["--game", str(self.game), "--work", str(self.work)]
+        self.lift_only = ["--stop-after", "lift"]
+        self.stream = io.StringIO()
+        self.progress = fo2build.Progress(self.stream)
+
+    def test_parse_lift_only_without_out_and_reject_conflicts(self):
+        args = fo2build.parse(self.args + self.lift_only)
+        self.assertEqual(args.stop_after, "lift")
+        self.assertIsNone(args.out)
+        for extra in (["--dry-run"], ["--check-game"], ["--out", "out"]):
+            with self.subTest(extra=extra), mock.patch("sys.stderr", io.StringIO()) as stderr:
+                with self.assertRaises(SystemExit) as error:
+                    fo2build.parse(self.args + self.lift_only + extra)
+                self.assertEqual(error.exception.code, 2)
+                self.assertIn(f"--stop-after lift cannot be combined with {extra[0]}", stderr.getvalue())
+
+    def test_work_overlap_is_refused_before_entering_the_lock(self):
+        for work in (self.game, self.game / "work", self.root):
+            with self.subTest(work=work), mock.patch.object(fo2build, "Lock") as lock:
+                with self.assertRaisesRegex(fo2build.BuildError, "--work .* overlap"):
+                    fo2build.run(["--game", str(self.game), "--work", str(work), *self.lift_only], self.progress)
+                lock.assert_not_called()
+
+    def test_lift_only_works_without_kit_build_tools(self):
+        with mock.patch.object(fo2build, "run_lift") as lift:
+            status = fo2build.run(self.args + self.lift_only, self.progress)
+        self.assertEqual(status, 0)
+        lift.assert_called_once()
+        self.assertIn("[fo2build] done 100 lift complete; the archive stage was not validated",
+                      self.stream.getvalue().splitlines())
+
+    def test_full_build_still_requires_all_kit_build_tools(self):
+        args = self.args + ["--out", str(self.root / "out")]
+        for tool in ("tools/cmake/bin/cmake", "tools/ninja/ninja", "tools/bfstool/target/release/bfstool-cli"):
+            with self.subTest(tool=tool), mock.patch.object(fo2build, "run_lift") as lift:
+                with self.assertRaisesRegex(fo2build.BuildError, f"not a complete kit: .*{Path(tool).name} is missing"):
+                    fo2build.run(args, self.progress)
+                lift.assert_not_called()
+            path = self.kit / tool
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+
+    def test_lift_only_resumes_at_the_first_missing_marker(self):
+        steps = {name: mock.Mock() for name in fo2build.LIFT_STEPS}
+        interrupted_step = fo2build.LIFT_STEPS[1]
+        steps[interrupted_step].side_effect = [KeyboardInterrupt, None]
+        args = self.args + self.lift_only
+        state = fo2build.State(self.work / "state")
+        with (mock.patch.dict(fo2build.LIFT_FUNCTIONS, steps),
+              mock.patch.object(fo2build, "lift_key", return_value="key"),
+              mock.patch.object(fo2build, "lift_outputs_present", return_value=True)):
+            self.assertEqual(fo2build.main(args, self.progress), 130)
+            self.assertIsNone(state.read("lift"))
+            self.assertFalse((state.directory / "lock").exists())
+            self.assertEqual(fo2build.main(args, self.progress), 0)
+            self.assertTrue(state.is_done("lift", "key"))
+            self.assertEqual(fo2build.main(args, self.progress), 0)
+        for name, step in steps.items():
+            self.assertEqual(step.call_count, 2 if name == interrupted_step else 1, name)
+
+
+class DryRunKitTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("git") and shutil.which("patch"), "requires git and patch to assemble a kit")
+    def test_dry_run_kit_contains_the_lift_inputs(self):
+        root = Path(__file__).resolve().parents[3]
+        submodules = ["external/" + name for name in ("pcrecomp", "flatout2-portmaster", "imgui", "dxvk")]
+        status = subprocess.run(["git", "submodule", "status", "--", *submodules], cwd=root,
+                                capture_output=True, text=True, timeout=30)
+        if status.returncode != 0:
+            self.skipTest("requires a Git checkout with the four pinned kit submodules")
+        unavailable = [line.split()[1] for line in status.stdout.splitlines() if not line.startswith(" ")]
+        if unavailable:
+            self.skipTest("kit submodules must be initialized at their pins: " + ", ".join(unavailable))
+        with tempfile.TemporaryDirectory() as temporary:
+            result = subprocess.run([sys.executable, root / "tools/release/make_kit.py", "win-x64",
+                                     "--out", temporary, "--dry-run"], cwd=root,
+                                    capture_output=True, text=True, timeout=120)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            with zipfile.ZipFile(Path(temporary) / "fo2-kit-win-x64.zip") as kit:
+                self.assertTrue(json.loads(kit.read("manifest.json"))["dry_run"])
+                self.assertIn(b"def _code_range(", kit.read("external/pcrecomp/tools/pe/pe_analyze.py"))
+                self.assertIn("external/flatout2-portmaster/scripts/run_lift.py", kit.namelist())
+                for name in ("hooks.txt", "skippable.txt"):
+                    project_line = next(line for line in (root / "tools/recomp" / name).read_bytes().splitlines()
+                                        if line.startswith(b"0x"))
+                    self.assertIn(project_line, kit.read(f"external/flatout2-portmaster/config/{name}").splitlines())
+                self.assertTrue({"tools/recomp/lift_patches.py", "tools/recomp/lift-patches.txt",
+                                 "tools/release/fo2build.py"}.issubset(kit.namelist()))
 
 
 if __name__ == "__main__":

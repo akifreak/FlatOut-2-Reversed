@@ -160,6 +160,16 @@ embeddable, CMake and Ninja Windows releases pinned in `stage_deps.sh` and the c
 
 Not covered: a real Windows machine (Ctrl+C delivery, console code page, long paths, antivirus locks on the work folder, nested jobs on old Windows) and the full lift and build on the game under Wine, which needs the full Windows kit (blocked here by the DejaVu notice, the Rust Windows target for `bfstool-cli.exe` and `x86_64-w64-mingw32-gcc`).
 
+### Developer option: lift only (round 3)
+
+`python3 tools/release/fo2build.py --game <folder> --work <dir> --stop-after lift`, from an unpacked kit (a
+`make_kit.py --dry-run` source-only kit is enough; it needs Python with capstone and pefile), validates the game and
+runs the lift only: no compile, archive or install. It rejects `--out`, `--dry-run` and `--check-game`, and ends with a
+`done` line that says the archive stage was not validated. The game and work folders must not overlap (checked in every
+mode now). The usual lift key, completion record and step markers apply, so a retry resumes and a later full build
+with the same work folder reuses the lift. The key covers the scheduler, the step mapping and order, the output layout and
+the completeness check; updating to it costs one fresh lift per work folder. The launcher never passes this option.
+
 ## Manifest and publication
 
 UTF-8 JSON with `kit_version` (integer format version, currently `1`),
