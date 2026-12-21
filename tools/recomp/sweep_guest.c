@@ -776,6 +776,72 @@ void __wrap_sub_0056E590(void)
     g_esp = top + 8;
 }
 
+extern void __wrap_sub_0052AA70(void);
+extern void __wrap_sub_0056D6D0(void);
+extern void __wrap_sub_0056E590(void);
+
+/* The wrappers around the sweep's insert and update. The body (its transform
+ * first, the box at +0x40 and a pointer to its geometry at +0xBC) and the
+ * sweep's grid, whose first 64 bytes are its own transform, arrive in
+ * registers. Both build the body's bounds in the grid's frame: the product of
+ * the two transforms applied to the geometry's center and half extents. */
+static void body_bounds(uint32_t top, uint32_t frame, uint32_t body, uint32_t grid)
+{
+    g_ebp = top - 4;
+    MEM32(frame - 0x64) = grid;
+    MEM32(frame - 0x68) = body;
+    MEM32(frame - 0x6c) = RECOMP_RETADDR;
+    g_esp = frame - 0x6c;
+    g_ecx = frame - 0x40;
+    __wrap_sub_0052AA70();
+    const uint32_t geometry = MEM32(body + 0xbc);
+    g_eax = geometry + 8;
+    g_ecx = geometry + 0x14;
+    g_edx = frame - 0x40;
+    MEM32(frame - 0x64) = g_ecx;
+    MEM32(frame - 0x68) = g_eax;
+    MEM32(frame - 0x6c) = g_edx;
+    MEM32(frame - 0x70) = RECOMP_RETADDR;
+    g_esp = frame - 0x70;
+    g_ecx = frame - 0x58;
+    __wrap_sub_0056D6D0();
+}
+
+void __wrap_sub_0056E8A0(void)
+{
+    const uint32_t top = g_esp, ebp = g_ebp, body = g_esi, grid = g_edi;
+    const uint32_t frame = (top - 4) & ~15u;
+    MEM32(top - 4) = ebp;
+    body_bounds(top, frame, body, grid);
+    g_ecx = body + 0x40;
+    MEM32(frame - 0x64) = grid;
+    MEM32(frame - 0x68) = RECOMP_RETADDR;
+    g_esp = frame - 0x68;
+    g_eax = frame - 0x58;
+    __wrap_sub_0056E8F0();
+    g_ebp = ebp;
+    g_esp = top + 4;
+}
+
+void __wrap_sub_0056E540(void)
+{
+    const uint32_t top = g_esp, ebp = g_ebp, esi = g_esi, body = g_eax, grid = g_edi;
+    const uint32_t frame = (top - 4) & ~15u;
+    MEM32(top - 4) = ebp;
+    MEM32(frame - 0x60) = esi;
+    g_esi = body;
+    body_bounds(top, frame, body, grid);
+    g_esi = body + 0x40;
+    MEM32(frame - 0x64) = grid;
+    MEM32(frame - 0x68) = RECOMP_RETADDR;
+    g_esp = frame - 0x68;
+    g_eax = frame - 0x58;
+    __wrap_sub_0056E590();
+    g_esi = esi;
+    g_ebp = ebp;
+    g_esp = top + 4;
+}
+
 void __wrap_sub_0056F1F0(void)
 {
     const uint32_t sp = g_esp;
