@@ -610,3 +610,343 @@ void __wrap_sub_00574030(void)
 #undef LOCAL
 #undef ARG
 }
+
+/* ---- 0x00574A50: the solver ----
+ *
+ * The solver takes eleven words on the stack (ret 0x2c). Its frame: ebp is
+ * entry - 4, 0x40 bytes of locals, then ebx, esi and edi are saved, so the
+ * body runs with esp at entry - 0x50 and the calls push their arguments below
+ * that. The arguments' slots and the locals serve as counters and temporaries
+ * (the slot of the row count holds the index, the one of the right-hand side
+ * the reason the step ended, and so on). The solver reaches the helpers above
+ * through hooks that give each one the registers and the stack the game does;
+ * the slots are written when it is over, from what the events reported. All
+ * names below are offsets from the entry stack pointer E: [ebp + k] is
+ * E - 4 + k. */
+extern void sub_005B2010(void);
+extern void sub_005B21D0(void);
+extern void sub_005B1F40(void);
+extern void sub_00573F50(void);
+extern void sub_00573B80(void);
+extern void sub_00573C90(void);
+extern void sub_00573EB0(void);
+extern void sub_00574030(void);
+extern void __wrap_sub_00574A50(void);
+
+typedef struct {
+    uint32_t value;
+    bool set;
+} Slot;
+
+typedef struct {
+    uint32_t entry, sp, frame;
+    uint32_t ebx, esi, edi, ebp; /* the registers at entry */
+    Fo2LcpSolveArgs a;
+    int32_t total, row_steps, step_row;
+    bool stepped, scaled, after_row_solve;
+    Fo2LcpStep last;
+    Slot s30, s2c, s3c;          /* [ebp - 0x30], [ebp - 0x2c], [ebp - 0x3c] */
+} LcpSolve;
+
+static uint32_t lcp_diff(uint32_t a, uint32_t b)
+{
+    return a - b;
+}
+
+static void put_args(const LcpSolve *c, unsigned count, const uint32_t *words)
+{
+    for (unsigned i = 0; i < count; ++i)
+        MEM32(c->sp - 4 * (count - i)) = words[i];
+    MEM32(c->sp - 4 * count - 4) = RECOMP_RETADDR;
+    g_esp = c->sp - 4 * count - 4;
+    g_ebp = c->frame;
+}
+
+static void solve_factor(void *context, uint32_t a, uint32_t d, int32_t n)
+{
+    LcpSolve *c = context;
+    const uint32_t words[3] = {a, d, (uint32_t)n};
+    if (c->a.nub >= c->a.n) {
+        g_eax = c->a.work + FO2_LCP_WORK_OUT;
+        g_ecx = (uint32_t)n;
+        g_edx = a;
+        g_ebx = (uint32_t)n;
+        g_esi = c->a.w;
+        g_edi = c->a.x;
+    } else {
+        g_eax = d;
+        g_ecx = a;
+        g_edx = 0;
+        g_ebx = c->a.lcp;
+        g_esi = (uint32_t)n;
+        g_edi = c->a.x;
+    }
+    put_args(c, 3, words);
+    sub_005B21D0();
+    g_esp = c->sp;
+}
+
+static void solve_ldlt(void *context, uint32_t l, uint32_t d, uint32_t b, int32_t n)
+{
+    LcpSolve *c = context;
+    const uint32_t words[4] = {l, d, b, (uint32_t)n};
+    /* the game pops the arguments of both calls together afterwards, so the
+     * second call's arguments lie below the first's */
+    LcpSolve second = *c;
+    second.sp = c->sp - 12;
+    g_eax = l;
+    g_ebx = b;
+    g_esi = d;
+    g_edi = c->a.x;
+    put_args(&second, 4, words);
+    sub_005B2010();
+    g_esp = c->sp;
+}
+
+static void solve_l1(void *context, uint32_t l, uint32_t b, int32_t n)
+{
+    LcpSolve *c = context;
+    const uint32_t words[3] = {l, b, (uint32_t)n};
+    g_eax = (uint32_t)n;
+    g_ecx = c->a.work + FO2_LCP_WORK_P;
+    g_edx = l;
+    g_ebx = c->a.lcp;
+    g_esi = c->a.b + 4u * (uint32_t)n;
+    g_edi = b;
+    put_args(c, 3, words);
+    sub_005B1EA0();
+    g_esp = c->sp;
+}
+
+static void solve_l1t(void *context, uint32_t l, uint32_t b, int32_t n)
+{
+    LcpSolve *c = context;
+    const uint32_t words[2] = {b, (uint32_t)n};
+    g_eax = (uint32_t)n;
+    g_ecx = l;
+    g_edx = c->a.work + FO2_LCP_WORK_D;
+    g_ebx = c->a.lcp;
+    g_esi = 8u * (uint32_t)(n / 2);
+    g_edi = b;
+    put_args(c, 2, words);
+    sub_005B1F40();
+    g_esp = c->sp;
+}
+
+static uint32_t cells(const LcpSolve *c)
+{
+    return MEM32(c->a.lcp + FO2_LCP_NC) + MEM32(c->a.lcp + FO2_LCP_NN);
+}
+
+static void solve_row_hook(void *context, uint32_t lcp, int32_t i)
+{
+    LcpSolve *c = context;
+    g_eax = (uint32_t)i;
+    g_ecx = lcp;
+    g_edx = lcp_diff(c->a.lo, c->a.w);
+    g_ebx = lcp;
+    g_esi = (uint32_t)i;
+    g_edi = cells(c);
+    put_args(c, 0, 0);
+    sub_00573F50();
+    g_esp = c->sp;
+    c->after_row_solve = true;
+}
+
+static void add_to_c_hook(void *context, uint32_t lcp, int32_t i)
+{
+    LcpSolve *c = context;
+    const uint32_t words[1] = {lcp};
+    g_eax = (uint32_t)i;
+    g_ebx = lcp;
+    if (!c->after_row_solve) {
+        g_ecx = lcp_diff(c->a.work + FO2_LCP_WORK_OUT, c->a.w);
+        g_edx = 0;
+        g_esi = c->a.w + 4u * (uint32_t)i;
+        g_edi = (uint32_t)i;
+    }
+    c->after_row_solve = false;
+    put_args(c, 1, words);
+    sub_00573B80();
+    g_esp = c->sp;
+}
+
+static void move_to_c_hook(void *context, uint32_t lcp, int32_t j)
+{
+    LcpSolve *c = context;
+    const uint32_t words[1] = {(uint32_t)j};
+    g_eax = (uint32_t)j;
+    g_ecx = lcp_diff(c->a.work + FO2_LCP_WORK_OUT, c->a.w);
+    g_edx = c->a.w;
+    g_ebx = lcp;
+    g_esi = lcp;
+    g_edi = (uint32_t)c->last.row;
+    put_args(c, 1, words);
+    sub_00573C90();
+    g_esp = c->sp;
+}
+
+static void move_to_n_hook(void *context, uint32_t lcp, int32_t j)
+{
+    LcpSolve *c = context;
+    const uint32_t words[1] = {(uint32_t)j};
+    g_eax = (uint32_t)j;
+    g_ecx = c->a.x;
+    g_edx = c->a.work + FO2_LCP_WORK_STATE;
+    g_ebx = lcp;
+    g_esi = lcp;
+    g_edi = (uint32_t)c->last.row;
+    put_args(c, 1, words);
+    sub_00573EB0();
+    g_esp = c->sp;
+}
+
+static void direction_hook(void *context, uint32_t lcp, uint32_t q, int32_t i, int32_t dir)
+{
+    LcpSolve *c = context;
+    const uint32_t words[3] = {q, (uint32_t)i, (uint32_t)dir};
+    ++c->total;
+    c->row_steps = c->step_row == i ? c->row_steps + 1 : 1;
+    c->step_row = i;
+    g_eax = lcp;
+    g_ecx = q;
+    g_edx = (uint32_t)c->total;
+    g_ebx = lcp;
+    g_esi = c->a.w + 4u * (uint32_t)i;
+    g_edi = (uint32_t)dir;
+    put_args(c, 3, words);
+    sub_00574030();
+    g_esp = c->sp;
+}
+
+static void friction_hook(void *context, int32_t row)
+{
+    LcpSolve *c = context;
+    (void)row;
+    c->scaled = true;
+}
+
+static uint32_t float_bits_of(float value)
+{
+    uint32_t bits;
+    memcpy(&bits, &value, sizeof bits);
+    return bits;
+}
+
+/* What a step leaves in the three temporaries: the offsets that the loops
+ * over the bounded and the clamped indices set up, and the distances they
+ * rounded through floats. */
+static void step_hook(void *context, const Fo2LcpStep *step)
+{
+    LcpSolve *c = context;
+    const uint32_t lcp = c->a.lcp;
+    const int32_t nc = (int32_t)MEM32(lcp + FO2_LCP_NC), nn = (int32_t)MEM32(lcp + FO2_LCP_NN),
+                  nub = (int32_t)MEM32(lcp + FO2_LCP_NUB);
+    c->last = *step;
+    c->stepped = true;
+    if (step->own_room_set)
+        c->s30 = (Slot){float_bits_of(step->own_room), true};
+    if (nn > 0) {
+        c->s3c = (Slot){lcp_diff(c->a.hi, c->a.work + FO2_LCP_WORK_OUT), true};
+        c->s30 = (Slot){lcp_diff(c->a.lo, c->a.hi), true};
+        c->s2c = (Slot){0, true};
+    }
+    if (nub < nc) {
+        c->s30 = (Slot){lcp_diff(c->a.x, c->a.hi), true};
+        c->s2c = (Slot){lcp_diff(c->a.hi, c->a.work + FO2_LCP_WORK_Q), true};
+        if (step->other_room_set)
+            c->s3c = (Slot){float_bits_of(step->other_room), true};
+    }
+}
+
+static void put_slot(uint32_t address, Slot slot)
+{
+    if (slot.set)
+        MEM32(address) = slot.value;
+}
+
+/* Leave the slots and the registers as the game does when the solver returns. */
+static void leave_solve(LcpSolve *c, bool ok)
+{
+    const uint32_t e = c->entry, f = c->frame, work = c->a.work;
+    const int32_t n = c->a.n, nub = c->a.nub;
+    MEM32(e - 4) = c->ebp;
+    MEM32(e - 0x48) = c->ebx;
+    MEM32(e - 0x4c) = c->esi;
+    MEM32(e - 0x50) = c->edi;
+    MEM32(f - 0x20) = work + FO2_LCP_WORK_D;
+    MEM32(f - 4) = work + FO2_LCP_WORK_Q;
+    MEM32(f - 0x40) = work + FO2_LCP_WORK_COPY;
+    MEM32(f - 0xc) = work + FO2_LCP_WORK_STATE;
+    MEM32(f - 0x14) = work + FO2_LCP_WORK_P;
+    MEM8(f + 0xb) = ok ? 1 : 0;   /* the high byte of the first argument's slot */
+    g_ebx = c->ebx;
+    g_esi = c->esi;
+    g_edi = c->edi;
+    g_ebp = c->ebp;
+    g_esp = e + 48;
+    if (nub >= n) {
+        g_eax = 1;
+        g_ecx = MEM32(c->a.b + 0x18);
+        g_edx = MEM32(c->a.b + 0x1c);
+        flags_set(FK_TEST, 0, 0, 0);
+        return;
+    }
+    const uint32_t out = work + FO2_LCP_WORK_OUT, perm = work + FO2_LCP_WORK_P;
+    /* The row the loop stopped at: n, or the row that failed. */
+    const int32_t stop = ok ? n : c->step_row;
+    if (nub > 0)
+        MEM32(f - 0x34) = lcp_diff(c->a.a, work);
+    MEM32(f - 0x20) = lcp_diff(c->a.lo, c->a.w);
+    MEM32(f - 0x1c) = lcp_diff(out, c->a.w);
+    MEM32(f - 0x10) = lcp_diff(c->a.hi, c->a.w);
+    MEM32(f - 0x38) = lcp_diff(c->a.findex, out);
+    MEM32(f - 0x28) = (uint32_t)c->total;
+    MEM32(f - 0x24) = c->a.a + 32u * (uint32_t)stop;
+    MEM32(f + 0xc) = (uint32_t)stop;
+    MEM32(f + 0x30) = c->a.w + 4u * (uint32_t)stop;
+    if (c->stepped) {
+        MEM32(f - 0x18) = (uint32_t)c->row_steps;
+        MEM32(f - 0x34) = c->last.dir > 0 ? 0x3f800000u : 0xbf800000u;
+        MEM32(f + 0x1c) = c->last.limit;
+        MEM32(f - 8) = c->last.limit >= FO2_LCP_LIMIT_N_JOINS ? (uint32_t)c->last.index : 0;
+        put_slot(f - 0x30, c->s30);
+        put_slot(f - 0x2c, c->s2c);
+        put_slot(f - 0x3c, c->s3c);
+    }
+    /* the high byte of the slot of nub is a flag: 0 at first, 1 once the bounds were scaled */
+    MEM32(f + 0x10) = c->scaled ? (lcp_diff(c->a.findex, c->a.hi) & 0xffffffu) | 0x01000000u
+                                : (uint32_t)nub & 0xffffffu;
+    /* the unpermuting of x, in groups of four and a rest */
+    MEM32(f + 0x28) = (uint32_t)n;
+    if (n >= 4) {
+        MEM32(f + 0x20) = lcp_diff(work + FO2_LCP_WORK_COPY, perm);
+        MEM32(f + 0x18) = 0;
+        MEM32(f + 0x10) = 4u * (uint32_t)(n / 4);
+    }
+    g_eax = (c->a.x & 0xffffff00u) | (ok ? 1u : 0u);
+    if (n >= 4 && n % 4 == 0) {
+        g_ecx = perm + 4 + 4u * (uint32_t)n;
+        g_edx = work + FO2_LCP_WORK_COPY;
+        flags_set(FK_CMP, (uint32_t)n, (uint32_t)n, 0);
+    } else {
+        g_ecx = perm + 4u * (uint32_t)n;
+        g_edx = lcp_diff(work + FO2_LCP_WORK_COPY, perm);
+        flags_set(FK_DEC, 1, 1, 0);
+    }
+}
+
+void __wrap_sub_00574A50(void)
+{
+    const uint32_t entry = g_esp;
+    LcpSolve call = {.entry = entry, .sp = entry - 0x50, .frame = entry - 4,
+                      .ebx = g_ebx, .esi = g_esi, .edi = g_edi, .ebp = g_ebp, .step_row = -1,
+                      .a = {MEM32(entry + 4), (int32_t)MEM32(entry + 8), (int32_t)MEM32(entry + 12),
+                            MEM32(entry + 16), MEM32(entry + 20), MEM32(entry + 24), MEM32(entry + 28),
+                            MEM32(entry + 32), MEM32(entry + 36), MEM32(entry + 40), MEM32(entry + 44)}};
+    const Fo2LcpSolveHooks hooks = {solve_factor, solve_ldlt, solve_l1, solve_l1t, solve_row_hook,
+                                    add_to_c_hook, move_to_c_hook, move_to_n_hook, direction_hook,
+                                    friction_hook, step_hook, &call};
+    const bool ok = fo2_lcp_solve(guest_base(), &call.a, &hooks);
+    leave_solve(&call, ok);
+}

@@ -408,10 +408,19 @@ static void compare_joint(int n, const float left[16], const float right[16])
         rigid.joints.prev = rigid.joints.next = (uint32_t)(BODIES + 0x180 * i + offsetof(Fo2RigidBody, joints));
         body[i] = BODIES + 0x180 * i;
         memcpy(memory + body[i], &rigid, sizeof rigid);
-        for (unsigned k = 0; k < 12; ++k) {
-            const float value = (float)((int32_t)(scene_random(&state) % 2001) - 1000) / 4000.0f;
-            memcpy(memory + SLOTS + 0x40 * i + 4 * k, &value, 4);
-        }
+        /* The inverse inertia: three rows of four floats, symmetric and positive definite. */
+        double q[3][3];
+        for (unsigned r = 0; r < 3; ++r)
+            for (unsigned c = 0; c < 3; ++c)
+                q[r][c] = (double)((int32_t)(scene_random(&state) % 2001) - 1000) / 1000.0;
+        for (unsigned r = 0; r < 3; ++r)
+            for (unsigned c = 0; c < 4; ++c) {
+                double sum = r == c ? 0.05 : 0.0;
+                for (unsigned k = 0; k < 3 && c < 3; ++k)
+                    sum += q[r][k] * q[c][k];
+                const float value = (float)sum;
+                memcpy(memory + SLOTS + 0x40 * i + 16 * r + 4 * c, &value, 4);
+            }
     }
     const unsigned second = (unsigned)n % 2;
     MEM32(PAIR) = body[0];
@@ -425,7 +434,7 @@ static void compare_joint(int n, const float left[16], const float right[16])
     const float joint_scale = 0.5f + (float)(scene_random(&state) % 8) / 8.0f;
     memcpy(memory + JOINT + 0x10, &joint_scale, 4);
     MEM32(JOINT + 0x44) = (unsigned)n / 2 % 7;
-    MEM32(JOINT + 0x48) = scene_random(&state) % 3;
+    MEM32(JOINT + 0x48) = scene_random(&state) % (MEM32(JOINT + 0x44) + 1 < 3 ? MEM32(JOINT + 0x44) + 1 : 3);
     MEM32(JOINT + 0x4c) = scene_random(&state);
     if (n / 14 % 3) {
         MEM32(JOINT + 0x34) = LIMIT;
@@ -438,7 +447,8 @@ static void compare_joint(int n, const float left[16], const float right[16])
     const float step = 0.01f, fps = 1.0f / (0.01f + (float)(n % 7) * 0.003f);
     memcpy(memory + OBJECT + 4, &step, 4);
     memcpy(memory + OBJECT + 8, &fps, 4);
-    const float cfm = 0.001f * (float)(n % 5);
+    /* Rows that depend on each other need a positive softness. */
+    const float cfm = 0.001f * (float)(n % 5 + 1);
     memcpy(memory + OBJECT + 0x18, &cfm, 4);
     MEM32(OBJECT + 0x1c) = 0x3e4ccccd;
     MEM32(0x69d2fc) = 0;
@@ -455,8 +465,42 @@ static void compare_joint(int n, const float left[16], const float right[16])
     g_edx = 0x0badf00d;
     g_eax = 0x7788aabb;
     g_fpu_cw = 0;
-    memset(memory + STACK - 896, 0x5a, 896);
+    /* The whole saved region is filled. The solver's object (world + 0x870) lies
+     * outside the compared object and is compared as a second region. Both runs
+     * reach the lifted solver, which records its arguments. */
+    for (unsigned i = 0; i < STACK_BELOW + 64; ++i)
+        memory[STACK - STACK_BELOW + i] = (unsigned char)(scene_random(&state) | 0x40);
+    MEM32(STACK + 4) = WORLD;
+    MEM32(STACK + 8) = JOINT;
+    MEM32(STACK + 12) = PAIR;
+    MEM32(STACK + 16) = SLOT_PAIR;
+    lcps_tables();
+    check_extra_address = WORLD + 0x870;
+    check_extra_size = 0x60;
+    /* The lifted joint leaves the dead frames of the routines it calls before the
+     * solver (the weighting, the matrix and the right-hand side) in the solver's
+     * frame. The readable joint calls the C versions and leaves none. Five words of
+     * the solver's locals that it does not write in every case show it: they are
+     * left out. The solver's own slots are compared in full by the case of the solver. */
+    const uint32_t joint_block = 0x980;  /* the block of 0x5a0 bytes of the joint's frame */
+    check_ignore_low = joint_block - 0x6c;
+    check_ignore_high = joint_block - 0x48;
+    observed_solver_calls = 0;
     check_adapter("joint constraint", n, sub_00572FB0, __wrap_sub_00572FB0, OBJECT, SIZE);
+    check_extra_size = 0;
+    check_ignore_low = check_ignore_high = 0;
+    if (observed_solver_calls && observed_solver_esp + 48 != joint_block) {
+        fprintf(stderr, "joint constraint case %d: the block of the joint moved (solver at %x)\n", n,
+                observed_solver_esp);
+        exit(EXIT_FAILURE);
+    }
+    if (observed_solver_calls % 2 || observed_solver_calls > OBSERVED_SOLVES ||
+        memcmp(observed_solver_args, observed_solver_args + observed_solver_calls / 2,
+               observed_solver_calls / 2 * sizeof observed_solver_args[0])) {
+        fprintf(stderr, "joint constraint case %d: the solver saw other arguments (%u calls)\n", n,
+                observed_solver_calls);
+        exit(EXIT_FAILURE);
+    }
 }
 
 /* The queue of the world, whose lifted growth, run and removal use the allocator

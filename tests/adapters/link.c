@@ -139,6 +139,41 @@ int main(void)
     return 0;
 }
 
+void sub_005B2010(void)
+{
+    abort();
+}
+
+void sub_005B21D0(void)
+{
+    abort();
+}
+
+void sub_00573F50(void)
+{
+    abort();
+}
+
+void sub_00573B80(void)
+{
+    abort();
+}
+
+void sub_00573C90(void)
+{
+    abort();
+}
+
+void sub_00573EB0(void)
+{
+    abort();
+}
+
+void sub_00574030(void)
+{
+    abort();
+}
+
 void sub_005B1940(void)
 {
     abort();

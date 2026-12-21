@@ -70,7 +70,7 @@ names its address in the comment above it.
 | [sweep.c](physics/sweep.c) | 18 | `0x0056D6D0`–`0x0056F1F0` | Sorted endpoints and overlapping box pairs |
 | [world.c](physics/world.c) | 15 | `0x00565A10`–`0x00566220` | The world's construction and destruction, the queue of bodies, a body entering the sweep, moving in it or leaving |
 | [solver.c](physics/solver.c) | 11 | `0x005720A0`–`0x00573780` | The solver's system of equations and its helper calculations |
-| [lcp.c](physics/lcp.c) | 6 | `0x005739C0`–`0x00574030` | Swap, add, remove indices, and the direction of a step, in the sets of the LCP solver |
+| [lcp.c](physics/lcp.c) | 7 | `0x005739C0`–`0x00574A50` | Swap, add, remove indices, the direction of a step, and the solver itself |
 | [ldlt.c](physics/ldlt.c) | 5 | `0x005B1EA0`–`0x005B21D0`, `0x00575420` | The LDLT factor of the LCP solver: the three solves, the factorization, the removal of a row |
 | [mesh_collide.c](physics/mesh_collide.c) | 1 | `0x00570040` | The query of a collision mesh for the contacts of a box |
 | [mesh.c](physics/mesh.c) | 3 | `0x00570910`–`0x0056F7D0` | Signed triangle–box overlap depth, contact generation for track triangles, and the reduction of a contact list |
@@ -212,6 +212,7 @@ keep using the complete files from `build/gen/`.
 | `0x00573B80`, `0x00573C90` | `fo2_lcp_add_to_c`, `fo2_lcp_move_to_c` |
 | `0x00573EB0`, `0x00573F50` | `fo2_lcp_move_to_n`, `fo2_lcp_solve_row` |
 | `0x00574030` | `fo2_lcp_direction` |
+| `0x00574A50` | `fo2_lcp_solve` |
 | `0x00575420` | `fo2_ldlt_remove_row` |
 | `0x005B1EA0`, `0x005B1F40` | `fo2_ldlt_solve_l1`, `fo2_ldlt_solve_l1t` |
 | `0x005B2010`, `0x005B21D0` | `fo2_ldlt_solve`, `fo2_ldlt_factor` |
@@ -620,6 +621,36 @@ can show the difference unless the sums cancel almost completely. Fixtures have 
 8 floats, nC 0 to 7, nN so that nC + nN < n <= 8, nub from 0 to nC, C permuted behind the nub
 entries, SPD A with the exact factor of A(C, C), directions 1, 7, 0, -1, -3. Arrays hold garbage where the
 function writes, so every unread and unwritten byte is checked as well.
+
+### The LCP solver (`0x00574A50`)
+
+`0x00574A50` (`fo2_lcp_solve`, ODE's `dSolveLCP`) in [lcp.c](physics/lcp.c):
+
+- `fo2_lcp_solve` in `src/physics/lcp.c` reproduces the solver bit for bit. It matched
+  the lift on 40000 memory-only systems, and the harness runs 10000 per check. About 95%
+  solve, 3% give up (the failure path zeroes x and w and returns 0).
+- Interface (cdecl, `ret 0x2c`): object (world+0x870), n, nub, A, x, b, w, lo, hi,
+  findex, work block. Work block (0x248 bytes, n <= 8): L 0x000, d 0x100, q 0x120,
+  out 0x140, dell 0x160, ell 0x180, permutation 0x1a0, c 0x1c0, copy 0x1e0, scratch
+  0x200/0x220, state bytes 0x240.
+- Path A (nub >= n): factor, solve, x[0..7] = b[0..7], w[0..7] = 0, return 1. Path B
+  runs the pivot loop with at most 2n+1 steps per row, so it has no unbounded loop.
+- The object's 0x28 holds the caller's findex and 0x54 the permutation. The names
+  `FO2_LCP_P` and `FO2_LCP_FINDEX` are swapped relative to that. The values stay,
+  because `lcp_guest.c` reads 0x28. Fields 0x2c and 0x3c point to the same array.
+  A friction loop reads out[-1] for rows with findex = -1 after a friction row.
+- Stack: the solver alone needs 260 bytes below its entry esp, and 1912 bytes inside
+  `compare_joint`. `STACK_BELOW` is now 2176. The solver is NFS_LW, so the x87 stack
+  leaves no residue.
+- The jump table at 0x00575404 (6 entries) is not loaded by the harness. `lcps_tables()`
+  seeds it, and `compare_joint` calls it too.
+- Harness: `check.py` inserts `observe_lcp_solver(esp)` into the extracted solver.
+  `compare.c` logs the argument words. `check_adapter` has a second compared region
+  and an ignore range. `compare_joint` uses well-formed systems and compares the
+  argument logs of both runs. It ignores five dead words of the joint's frame that the
+  lifted callees leave and the C versions do not.
+- Systems whose answer is NaN are replaced in the fixture builder. Two NaNs of
+  different signs make a result's sign depend on the operand order the compiler picks.
 
 ### The LDLT factor
 

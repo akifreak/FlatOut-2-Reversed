@@ -23,10 +23,26 @@ static void observe_box_axis(unsigned code, uint32_t frame)
     memcpy(observed_normal, (const void *)ADDR(frame + 0x30), sizeof observed_normal);
 }
 
+/* The lifted LCP solver records its eleven arguments on entry. Each run of a case
+ * adds one record per call; the cases compare the records of the lift and of
+ * the readable code. */
+enum { OBSERVED_SOLVES = 64 };
+static uint32_t observed_solver_args[OBSERVED_SOLVES][11];
+static unsigned observed_solver_calls;
+static uint32_t observed_solver_esp;
+
+static void observe_lcp_solver(uint32_t esp)
+{
+    observed_solver_esp = esp;
+    if (observed_solver_calls < OBSERVED_SOLVES)
+        memcpy(observed_solver_args[observed_solver_calls], (const void *)ADDR(esp + 4), sizeof observed_solver_args[0]);
+    ++observed_solver_calls;
+}
+
 #include "lifted.inc"
 
 /* The lifted code addresses memory by 32-bit offsets. */
-enum { STACK = 0x1000, STACK_BELOW = 1200, LEFT = 0x2000, RIGHT = 0x2100, OUT = 0x2200 };
+enum { STACK = 0x1000, STACK_BELOW = 2176, LEFT = 0x2000, RIGHT = 0x2100, OUT = 0x2200 };
 static _Alignas(16) unsigned char memory[0x904000];
 ptrdiff_t g_mem_base;
 RECOMP_TLS RecompCpu g_cpu;
@@ -56,9 +72,9 @@ void sub_0060D7BC(void) { abort(); }
  * runs of a comparison identical. */
 void sub_006035CE(void) { g_eax = 0x10e00; g_esp += 4; }
 void sub_0054CC00(void) { abort(); }
-/* The virtual methods of a joint and the solver of its system are lifted game code.
- * Stand-ins fill rows from a seed in the joint, and solve by a formula that reads
- * every argument. They also record the arguments in the guest memory at 0x1211a0. */
+/* The virtual methods of a joint are lifted game code. Stand-ins describe the
+ * joint and fill its rows from a seed in the joint. The solver of its system is the
+ * lifted one. */
 static void joint_describe_stub(void)
 {
     const uint32_t info = MEM32(g_esp + 4);
@@ -92,7 +108,6 @@ static void joint_fill_stub(void)
     g_esp += 8;
 }
 
-void sub_00574A50(void) { const uint32_t rows = MEM32(g_esp + 8), a = MEM32(g_esp + 16), x = MEM32(g_esp + 20), b = MEM32(g_esp + 24); for (uint32_t i = 0; i < 11; ++i) MEM32(0x1211a0 + 4 * i) = MEM32(g_esp + 4 + 4 * i); for (uint32_t i = 0; i < rows; ++i) { float bv, av, xv; memcpy(&bv, memory + b + 4 * i, 4); memcpy(&av, memory + a + 36 * i, 4); xv = bv * 0.5f + av * 0.125f; memcpy(memory + x + 4 * i, &xv, 4); } g_eax = rows; g_esp += 48; }
 
 /* The CRT's memmove jumps through tables in the code section, which the harness does not load. */
 void sub_005FFC40(void) { const uint32_t to = MEM32(g_esp + 4), from = MEM32(g_esp + 8), size = MEM32(g_esp + 12); memmove(memory + to, memory + from, size); g_eax = to; g_ecx = size + 1; g_edx = from; g_esp += 4; }
@@ -179,26 +194,38 @@ static void mesh_compare_cpu(const char *name, int n, const RecompCpu *expected,
 
 /* Replay an entry from the same CPU, stack, object and free-list state.
  * Leave the verified result in memory for the standalone C comparison. */
+/* A second region that a case wants compared, as the object is: the LCP solver's
+ * own object lies outside the world's compared range. A case sets it and clears
+ * it afterwards. */
+static uint32_t check_extra_address;
+static size_t check_extra_size;
+/* A range of the stack [low, high) that a case does not compare. */
+static uint32_t check_ignore_low, check_ignore_high;
+
 static void check_adapter(const char *name, int n, void (*lift)(void), void (*adapter)(void),
                           uint32_t object, size_t size)
 {
     enum { FREE_HEAD = 0x69d2fc, STACK_BYTES = STACK_BELOW + 64 };
     unsigned char *stack = memory + STACK - STACK_BELOW;
     unsigned char before[0x4000], after[0x4000], saved[STACK_BYTES], expected_stack[STACK_BYTES];
-    if (size > sizeof before) abort();
+    unsigned char extra_before[0x100], extra_after[0x100];
+    if (size > sizeof before || check_extra_size > sizeof extra_before) abort();
     const RecompCpu entry = g_cpu;
     unsigned char pool[0x18];
     memcpy(pool, memory + FREE_HEAD, sizeof pool);
     memcpy(before, memory + object, size);
     memcpy(saved, stack, sizeof saved);
+    memcpy(extra_before, memory + check_extra_address, check_extra_size);
     lift();
     const RecompCpu expected = g_cpu;
     unsigned char expected_pool[0x18];
     memcpy(expected_pool, memory + FREE_HEAD, sizeof expected_pool);
     memcpy(after, memory + object, size);
     memcpy(expected_stack, stack, sizeof saved);
+    memcpy(extra_after, memory + check_extra_address, check_extra_size);
 
     g_cpu = entry;
+    memcpy(memory + check_extra_address, extra_before, check_extra_size);
     memcpy(memory + FREE_HEAD, pool, sizeof pool);
     memcpy(memory + object, before, size);
     memcpy(stack, saved, sizeof saved);
@@ -208,8 +235,12 @@ static void check_adapter(const char *name, int n, void (*lift)(void), void (*ad
     else
         compare_bytes(name, n, "CPU", &expected, &g_cpu, sizeof expected);
     compare_bytes(name, n, "free list", expected_pool, memory + FREE_HEAD, sizeof expected_pool);
+    if (check_ignore_high > check_ignore_low)
+        memcpy(stack + (check_ignore_low - (STACK - STACK_BELOW)),
+               expected_stack + (check_ignore_low - (STACK - STACK_BELOW)), check_ignore_high - check_ignore_low);
     compare_bytes(name, n, "stack", expected_stack, stack, sizeof saved);
     compare_bytes(name, n, "object", after, memory + object, size);
+    compare_bytes(name, n, "second region", extra_after, memory + check_extra_address, check_extra_size);
 
     for (size_t i = 0; i < sizeof targets / sizeof targets[0]; ++i) {
         if (targets[i].adapter == adapter && targets[i].reference == lift) {
@@ -262,6 +293,7 @@ static void check_product(const char *name, int n, void (*lift)(void), void (*ad
 #include "compare_geometry.inc"
 #include "compare_lcp.inc"
 #include "compare_lcpcore.inc"
+#include "compare_lcpsolve.inc"
 #include "compare_ldlt.inc"
 #include "compare_mesh.inc"
 #include "compare_meshcol.inc"
@@ -374,6 +406,7 @@ int main(void)
         compare_geometry(n, left, right);
         compare_lcp(n, left, right);
         compare_lcpcore(n, left, right);
+        compare_lcpsolve(n, left, right);
         compare_ldlt(n, left, right);
         compare_mesh_depth(n, left, right);
         compare_mesh_contact(n, left, right);

@@ -1,6 +1,7 @@
 #include "physics/lcp.h"
 
 #include <stdbool.h>
+#include <math.h>
 #include <string.h>
 
 enum { ROW = 32 };  /* bytes between the rows of A and L */
@@ -361,4 +362,335 @@ void fo2_lcp_direction(unsigned char *base, uint32_t lcp, uint32_t x, int32_t i,
         set_word(base, x + 4u * word(base, c + 4u * (uint32_t)j),
                  signed_word(word(base, tmp + 4u * (uint32_t)j), positive));
     slack_of_step(base, lcp, i, nc, positive);
+}
+
+/* ---- 0x00574A50: the solver ---- */
+
+typedef struct {
+    unsigned char *base;
+    const Fo2LcpSolveArgs *args;
+    const Fo2LcpSolveHooks *hooks;
+    uint32_t lcp, d, q, out, p, c, copy, state;
+} Solver;
+
+static uint32_t item(uint32_t array, int32_t index)
+{
+    return array + 4u * (uint32_t)index;
+}
+
+/* The floats of an array in the guest's memory. */
+static float element(const Solver *s, uint32_t array, int32_t index)
+{
+    return real(s->base, item(array, index));
+}
+
+static uint32_t element_bits(const Solver *s, uint32_t array, int32_t index)
+{
+    return word(s->base, item(array, index));
+}
+
+static int32_t field(const Solver *s, uint32_t offset)
+{
+    return (int32_t)word(s->base, s->lcp + offset);
+}
+
+/* True for +0 and -0. */
+static bool is_zero(uint32_t bits)
+{
+    return (bits & 0x7fffffffu) == 0;
+}
+
+/* The pointers of the object that lead into the work block. */
+static void describe_work(Solver *s)
+{
+    unsigned char *base = s->base;
+    const uint32_t lcp = s->lcp, work = s->args->work;
+    set_word(base, lcp + 0x30, work);
+    set_word(base, lcp + 0x34, s->d);
+    set_word(base, lcp + 0x38, s->q);
+    set_word(base, lcp + 0x3c, s->out);
+    set_word(base, lcp + 0x40, work + FO2_LCP_WORK_DELL);
+    set_word(base, lcp + 0x44, work + FO2_LCP_WORK_ELL);
+    set_word(base, lcp + 0x48, s->copy);
+    set_word(base, lcp + 0x4c, work + FO2_LCP_WORK_SCRATCH);
+    set_word(base, lcp + 0x50, work + FO2_LCP_WORK_SCRATCH_END);
+    set_word(base, lcp + FO2_LCP_PERMUTATION, s->p);
+    set_word(base, lcp + 0x58, s->c);
+    set_word(base, lcp + 0x5c, s->state);
+}
+
+/* The slack of the index i for the unknowns x: the row of A against x for the
+ * clamped and bounded indices, as the game sums them (groups of four added in
+ * turn, then the rest), minus b. */
+static void slack_of(Solver *s, int32_t i)
+{
+    const Fo2LcpSolveArgs *args = s->args;
+    const int32_t count = field(s, FO2_LCP_NC) + field(s, FO2_LCP_NN);
+    const uint32_t row = args->a + 32u * (uint32_t)i;
+    double sum = 0.0;
+    int32_t k = 0;
+    for (; k + 4 <= count; k += 4)
+        for (int32_t m = k; m < k + 4; ++m)
+            sum += (double)element(s, row, m) * element(s, args->x, m);
+    for (; k < count; ++k)
+        sum += (double)element(s, args->x, k) * element(s, row, k);
+    set_real(s->base, item(args->w, i), (float)(sum - element(s, args->b, i)));
+}
+
+/* A friction row's bounds follow the unknown of the row it points to, taken
+ * in the order of the caller. The game does it for every row from i on in one
+ * go, also for rows without a friction index (those read the float before the
+ * out array). */
+static void scale_bounds(Solver *s, int32_t i)
+{
+    const Fo2LcpSolveArgs *args = s->args;
+    for (int32_t k = 0; k < args->n; ++k)
+        set_word(s->base, item(s->out, (int32_t)word(s->base, item(s->p, k))), element_bits(s, args->x, k));
+    for (int32_t j = i; j < args->n; ++j) {
+        const int32_t source = (int32_t)element_bits(s, args->findex, j);
+        const float factor = element(s, s->out, source);
+        if (factor == 0.0f) {
+            set_word(s->base, item(args->hi, j), 0);
+            set_word(s->base, item(args->lo, j), 0);
+        } else {
+            const float bound = (float)fabs((double)factor * element(s, args->hi, j));
+            set_real(s->base, item(args->hi, j), bound);
+            set_real(s->base, item(args->lo, j), -bound);
+        }
+    }
+}
+
+/* The longest step of the index i in the direction dir that keeps every
+ * index inside its bounds, and what stops it. */
+static Fo2LcpStep find_step(Solver *s, int32_t i, int32_t dir)
+{
+    const Fo2LcpSolveArgs *args = s->args;
+    const int32_t nc = field(s, FO2_LCP_NC), nn = field(s, FO2_LCP_NN), nub = field(s, FO2_LCP_NUB);
+    Fo2LcpStep step = {.row = i, .dir = dir, .limit = FO2_LCP_LIMIT_JOINS};
+    double length = (-1.0 / (double)element(s, s->out, i)) * (double)element(s, args->w, i);
+    /* i against its own bound */
+    if (dir > 0) {
+        if ((int32_t)element_bits(s, args->hi, i) < 0x7f800000) {
+            const double room = (double)element(s, args->hi, i) - element(s, args->x, i);
+            step.own_room = (float)room;
+            step.own_room_set = true;
+            if (room < length) {
+                step.limit = FO2_LCP_LIMIT_UPPER;
+                length = (double)step.own_room;
+            }
+        }
+    } else if (element(s, args->lo, i) > -INFINITY) {
+        const double room = (double)element(s, args->x, i) - element(s, args->lo, i);
+        step.own_room = (float)room;
+        step.own_room_set = true;
+        if (room < length) {
+            step.limit = FO2_LCP_LIMIT_LOWER;
+            length = (double)step.own_room;
+        }
+    }
+    /* the indices at a bound, whose slack would turn */
+    for (int32_t j = nc; j < nc + nn; ++j) {
+        if (is_zero((element_bits(s, args->lo, j) | element_bits(s, args->hi, j))))
+            continue;
+        const double change = (double)element(s, s->out, j), slack = -(double)element(s, args->w, j);
+        if (s->base[s->state + (uint32_t)j] == 0) {
+            if (element_bits(s, s->out, j) <= 0x80000000u || !(length * change < slack))
+                continue;
+        } else if ((int32_t)element_bits(s, s->out, j) <= 0 || !(length * change > slack)) {
+            continue;
+        }
+        step.limit = FO2_LCP_LIMIT_N_JOINS;
+        step.index = j;
+        length = (-1.0 / change) * (double)element(s, args->w, j);
+    }
+    /* the clamped indices that would leave their bounds */
+    for (int32_t j = nub; j < nc; ++j) {
+        const double move = (double)element(s, s->q, j);
+        if (element_bits(s, s->q, j) > 0x80000000u) {
+            if (!(element(s, args->lo, j) > -INFINITY))
+                continue;
+            const double room = (double)element(s, args->lo, j) - element(s, args->x, j);
+            step.other_room = (float)room;
+            step.other_room_set = true;
+            if (room > length * move) {
+                step.limit = FO2_LCP_LIMIT_C_LOWER;
+                step.index = j;
+                length = (double)step.other_room / move;
+            }
+        } else if ((int32_t)element_bits(s, s->q, j) > 0 && element(s, args->hi, j) < INFINITY) {
+            const double room = (double)element(s, args->hi, j) - element(s, args->x, j);
+            step.other_room = (float)room;
+            step.other_room_set = true;
+            if (room < length * move) {
+                step.limit = FO2_LCP_LIMIT_C_UPPER;
+                step.index = j;
+                length = (double)step.other_room / move;
+            }
+        }
+    }
+    step.length = length;
+    return step;
+}
+
+/* x += length * q for the clamped indices, x[i] and the slack of the bounded
+ * indices and of i follow. */
+static void take_step(Solver *s, const Fo2LcpStep *step)
+{
+    const Fo2LcpSolveArgs *args = s->args;
+    const int32_t nc = field(s, FO2_LCP_NC), nn = field(s, FO2_LCP_NN), i = step->row;
+    const double length = step->length;
+    for (int32_t k = 0; k < nc; ++k)
+        set_real(s->base, item(args->x, k), (float)(length * element(s, s->q, k) + element(s, args->x, k)));
+    set_real(s->base, item(args->x, i), (float)((double)(float)step->dir * length + element(s, args->x, i)));
+    for (int32_t k = nc; k < nc + nn; ++k)
+        set_real(s->base, item(args->w, k), (float)(length * element(s, s->out, k) + element(s, args->w, k)));
+    set_real(s->base, item(args->w, i), (float)(length * element(s, s->out, i) + element(s, args->w, i)));
+}
+
+/* What the limit asks for after the step. Returns true when i still has to
+ * move on (a clamped or bounded index changed place instead). */
+static bool apply_limit(Solver *s, const Fo2LcpStep *step)
+{
+    const Fo2LcpSolveArgs *args = s->args;
+    const int32_t i = step->row, j = step->index;
+    unsigned char *base = s->base;
+    switch (step->limit) {
+    case FO2_LCP_LIMIT_JOINS:
+        set_word(base, item(args->w, i), 0);
+        s->hooks->add_to_c(s->hooks->context, s->lcp, i);
+        return false;
+    case FO2_LCP_LIMIT_LOWER:
+        set_word(base, item(args->x, i), element_bits(s, args->lo, i));
+        base[s->state + (uint32_t)i] = 0;
+        set_word(base, s->lcp + FO2_LCP_NN, word(base, s->lcp + FO2_LCP_NN) + 1);
+        return false;
+    case FO2_LCP_LIMIT_UPPER:
+        set_word(base, item(args->x, i), element_bits(s, args->hi, i));
+        base[s->state + (uint32_t)i] = 1;
+        set_word(base, s->lcp + FO2_LCP_NN, word(base, s->lcp + FO2_LCP_NN) + 1);
+        return false;
+    case FO2_LCP_LIMIT_N_JOINS:
+        set_word(base, item(args->w, j), 0);
+        s->hooks->move_to_c(s->hooks->context, s->lcp, j);
+        return true;
+    case FO2_LCP_LIMIT_C_LOWER:
+        set_word(base, item(args->x, j), element_bits(s, args->lo, j));
+        base[s->state + (uint32_t)j] = 0;
+        break;
+    default:
+        set_word(base, item(args->x, j), element_bits(s, args->hi, j));
+        base[s->state + (uint32_t)j] = 1;
+        break;
+    }
+    s->hooks->move_to_n(s->hooks->context, s->lcp, j);
+    return true;
+}
+
+/* The pivoting for the row i, whose slack is not zero: steps until i is
+ * clamped, or stays at a bound. False when it gets nowhere. */
+static bool pivot(Solver *s, int32_t i, int32_t *steps)
+{
+    const Fo2LcpSolveArgs *args = s->args;
+    int32_t row_steps = 0;
+    bool again;
+    do {
+        ++*steps;
+        ++row_steps;
+        const int32_t dir = (int32_t)element_bits(s, args->w, i) > 0 ? -1 : 1;
+        s->hooks->direction(s->hooks->context, s->lcp, s->q, i, dir);
+        const Fo2LcpStep step = find_step(s, i, dir);
+        if (s->hooks->step)
+            s->hooks->step(s->hooks->context, &step);
+        /* no way forward: the step is not positive (a NaN passes) or the row
+         * needs more than two steps per index */
+        if (step.length <= 0.0 || row_steps > 2 * args->n)
+            return false;
+        take_step(s, &step);
+        again = apply_limit(s, &step);
+    } while (again);
+    return true;
+}
+
+bool fo2_lcp_solve(unsigned char *base, const Fo2LcpSolveArgs *args, const Fo2LcpSolveHooks *hooks)
+{
+    const uint32_t work = args->work;
+    Solver s = {.base = base, .args = args, .hooks = hooks, .lcp = args->lcp,
+                .d = work + FO2_LCP_WORK_D, .q = work + FO2_LCP_WORK_Q, .out = work + FO2_LCP_WORK_OUT,
+                .p = work + FO2_LCP_WORK_P, .c = work + FO2_LCP_WORK_C, .copy = work + FO2_LCP_WORK_COPY,
+                .state = work + FO2_LCP_WORK_STATE};
+    const int32_t n = args->n, nub = args->nub;
+    void *const context = hooks->context;
+    describe_work(&s);
+    /* no bounds at all: factor, solve, and done */
+    if (nub >= n) {
+        hooks->factor(context, args->a, args->w, n);
+        hooks->solve(context, args->a, args->w, args->b, n);
+        memmove(base + args->x, base + args->b, 8 * 4);
+        memset(base + args->w, 0, 8 * 4);
+        return true;
+    }
+    set_word(base, s.lcp + FO2_LCP_N, (uint32_t)n);
+    set_word(base, s.lcp + FO2_LCP_NUB, (uint32_t)nub);
+    set_word(base, s.lcp + FO2_LCP_NC, 0);
+    set_word(base, s.lcp + FO2_LCP_NN, 0);
+    set_word(base, s.lcp + FO2_LCP_A, args->a);
+    set_word(base, s.lcp + FO2_LCP_B, args->b);
+    set_word(base, s.lcp + FO2_LCP_LO, args->lo);
+    set_word(base, s.lcp + FO2_LCP_HI, args->hi);
+    set_word(base, s.lcp + FO2_LCP_W, args->w);
+    set_word(base, s.lcp + FO2_LCP_ARG_FINDEX, args->findex);
+    set_word(base, s.lcp + 0x2c, s.out);
+    set_word(base, s.lcp + FO2_LCP_X, args->x);
+    memset(base + args->x, 0, 8 * 4);
+    for (int32_t k = 0; k < n; ++k)
+        set_word(base, item(s.p, k), (uint32_t)k);
+    /* the unbounded rows first: x = L^-T D^-1 L^-1 b */
+    if (nub > 0) {
+        for (int32_t k = 0; k < nub; ++k)
+            memmove(base + work + 32u * (uint32_t)k, base + args->a + 32u * (uint32_t)k, 4u * (uint32_t)(k + 1));
+        hooks->factor(context, work, s.d, nub);
+        memset(base + args->w, 0, 4u * (uint32_t)nub);
+        memmove(base + args->x, base + args->b, 4u * (uint32_t)nub);
+        for (int32_t k = 0; k < nub; ++k)
+            set_word(base, item(s.c, k), (uint32_t)k);
+        hooks->solve_l1(context, work, args->x, nub);
+        for (int32_t k = 0; k < nub; ++k)
+            set_real(base, item(args->x, k), (float)((double)element(&s, args->x, k) * element(&s, s.d, k)));
+        hooks->solve_l1t(context, work, args->x, nub);
+        set_word(base, s.lcp + FO2_LCP_NC, (uint32_t)nub);
+    }
+    bool solved = true, scaled = false;
+    int32_t steps = 0;
+    for (int32_t i = nub; i < n && solved; ++i) {
+        if (!scaled && (int32_t)element_bits(&s, args->findex, i) >= 0) {
+            scale_bounds(&s, i);
+            if (hooks->friction)
+                hooks->friction(context, i);
+            scaled = true;
+        }
+        slack_of(&s, i);
+        const uint32_t slack = element_bits(&s, args->w, i);
+        if (is_zero(element_bits(&s, args->lo, i)) && slack <= 0x80000000u) {
+            /* at the lower bound 0 and still pushed up: i joins N */
+            s.base[s.state + (uint32_t)i] = 0;
+            set_word(base, s.lcp + FO2_LCP_NN, word(base, s.lcp + FO2_LCP_NN) + 1);
+        } else if (is_zero(element_bits(&s, args->hi, i)) && (int32_t)slack <= 0) {
+            s.base[s.state + (uint32_t)i] = 1;
+            set_word(base, s.lcp + FO2_LCP_NN, word(base, s.lcp + FO2_LCP_NN) + 1);
+        } else if (is_zero(slack)) {
+            hooks->solve_row(context, s.lcp, i);
+            hooks->add_to_c(context, s.lcp, i);
+        } else {
+            solved = pivot(&s, i, &steps);
+        }
+    }
+    if (!solved) {
+        memset(base + args->x, 0, 4u * (uint32_t)n);
+        memset(base + args->w, 0, 4u * (uint32_t)n);
+    }
+    /* back to the order of the caller */
+    memmove(base + s.copy, base + args->x, 8 * 4);
+    for (int32_t k = 0; k < n; ++k)
+        set_word(base, item(args->x, (int32_t)word(base, item(s.p, k))), word(base, item(s.copy, k)));
+    return solved;
 }
