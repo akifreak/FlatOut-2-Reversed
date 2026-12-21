@@ -98,7 +98,7 @@ exactly.
 ## Pipeline
 
 ```
-tools/recomp/lift.sh     # exe + DLL -> C          (Python, pcrecomp; ~15 min)
+tools/recomp/lift.sh     # exe + DLL -> C          (Python, pcrecomp; about 40 min cold, up to 25 GB RAM)
 tools/recomp/build.sh    # C -> build/fo2.x86_64   (clang, native Linux x86-64; guest ~10 min at 12 jobs)
 tools/recomp/run.sh      # play it from build/run/ (log: build/run/log.txt)
                          # build-win64.sh          (planned: llvm-mingw -> Windows x64 .exe)
