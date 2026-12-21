@@ -25,3 +25,17 @@
 - Verify the bfstool repair on Ubuntu before applying the workflow self-test commit.
   Native Windows artifact extraction and execution still need CI. Before publication
   is cleared, add `win-dry-run` to `publish`'s dependencies.
+
+## Round 3: developer lift-only mode
+
+Run `python3 tools/release/fo2build.py --game <folder> --work <dir> --stop-after lift`
+from an unpacked kit to validate the input and perform the lift without compiling,
+building the archive or installing. The launcher should use the full build.
+Lift-only mode works with a `make_kit.py --dry-run` source-only kit and needs Python
+with capstone and pefile. It rejects `--out`, `--dry-run` and `--check-game`.
+`--work` still defaults to `<kit>/work`; its resolved path must not overlap the
+game folder. The `done` line says that the archive stage was not validated.
+The usual lift key, completion record and step markers let a retry resume and
+let a later full build with the same lift inputs reuse the completed lift.
+The lift key now covers the scheduler, step mapping and order, output layout
+and completeness check. Updating to this key causes one fresh lift per work folder.

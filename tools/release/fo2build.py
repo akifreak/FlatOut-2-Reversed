@@ -4,6 +4,7 @@
     python3 fo2build.py --game <folder> --out <install dir> [--jobs N] [--work <dir>]
     python3 fo2build.py --dry-run         # the stages and what each reads and writes; no game needed
     python3 fo2build.py --game <folder> --check-game
+    python3 fo2build.py --game <folder> [--work <dir>] --stop-after lift   # developer option
 
 Run it from the kit root (tools/release/fo2build.py). It needs no shell, git or patch tool: the kit carries the
 Python lifter, CMake, Ninja and the other dependencies (docs/release.md, "Player build"); the Linux kit expects a
@@ -588,12 +589,15 @@ def importlib_load(path):
 def check_paths(game, out, work):
     """The game folder is read-only for the builder: nothing it produces may be inside it, nor it inside them."""
     game = Path(os.path.realpath(game))
-    for label, path in (("--out", out), ("--work", work)):
-        real = Path(os.path.realpath(path))
+    out = Path(os.path.realpath(out)) if out is not None else None
+    work = Path(os.path.realpath(work))
+    for label, real in (("--out", out), ("--work", work)):
+        if real is None:
+            continue
         if real == game or game in real.parents or real in game.parents:
-            raise BuildError(f"{label} {path} and the game folder {game} overlap; "
+            raise BuildError(f"{label} {real} and the game folder {game} overlap; "
                              "the game folder is never written to, so choose separate folders")
-    if Path(os.path.realpath(out)) == Path(os.path.realpath(work)):
+    if out == work:
         raise BuildError("--out and --work must be different folders")
 
 
@@ -634,10 +638,11 @@ def lift_key(ctx, game_files):
 
 def orchestration_source():
     """The text of the functions that drive the lift: changing them lifts again."""
-    functions = (Context.py, lift_catalog_passes, lift_exe_catalog, lift_exe_lift, lift_dll_catalog,
-                 lift_dll_lift, lift_lw, lift_headers)
+    functions = (Context.py, lift_catalog_passes, run_lift, lift_layout, lift_outputs_present)
     try:
-        return "\n".join(inspect.getsource(function) for function in functions) + repr((LIFT_STEPS, DLL_BASE))
+        sources = [inspect.getsource(function) for function in functions]
+        sources.extend(f"{step}: {inspect.getsource(function)}" for step, function in sorted(LIFT_FUNCTIONS.items()))
+        return "\n".join([*sources, repr((LIFT_STEPS, DLL_BASE))])
     except OSError:  # no source (a zipapp): the whole file
         return Path(__file__).read_text(encoding="utf-8")
 
@@ -1132,12 +1137,17 @@ def parse(argv):
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 4, help="parallel compile jobs")
     parser.add_argument("--dry-run", action="store_true", help="list the stages and what each reads and writes")
     parser.add_argument("--check-game", action="store_true", help="validate the game folder and stop")
+    parser.add_argument("--stop-after", choices=("lift",), help="developer option: validate the game and run only the lift")
     args = parser.parse_args(argv)
+    if args.stop_after == "lift":
+        for flag, given in (("--dry-run", args.dry_run), ("--check-game", args.check_game), ("--out", args.out)):
+            if given:
+                parser.error(f"--stop-after lift cannot be combined with {flag}")
     if args.dry_run:
         return args
     if not args.game:
         parser.error("--game is required")
-    if not args.check_game and not args.out:
+    if not args.check_game and not args.stop_after and not args.out:
         parser.error("--out is required")
     if args.jobs < 1:
         parser.error("--jobs must be at least 1")
@@ -1155,20 +1165,24 @@ def run(argv, progress=None):
     out = args.out.resolve() if args.out else None
     ctx = Context(KIT, game, out, work, args.jobs, progress)
     progress.emit("validate", 0, f"checking {game}")
-    if out:
-        check_paths(game, out, work)
+    check_paths(game, out, work)
     bfstool = ctx.bfstool if ctx.bfstool.is_file() else None
     game_files = check_game(game, bfstool, ctx.tool("tools/recomp/data/make_recomp_archive.py"))
     progress.emit("validate", 100, f"FlatOut2.exe 2.1.0.9, {len(game_files['archives'])} archive(s), "
                                     f"{DLL_NAME} present")
     if args.check_game:
         return 0
-    for name in ("cmake", "ninja", "bfstool"):
-        if not getattr(ctx, name).is_file():
-            raise BuildError(f"This is not a complete kit: {getattr(ctx, name)} is missing")
+    lift_only = args.stop_after == "lift"
+    if not lift_only:
+        for tool in (ctx.cmake, ctx.ninja, ctx.bfstool):
+            if not tool.is_file():
+                raise BuildError(f"This is not a complete kit: {tool} is missing")
     started = time.monotonic()
     with Lock(work / "state/lock"):
         lift = run_lift(ctx, game_files)
+        if lift_only:
+            progress.emit("done", 100, "lift complete; the archive stage was not validated")
+            return 0
         compile_key_value, binary = run_compile(ctx, lift)
         archive_key_value, archive = run_archive(ctx, game_files)
         run_install(ctx, binary, archive, {"lift": lift, "compile": compile_key_value, "archive": archive_key_value})
