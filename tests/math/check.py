@@ -59,6 +59,12 @@ def extract_reference(destination):
                     if function.count(label) != 1:
                         raise SystemExit("Missing box contact axis checkpoint")
                     function = function.replace(label, label + b"    observe_box_axis(esi, esp);\n")
+                if name == "sub_00574A50":
+                    # Record the eleven arguments before the solver uses their slots as scratch.
+                    label = b"\nL_00574A50:\n"
+                    if function.count(label) != 1:
+                        raise SystemExit("Missing LCP solver entry")
+                    function = function.replace(label, label + b"    observe_lcp_solver(esp);\n")
                 out.write(function)
                 symbols.remove(name)
             if not symbols:

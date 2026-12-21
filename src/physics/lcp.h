@@ -1,6 +1,7 @@
 #ifndef FO2_PHYSICS_LCP_H
 #define FO2_PHYSICS_LCP_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -27,7 +28,10 @@ enum {
     FO2_LCP_W = 0x1c,      /* float *: the slack */
     FO2_LCP_LO = 0x20,     /* float *: the lower bounds */
     FO2_LCP_HI = 0x24,     /* float *: the upper bounds */
-    FO2_LCP_P = 0x28,      /* int *: the permutation */
+    FO2_LCP_P = 0x28,      /* int *: swapped like the others. The solver (0x00574A50) sets this
+                            * field to the friction indices that the caller passed, and
+                            * 0x54 to the permutation, 0 .. n - 1 at first. The swap treats
+                            * both alike, so the names only matter to a reader. */
     FO2_LCP_L = 0x30,      /* float *: the unit lower factor, 8 floats per row */
     FO2_LCP_D = 0x34,      /* float *: the reciprocals of the diagonal of D */
     FO2_LCP_TMP = 0x2c,    /* float *: scratch for L^-T times ell */
@@ -111,6 +115,95 @@ void fo2_lcp_direction(unsigned char *base, uint32_t lcp, uint32_t a, int32_t i,
  * first product alone for an odd n, the rest in pairs, the result rounded
  * to float). */
 float fo2_lcp_dot(const unsigned char *base, uint32_t first, uint32_t second, int32_t n);
+
+/* The solver itself, 0x00574A50 (ODE's dSolveLCP). It takes eleven words on
+ * the stack (it pops them, ret 0x2c) and returns al = 1 when it solved the
+ * system, 0 when it gave up (x and w are then zero). The arrays x, b, w, lo,
+ * hi and findex have room for 8 floats or words, A for 8 rows of 8 floats, the
+ * work block for FO2_LCP_WORK_SIZE bytes: the solver is made for up to 8 rows,
+ * the caller (0x00572FB0) gives at most 6. */
+typedef struct {
+    uint32_t lcp;       /* world + 0x870: the object the helpers above work on */
+    int32_t n, nub;     /* rows, and the leading rows that have no bounds */
+    uint32_t a;         /* the matrix, lower triangle read, 8 floats per row */
+    uint32_t x;         /* the result */
+    uint32_t b;         /* the right-hand side */
+    uint32_t w;         /* the slack; first the diagonal of D of the unbounded rows */
+    uint32_t lo, hi;    /* the bounds, +-infinity for none */
+    uint32_t findex;    /* the friction index of each row or -1 */
+    uint32_t work;      /* the block of FO2_LCP_WORK_SIZE bytes */
+} Fo2LcpSolveArgs;
+
+/* The arrays of the work block, in bytes from its start. The object's fields
+ * point into it: 0x30 to the factor L (8 rows of 8 floats), 0x34 to d and so
+ * on (the solver sets them). Q and OUT are the step's unknowns and its change
+ * of the slack (the object has OUT at 0x2c and 0x3c, Q at 0x38). */
+enum {
+    FO2_LCP_WORK_L = 0x000,
+    FO2_LCP_WORK_D = 0x100,
+    FO2_LCP_WORK_Q = 0x120,
+    FO2_LCP_WORK_OUT = 0x140,
+    FO2_LCP_WORK_DELL = 0x160,
+    FO2_LCP_WORK_ELL = 0x180,
+    FO2_LCP_WORK_P = 0x1a0,
+    FO2_LCP_WORK_C = 0x1c0,
+    FO2_LCP_WORK_COPY = 0x1e0,
+    FO2_LCP_WORK_SCRATCH = 0x200,  /* two rows of 8 floats for the factor's row removal */
+    FO2_LCP_WORK_SCRATCH_END = 0x220,
+    FO2_LCP_WORK_STATE = 0x240,
+    FO2_LCP_WORK_SIZE = 0x248,
+    FO2_LCP_MAX_ROWS = 8
+};
+/* Object fields the solver sets besides the ones above. */
+enum {
+    FO2_LCP_ARG_FINDEX = 0x28,   /* the caller's friction indices (FO2_LCP_P is this field) */
+    FO2_LCP_PERMUTATION = 0x54   /* the permutation (FO2_LCP_FINDEX is this field) */
+};
+
+/* What stopped a pivoting step of one index i. */
+enum {
+    FO2_LCP_LIMIT_JOINS = 1,        /* i's slack reached 0: i joins C */
+    FO2_LCP_LIMIT_LOWER = 2,        /* i reached its lower bound */
+    FO2_LCP_LIMIT_UPPER = 3,        /* i reached its upper bound */
+    FO2_LCP_LIMIT_N_JOINS = 4,      /* the slack of an index at a bound reached 0: it joins C */
+    FO2_LCP_LIMIT_C_LOWER = 5,      /* a clamped index reached its lower bound: it moves to N */
+    FO2_LCP_LIMIT_C_UPPER = 6       /* a clamped index reached its upper bound */
+};
+
+/* One pivoting step, as the solver found it. The adapter keeps the game's
+ * frame slots from it. The rooms are the floats the game rounds the distance
+ * to a bound through. */
+typedef struct {
+    int32_t row, dir;            /* the index i, and +1 or -1 */
+    uint32_t limit;              /* FO2_LCP_LIMIT_* */
+    int32_t index;               /* the index that limits (0 when it is i) */
+    bool own_room_set, other_room_set;
+    float own_room;              /* i's distance to its bound (the last one computed) */
+    float other_room;            /* the distance of the last clamped index looked at */
+    double length;               /* the step */
+} Fo2LcpStep;
+
+/* The routines the solver calls: the factorization and the solves of
+ * ldlt.h, and the object's routines above. Each one takes the registers and
+ * stack of the game around it, which only the adapter knows. The two events
+ * are optional. */
+typedef struct {
+    void (*factor)(void *context, uint32_t a, uint32_t d, int32_t n);                   /* 0x005B21D0 */
+    void (*solve)(void *context, uint32_t l, uint32_t d, uint32_t b, int32_t n);        /* 0x005B2010 */
+    void (*solve_l1)(void *context, uint32_t l, uint32_t b, int32_t n);                 /* 0x005B1EA0 */
+    void (*solve_l1t)(void *context, uint32_t l, uint32_t b, int32_t n);                /* 0x005B1F40 */
+    void (*solve_row)(void *context, uint32_t lcp, int32_t i);                          /* 0x00573F50 */
+    void (*add_to_c)(void *context, uint32_t lcp, int32_t i);                           /* 0x00573B80 */
+    void (*move_to_c)(void *context, uint32_t lcp, int32_t i);                          /* 0x00573C90 */
+    void (*move_to_n)(void *context, uint32_t lcp, int32_t i);                          /* 0x00573EB0 */
+    void (*direction)(void *context, uint32_t lcp, uint32_t q, int32_t i, int32_t dir); /* 0x00574030 */
+    void (*friction)(void *context, int32_t row);   /* the bounds of the rows from `row` on were scaled */
+    void (*step)(void *context, const Fo2LcpStep *step);
+    void *context;
+} Fo2LcpSolveHooks;
+
+/* 0x00574A50. The guest memory is at base. */
+bool fo2_lcp_solve(unsigned char *base, const Fo2LcpSolveArgs *args, const Fo2LcpSolveHooks *hooks);
 
 #ifdef __cplusplus
 }
