@@ -38,6 +38,8 @@ def extract_reference(destination):
     symbols.update(("sub_00401990", "sub_00401960"))
     # Slerp calls asin. Include the guest CRT entry, classifier and computation.
     symbols.update(("sub_0064F050", "sub_0060D818", "sub_0064F06D"))
+    # The sweep's batch update allocates its list of old centers on the stack.
+    symbols.add("sub_006042B0")
     if not (GEN / "nfs_lw.h").is_file():
         raise SystemExit("Missing local lift. Run tools/recomp/lift.sh first.")
     with destination.open("wb") as out:

@@ -842,6 +842,157 @@ void __wrap_sub_0056E540(void)
     g_esp = top + 4;
 }
 
+extern void sub_006042B0(void);
+
+/* 0x0056EA50: every body of a list takes bounds from its transform, then its
+ * endpoints follow. The old centers wait in a block on the stack, two words
+ * per body, behind the frame that the function aligns to 16 bytes. */
+void __wrap_sub_0056EA50(void)
+{
+    const uint32_t top = g_esp;
+    const uint32_t ebx = g_ebx, ebp = g_ebp, esi = g_esi, edi = g_edi;
+    const uint32_t frame = top - 4, aligned = (top - 12) & ~15u;
+    const uint32_t grid = MEM32(top + 4), list = MEM32(top + 8);
+    MEM32(top - 4) = ebx;
+    MEM32(aligned) = ebp;
+    MEM32(aligned + 4) = MEM32(top);
+    MEM32(aligned - 0x7c) = esi;
+    MEM32(aligned - 0x80) = edi;
+    g_ebx = frame;
+    g_ebp = aligned;
+    g_esi = list;
+    g_eax = ((MEM32(list + 0xc) << 3) + 3) & ~3u;
+    MEM32(aligned - 0x84) = RECOMP_RETADDR;
+    g_esp = aligned - 0x84;
+    sub_006042B0();
+    const uint32_t q = g_esp;
+    MEM32(aligned - 4) = q;
+    g_edi = MEM32(list + 4);
+    g_eax = q;
+
+    uint32_t pointer = q;
+    for (uint32_t node = MEM32(list + 4); node != list; node = MEM32(node + 4)) {
+        const uint32_t body = MEM32(node + 8);
+        MEM32(pointer) = MEM32(body + 0x80);
+        MEM32(pointer + 4) = MEM32(body + 0x90);
+        pointer += 8;
+        MEM32(aligned - 8) = pointer;
+        g_esi = body;
+        g_edi = node;
+        g_ecx = aligned - 0x70;
+        MEM32(q - 4) = grid;
+        MEM32(q - 8) = body;
+        MEM32(q - 12) = RECOMP_RETADDR;
+        g_esp = q - 12;
+        __wrap_sub_0052AA70();
+        const uint32_t geometry = MEM32(body + 0xbc);
+        g_eax = geometry + 8;
+        g_ecx = geometry + 0x14;
+        g_edx = aligned - 0x70;
+        MEM32(q - 4) = g_ecx;
+        MEM32(q - 8) = g_eax;
+        MEM32(q - 12) = g_edx;
+        MEM32(q - 16) = RECOMP_RETADDR;
+        g_esp = q - 16;
+        g_ecx = aligned - 0x28;
+        __wrap_sub_0056D6D0();
+        const float *bounds = (const float *)ADDR(aligned - 0x28);
+        fo2_sweep_store_bounds(pair_storage(grid), body + 0x40, bounds, round_position);
+        MEM64(aligned - 0x10) = (uint64_t)(int64_t)round_position(bounds[5] * 1024.0);
+        g_eax = list;
+        g_ecx = MEM32(body + 0x8c);
+        g_edx = MEM32(body + 0x94);
+        g_edi = MEM32(node + 4);
+        g_flag_k = FK_CMP;
+        g_flag_a = g_edi;
+        g_flag_b = list;
+        g_flag_cf = g_edi < list;
+    }
+    if (MEM32(list + 4) != list)
+        g_eax = q;
+    g_esi = list;
+    g_esp = q;
+    uint32_t node = MEM32(list + 4);
+    g_ecx = node;
+    MEM32(aligned - 8) = node;
+    g_flag_k = FK_CMP;
+    g_flag_a = node;
+    g_flag_b = list;
+    g_flag_cf = node < list;
+    pointer = q;
+    while (node != list) {
+        const uint32_t body = MEM32(node + 8), box = body + 0x40;
+        const int32_t old_x = (int32_t)MEM32(pointer), old_z = (int32_t)MEM32(pointer + 4);
+        Fo2EndpointStep steps[4];
+        fo2_sweep_bound_steps(pair_storage(grid), box, old_x, old_z, steps);
+        const uint32_t cx = MEM32(box + 0x40), hx = MEM32(box + 0x44), cz = MEM32(box + 0x50),
+                       hz = MEM32(box + 0x54);
+        const uint32_t axis_top = q + 0x30;
+        g_esi = box;
+        g_ebx = frame;
+        g_ebp = aligned;
+        g_eax = cx;
+        if (!steps[0].upper) {
+            g_eax = cx - hx;
+            g_edx = grid;
+            g_ecx = pointer;
+            move_lower(axis_top, grid, g_eax, 0, box);
+            g_ecx = cx;
+            g_eax = hx + cx;
+            g_edx = grid;
+            g_ecx = box + 0x10;
+            move_upper(axis_top, grid, box + 0x10, g_eax, 0);
+        } else {
+            g_ecx = hx + cx;
+            g_edi = grid;
+            g_edx = box + 0x10;
+            move_upper(axis_top, grid, box + 0x10, g_ecx, 0);
+            g_eax = cx - hx;
+            g_edx = hx;
+            move_lower(axis_top, grid, g_eax, 0, box);
+        }
+        g_ecx = pointer;
+        g_eax = cz;
+        if (!steps[2].upper) {
+            g_edi = hz;
+            g_edx = grid;
+            g_eax = cz - hz;
+            g_ecx = pointer;
+            move_lower(axis_top, grid, g_eax, 1, box + 0x20);
+            g_eax = hz + cz;
+            g_edi = cz;
+            g_ecx = grid;
+            g_esi = box + 0x30;
+            move_upper(axis_top, grid, box + 0x30, g_eax, 1);
+        } else {
+            g_edx = hz + cz;
+            g_ecx = grid;
+            g_eax = box + 0x30;
+            move_upper(axis_top, grid, box + 0x30, g_edx, 1);
+            g_edx = cz - hz;
+            g_eax = grid;
+            move_lower(axis_top, grid, g_edx, 1, box + 0x20);
+        }
+        const uint32_t next = MEM32(node + 4);
+        pointer += 8;
+        g_eax = next;
+        g_ecx = list;
+        g_edx = pointer;
+        g_flag_k = FK_CMP;
+        g_flag_a = next;
+        g_flag_b = list;
+        g_flag_cf = next < list;
+        MEM32(aligned - 4) = pointer;
+        MEM32(aligned - 8) = next;
+        node = next;
+    }
+    g_ebx = ebx;
+    g_ebp = ebp;
+    g_esi = esi;
+    g_edi = edi;
+    g_esp = top + 12;
+}
+
 void __wrap_sub_0056F1F0(void)
 {
     const uint32_t sp = g_esp;

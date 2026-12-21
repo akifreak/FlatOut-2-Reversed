@@ -127,6 +127,14 @@ typedef struct {
 void fo2_sweep_set_bounds(Fo2PairStorage storage, uint32_t box, const float bounds[6],
                           Fo2SweepRound round_value, Fo2EndpointStep steps[4]);
 
+/* The two halves of that, as the batch update of 0x0056EA50 uses them: first
+ * store new bounds for every body, remembering the old center X and Z, then
+ * move the endpoints of each body by the steps those centers give. */
+void fo2_sweep_store_bounds(Fo2PairStorage storage, uint32_t box, const float bounds[6],
+                            Fo2SweepRound round_value);
+void fo2_sweep_bound_steps(Fo2PairStorage storage, uint32_t box, int32_t old_center_x,
+                           int32_t old_center_z, Fo2EndpointStep steps[4]);
+
 /* 0x0056E590: a new box. Its bounds and endpoints are filled in, in the order
  * lower X, upper X, lower Z, upper Z. The caller links each into its list. */
 void fo2_sweep_place_box(Fo2PairStorage storage, uint32_t box, const float bounds[6],

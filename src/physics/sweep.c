@@ -487,17 +487,21 @@ Fo2EndpointMove fo2_sweep_move_upper(Fo2PairStorage storage, uint32_t axis, uint
     return move;
 }
 
-void fo2_sweep_set_bounds(Fo2PairStorage storage, uint32_t box, const float bounds[6],
-                          Fo2SweepRound round_value, Fo2EndpointStep steps[4])
+void fo2_sweep_store_bounds(Fo2PairStorage storage, uint32_t box, const float bounds[6],
+                            Fo2SweepRound round_value)
 {
     Fo2SweepProxy *proxy_box = proxy(storage, box);
-    const int32_t old_center[3] = {proxy_box->bounds[0][0], proxy_box->bounds[1][0],
-                                   proxy_box->bounds[2][0]};
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < 3; ++i)
         proxy_box->bounds[i][0] = (int32_t)(int64_t)round_value(bounds[i] * 1024.0);
-    }
     for (int i = 0; i < 3; ++i)
         proxy_box->bounds[i][1] = (int32_t)(int64_t)round_value(bounds[3 + i] * 1024.0);
+}
+
+void fo2_sweep_bound_steps(Fo2PairStorage storage, uint32_t box, int32_t old_center_x,
+                           int32_t old_center_z, Fo2EndpointStep steps[4])
+{
+    const Fo2SweepProxy *proxy_box = proxy(storage, box);
+    const int32_t old_center[3] = {old_center_x, 0, old_center_z};
     unsigned count = 0;
     for (unsigned axis = 0; axis < 2; ++axis) {
         const int index = axis ? 2 : 0;
@@ -513,6 +517,15 @@ void fo2_sweep_set_bounds(Fo2PairStorage storage, uint32_t box, const float boun
             steps[count++] = lower;
         }
     }
+}
+
+void fo2_sweep_set_bounds(Fo2PairStorage storage, uint32_t box, const float bounds[6],
+                          Fo2SweepRound round_value, Fo2EndpointStep steps[4])
+{
+    const Fo2SweepProxy *proxy_box = proxy(storage, box);
+    const int32_t old_x = proxy_box->bounds[0][0], old_z = proxy_box->bounds[2][0];
+    fo2_sweep_store_bounds(storage, box, bounds, round_value);
+    fo2_sweep_bound_steps(storage, box, old_x, old_z, steps);
 }
 
 void fo2_sweep_place_box(Fo2PairStorage storage, uint32_t box, const float bounds[6],

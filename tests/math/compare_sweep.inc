@@ -345,6 +345,68 @@ static void compare_sweep_body(int n, const float left[16], const float right[16
                       GRID, BODY_END - GRID);
 }
 
+/* The batch update of a list of bodies. Up to four bodies sit in a lifted
+ * sweep. Their transforms and geometry give bounds that differ from the
+ * stored ones, so endpoints move and pairs come and go. */
+static void compare_sweep_list(int n, const float left[16], const float right[16])
+{
+    enum { BODIES = GRID + 0x1000, LIST = GRID + 0x1900, LIST_END = GRID + 0x1a00 };
+    uint32_t state = 0x7bd5a31 + (uint32_t)n * 1213u;
+    const unsigned count = (unsigned)n % 5 > 3 ? 4u : (unsigned)n % 5;
+    memset(memory + GRID, 0, LIST_END - GRID);
+    reset_guest(left, right);
+    g_eax = GRID;
+    sub_0056E180();
+    MEM32(GRID + 0x858) = BLOCK;
+    MEM32(GRID + 0x85c) = 28;
+    MEM32(GRID + 0x860) = 4;
+    MEM32(GRID + 0x86c) = 1;
+    for (unsigned i = 0; i < 8; ++i)
+        MEM32(BLOCK + 32 * i) = i < 7 ? BLOCK + 32 * (i + 1) : 0;
+    memcpy(memory + GRID, n % 2 ? left : right, 64);
+    MEM32(LIST) = LIST + 0x20 * count;
+    MEM32(LIST + 4) = count ? LIST + 0x20 : LIST;
+    MEM32(LIST + 0xc) = count;
+    for (unsigned i = 0; i < count; ++i) {
+        const uint32_t body = BODIES + 0x200 * i, box = body + 0x40, node = LIST + 0x20 * (i + 1);
+        float bounds[6], geometry[6];
+        MEM32(node) = i ? node - 0x20 : LIST;
+        MEM32(node + 4) = i + 1 < count ? node + 0x20 : LIST;
+        MEM32(node + 8) = body;
+        MEM32(box + 0x60) = 1u << scene_random(&state) % 3;
+        MEM32(box + 0x64) = scene_random(&state) % 8;
+        MEM32(box + 0x68) = scene_random(&state) % 3;
+        for (unsigned k = 0; k < 3; ++k) {
+            bounds[k] = (float)((int32_t)(scene_random(&state) % 41) - 20) / 1024.0f;
+            bounds[3 + k] = (float)(scene_random(&state) % 6) / 1024.0f;
+            geometry[k] = (float)((int32_t)(scene_random(&state) % 41) - 20) / 1024.0f;
+            geometry[3 + k] = (float)(scene_random(&state) % 6) / 1024.0f;
+        }
+        reset_guest(left, right);
+        memcpy(memory + LEFT, bounds, sizeof bounds);
+        g_eax = LEFT;
+        g_esi = box;
+        MEM32(STACK + 4) = GRID;
+        sub_0056E590();
+        memcpy(memory + body, i % 2 ? left : right, 64);
+        memcpy(memory + body + 0x108, geometry, sizeof geometry);
+        MEM32(body + 0xbc) = body + 0x100;
+    }
+    reset_guest(left, right);
+    g_fpu_cw = (n % 4) << 10;
+    g_ebx = 0x13572468;
+    g_ebp = 0x76543210;
+    g_esi = 0x12345678;
+    g_edi = 0x9abcdef0;
+    g_ecx = 0x0c0ffee0;
+    g_edx = 0x0badf00d;
+    memset(memory + STACK - 600, 0x5a, 600);
+    MEM32(STACK + 4) = GRID;
+    MEM32(STACK + 8) = LIST;
+    check_adapter("update sweep bodies", n, sub_0056EA50, __wrap_sub_0056EA50,
+                  GRID, LIST_END - GRID);
+}
+
 static void compare_sweep_pairs(int n, const float left[16], const float right[16])
 {
     uint32_t box[5];
@@ -354,6 +416,7 @@ static void compare_sweep_pairs(int n, const float left[16], const float right[1
     compare_sweep_place(n, left, right);
     compare_sweep_body(n, left, right, false);
     compare_sweep_body(n, left, right, true);
+    compare_sweep_list(n, left, right);
     build_pairs(n, box);
 
     reset_guest(left, right);

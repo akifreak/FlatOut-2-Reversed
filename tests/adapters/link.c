@@ -11,6 +11,11 @@ void sub_0064F050(void)
 }
 
 /* The refill of the sweep's record pool is lifted game code too. */
+void sub_006042B0(void)
+{
+    abort();
+}
+
 void sub_0054D260(void)
 {
     abort();
