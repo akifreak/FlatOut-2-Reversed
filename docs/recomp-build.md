@@ -1496,6 +1496,10 @@ tools/recomp/smoke.sh race`: the executable writes `counts.txt` into the run's d
 with `_Exit`, which runs no destructors), and `race_check.py counts` prints the table and lists the functions that were
 not called. What is counted are the calls the lifted game makes into a readable function. A function that the game
 reaches only through another adapter's replay of a call (an adapter calling another adapter) is not counted on its
-own and shows as not called. In the race of 2026-12-21: 63 of 128 readable functions, the most called
-`0x0056D490` (triangle unpacking, 8,660), `0x0052A920` (matrix product, 8,440), `0x0052AD00` (4,517), then the
-camera path, the sweep batch, the scan for touching bodies and the solver step with 4,220 each (one per physics step).
+own and shows as not called. In the race of 2026-12-21 with 137 readable functions the game called 68 of them directly:
+the most called are the mesh contact `0x00571080` (582,371), the LCP step `0x00574030` (32,295), `0x00573B80` (27,163),
+the contact-joint pool `0x0056A850` (12,286), `0x0056D490` (triangle unpacking), `0x0052A920` (matrix product) and the
+queue run `0x00565EA0`, which like the camera path, the sweep batch, the scan for touching bodies and the solver step runs
+once per physics step (about 4,200). Not called directly in this race: the LDLT factor `0x005B21D0` and its two solves,
+`0x005739C0`, `0x00573F50`, `0x00570910` and `0x0056AA50` (the first ones are reached only through other readable
+functions, the factor only in rows the race did not produce).

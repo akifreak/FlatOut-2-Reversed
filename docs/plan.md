@@ -114,7 +114,7 @@ the first pieces of the per-object transforms and camera data that the rebuild's
 tests/math/check.py --lift` compares each with its lifted twin, bit for bit. All 137 run in the game through
 `--wrap` adapters (`tools/recomp/readable_targets.sh`). The comparison found a
 lifter bug (pcrecomp patch 0017, `recomp-build.md`; a second, NaN in `fcomi` conditions, is patch 0018) that had changed the hinge stops and the AI's look at the
-other cars. Since then the work went on through the rest of the physics range (0x562000-0x576000): the sweep and prune boxes, the world's handling of bodies, the scan for touching bodies, the solver's step and the constraint of a joint. About 43 KB of that range are still lifted, among them the LCP solver, the mesh collision, the narrowphase at `0x005692B0` and the world step at `0x0056C850`, which is the goal of this track.
+other cars. Since then the work went on through the rest of the physics range (0x562000-0x576000): the sweep and prune boxes, the world's handling of bodies, the scan for touching bodies, the solver's step and the constraint of a joint. About 30 KB of that range are still lifted, among them the LCP solver `0x00574A50`, the mesh collision top (`0x00570040`, `0x0056F7D0`), the narrowphase at `0x005692B0` and the world step at `0x0056C850`, which is the goal of this track. `tools/recomp/smoke.sh race` plays an automated race against the readable functions and counts how often the game calls each (`docs/recomp-build.md`).
 
 Where things stand (2026-12-06): 2,213 of 7,818 functions have a Ghidra name (28 %), about 20 % of the code
 by size; only ~1,640 are real names (the rest is compiler plumbing: `Unwind@`, `Catch@`). The lifted C
