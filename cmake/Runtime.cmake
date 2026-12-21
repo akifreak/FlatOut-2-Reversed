@@ -1,7 +1,10 @@
 # The host scripts prepare the patched runtime and third-party libraries.
 # Keep the C++ toolchain and external dependencies out of standalone tests.
 enable_language(CXX)
-set(build "${PROJECT_SOURCE_DIR}/build")
+# FO2_BUILD_DIR holds src/runtime, include/ and the optional dependency builds; the release kit's builder
+# (tools/release/fo2build.py) puts it outside the read-only kit.
+set(FO2_BUILD_DIR "${PROJECT_SOURCE_DIR}/build" CACHE PATH "Directory with src/, include/ and the local lift")
+set(build "${FO2_BUILD_DIR}")
 set(runtime "${build}/src/runtime")
 set(sdk "${runtime}/sdk/include")
 set(tools "${PROJECT_SOURCE_DIR}/tools/recomp")
