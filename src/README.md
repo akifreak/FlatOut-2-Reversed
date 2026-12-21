@@ -1,9 +1,9 @@
 # Readable game code
 
-This directory holds 96 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
+This directory holds 97 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
 [math/](math/), the rigid-body physics under [physics/](physics/), the wheel, its tire and the car model under
 [vehicle/](vehicle/) and the camera paths under [camera/](camera/). For the same inputs, every function returns a bit-exact copy of
-the result of the generated code in `build/gen/`. The tests check this. All 96 functions
+the result of the generated code in `build/gen/`. The tests check this. All 97 functions
 replace their generated twin in the game.
 The generated code serves as the reference
 and can be overwritten by any new run of `lift.sh`.
@@ -66,7 +66,7 @@ names its address in the comment above it.
 | [overlap.c](physics/overlap.c) | 3 | `0x00562BB0`–`0x0056D830` | Do two rotated boxes overlap? Grid cells or a triangle against a rotated box |
 | [ray.c](physics/ray.c) | 1 | `0x0056AAD0` | Does a ray hit the box around a range of grid cells? |
 | [triangles.c](physics/triangles.c) | 8 | `0x0056CE10`–`0x0056D490` | Unpack the packed triangles of a collision mesh |
-| [sweep.c](physics/sweep.c) | 10 | `0x0056D6D0`–`0x0056F1F0` | Sorted endpoints and overlapping box pairs |
+| [sweep.c](physics/sweep.c) | 11 | `0x0056D6D0`–`0x0056F1F0` | Sorted endpoints and overlapping box pairs |
 | [solver.c](physics/solver.c) | 8 | `0x005720A0`–`0x00572E60` | The solver's system of equations and its helper calculations |
 | [wheel.c](vehicle/wheel.c) | 4 | `0x0044D940`–`0x0044DFA0` | Wheel: setup, reset, rotation, gravity |
 | [tire.c](vehicle/tire.c) | 2 | `0x0044E0F0`–`0x0044F080` | Tire forces from slip and load, the wheel's spin |
@@ -80,7 +80,7 @@ from the handling files. Fields whose meaning is still unclear are named
 
 ## Linked into the game
 
-Linux and Windows link in the 96 functions from
+Linux and Windows link in the 97 functions from
 [readable_targets.sh](../tools/recomp/readable_targets.sh). The adapters in
 [rotation_guest.c](../tools/recomp/rotation_guest.c),
 [matrix_guest.c](../tools/recomp/matrix_guest.c),
@@ -165,6 +165,7 @@ keep using the complete files from `build/gen/`.
 | `0x0056E480`, `0x0056E4E0` | `sweep_find`, `fo2_sweep_marker_index` |
 | `0x0056E7F0` | `sweep_remove` on both axes and `fo2_sweep_clear_pairs` |
 | `0x0056EFB0`, `0x0056F060` | `sweep_insert`, `sweep_remove` |
+| `0x0056F090` | `fo2_sweep_add_pair` |
 | `0x0056F1F0` | `fo2_sweep_remove_pair` |
 | `0x005720A0`, `0x00572250` | `fo2_set_constraint_matrix`, `fo2_add_constraint_matrix` |
 | `0x00572420`, `0x005725B0` | `fo2_constraint_rhs`, `fo2_constraint_rhs_pair` |
@@ -289,6 +290,14 @@ the target. Removing an entire box (`0x0056E7F0`) first unlinks its four endpoin
 then walks its pairs once. Only the surviving partners' lists need repairs. Both routines
 return records to the pool at grid offset `0x858`. The comparison tests cover all 1,024
 possible pair combinations among five boxes.
+
+Adding a pair (`0x0056F090`) is the reverse. The game searches the list of the box with fewer
+pairs, the first one on a tie, for the other box. A pair that is listed already changes nothing.
+Otherwise it takes a record from the pool, links it into that list and then into the other box's
+list, which it does not search for a duplicate. When the pool is empty the game calls its generic
+pool refill (`0x0054D260`) and does not check the result. The C function takes the refill as a callback,
+the adapter runs the lifted refill with the registers and stack of the original call. The comparison
+adds every ordered pair of the five boxes to all 1,024 graphs, with and without a spare record.
 
 ## Body groups and list storage
 
@@ -494,7 +503,7 @@ macros. The constants and tables from the EXE serve as the game's memory.
 [compare.c](../tests/math/compare.c) and the `compare_*.inc` files pass the
 inputs through the original registers and the stack and compare the results
 bitwise: 10,000 reproducible input sets, 1,210,008 comparisons in total. On top of that
-come 1,147,500 checks of the 96 adapters for registers, flags, stack and x87 state.
+come 1,167,980 checks of the 97 adapters for registers, flags, stack and x87 state.
 
 The tests compare finite inputs against the local recomp, not against the
 original Windows EXE at runtime. A linked-in function must therefore

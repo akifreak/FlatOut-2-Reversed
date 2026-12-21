@@ -10,6 +10,12 @@ void sub_0064F050(void)
     abort();
 }
 
+/* The refill of the sweep's record pool is lifted game code too. */
+void sub_0054D260(void)
+{
+    abort();
+}
+
 #define ADAPTER(name) extern void __wrap_##name(void);
 #include "adapters.inc"
 #undef ADAPTER

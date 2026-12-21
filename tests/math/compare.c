@@ -51,6 +51,11 @@ void sub_0060D747(void) { abort(); }
 void sub_0060D7A5(void) { abort(); }
 void sub_0060D7BC(void) { abort(); }
 
+/* The sweep's record pool grows through malloc. A fixed block keeps both
+ * runs of a comparison identical. */
+void sub_006035CE(void) { g_eax = 0x10e00; g_esp += 4; }
+void sub_0054CC00(void) { abort(); }
+
 enum { CASES = 10000 };
 static int comparisons;
 

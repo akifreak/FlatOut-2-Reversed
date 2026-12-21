@@ -354,6 +354,58 @@ static Fo2PairStorage pair_storage(uint32_t grid)
     return (Fo2PairStorage){(unsigned char *)ADDR(0), (uint32_t *)ADDR(grid + 0x858)};
 }
 
+extern void sub_0054D260(void);
+
+typedef struct { uint32_t grid, sp; } PairRefill;
+
+/* The lifted refill runs with the registers and stack of the original call. */
+static void refill_pairs(void *context, uint32_t fewer, uint32_t more, uint32_t anchor)
+{
+    const PairRefill *refill = context;
+    const uint32_t caller = g_cur_func;
+    g_esi = refill->grid + 0x858;
+    g_ebx = fewer;
+    g_ebp = more;
+    g_edi = anchor;
+    g_esp = refill->sp - 20;
+    MEM32(g_esp) = RECOMP_RETADDR;
+    sub_0054D260();
+    g_cur_func = caller;
+}
+
+/* 0x0056F090, with the grid in eax and the two boxes on the stack. */
+void __wrap_sub_0056F090(void)
+{
+    const uint32_t sp = g_esp, grid = g_eax;
+    const uint32_t ebx = g_ebx, ebp = g_ebp, esi = g_esi, edi = g_edi, edx = g_edx;
+    MEM32(sp - 4) = ebx;
+    MEM32(sp - 8) = ebp;
+    MEM32(sp - 12) = esi;
+    MEM32(sp - 16) = edi;
+    PairRefill refill = {grid, sp};
+    const Fo2PairAddition r = fo2_sweep_add_pair(pair_storage(grid), MEM32(sp + 4), MEM32(sp + 8),
+                                                 refill_pairs, &refill);
+    if (r.pair) {
+        g_eax = r.count;
+        g_ecx = r.pair;
+        g_edx = r.pair + 0x10;
+        g_flag_k = FK_TEST;
+        g_flag_a = g_flag_b = r.fewer | 1u;
+    } else {
+        g_eax = r.more;
+        g_ecx = r.first_other;
+        g_edx = r.has_last ? r.last_other : edx;
+        g_flag_k = FK_CMP;
+        g_flag_a = g_flag_b = r.more;
+    }
+    g_flag_cf = 0;
+    g_ebx = ebx;
+    g_ebp = ebp;
+    g_esi = esi;
+    g_edi = edi;
+    g_esp = sp + 12;
+}
+
 void __wrap_sub_0056F1F0(void)
 {
     const uint32_t sp = g_esp;

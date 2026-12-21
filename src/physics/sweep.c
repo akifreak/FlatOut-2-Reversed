@@ -2,6 +2,7 @@
 
 #include <math.h>
 #include <stddef.h>
+#include <stdlib.h>
 
 static float transform_component(const float m[16], const float point[3], int col)
 {
@@ -221,6 +222,82 @@ Fo2PairRemoval fo2_sweep_remove_pair(Fo2PairStorage storage, uint32_t a, uint32_
         }
         result.link = link->next;
     }
+    return result;
+}
+
+static uint32_t partner(Fo2PairStorage storage, uint32_t link)
+{
+    return pair_link(storage, link)->tagged_other & ~1u;
+}
+
+/* Link a new entry behind `after`, or at the head when `after` is zero. */
+static void insert_link(Fo2PairStorage storage, Fo2SweepProxy *box, uint32_t after, uint32_t link)
+{
+    Fo2PairLink *added = pair_link(storage, link);
+    uint32_t next = after ? pair_link(storage, after)->next : box->first_pair;
+    added->next = next;
+    added->prev = after;
+    if (next)
+        pair_link(storage, next)->prev = link;
+    if (after)
+        pair_link(storage, after)->next = link;
+    else
+        box->first_pair = link;
+    ++box->pair_count;
+}
+
+/* 0x0056F090. Searching the shorter list gives the duplicate check; the
+ * second list takes the entry without one, as the lists always agree. */
+Fo2PairAddition fo2_sweep_add_pair(Fo2PairStorage storage, uint32_t a, uint32_t b,
+                                   Fo2PairRefill refill, void *context)
+{
+    Fo2PairAddition result = {.fewer = a, .more = b};
+    if ((int32_t)proxy(storage, a)->pair_count > (int32_t)proxy(storage, b)->pair_count) {
+        result.fewer = b;
+        result.more = a;
+    }
+    Fo2SweepProxy *fewer = proxy(storage, result.fewer), *more = proxy(storage, result.more);
+
+    uint32_t after = 0;
+    if (fewer->first_pair) {
+        result.first_other = partner(storage, fewer->first_pair);
+        if (result.first_other <= result.more) {
+            after = fewer->first_pair;
+            for (uint32_t next; (next = pair_link(storage, after)->next) != 0; after = next) {
+                result.last_other = partner(storage, next);
+                result.has_last = true;
+                if (result.last_other > result.more)
+                    break;
+            }
+            if (partner(storage, after) == result.more)
+                return result;
+        }
+    }
+
+    result.anchor = after ? after : fewer->first_pair;
+    if (!*storage.free_head)
+        refill(context, result.fewer, result.more, result.anchor);
+    const uint32_t record = *storage.free_head;
+    if (!record)
+        abort();
+    Fo2SweepPair *pair = (Fo2SweepPair *)(storage.base + record);
+    *storage.free_head = pair->next_free;
+    const uint32_t first = record + offsetof(Fo2SweepPair, links);
+    const uint32_t second = first + sizeof(Fo2PairLink);
+
+    insert_link(storage, fewer, after, first);
+    uint32_t behind = 0;
+    if (more->first_pair && partner(storage, more->first_pair) <= result.fewer) {
+        behind = more->first_pair;
+        for (uint32_t next; (next = pair_link(storage, behind)->next) != 0 &&
+                            partner(storage, next) <= result.fewer; behind = next) {}
+    }
+    insert_link(storage, more, behind, second);
+    pair->next_free = 0;
+    pair->links[0].tagged_other = result.more;
+    pair->links[1].tagged_other = result.fewer | 1u;
+    result.pair = record;
+    result.count = more->pair_count;
     return result;
 }
 

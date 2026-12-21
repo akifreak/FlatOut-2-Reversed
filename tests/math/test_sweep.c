@@ -2,6 +2,7 @@
 
 #include <assert.h>
 #include <stddef.h>
+#include <stdlib.h>
 
 static void check_bounds(void)
 {
@@ -10,6 +11,22 @@ static void check_bounds(void)
     fo2_transform_bounds(bounds, matrix, bounds, bounds + 3);
     assert(bounds[0] == 4 && bounds[1] == 22 && bounds[2] == 27);
     assert(bounds[3] == 15 && bounds[4] == 8 && bounds[5] == 6);
+}
+
+static void no_refill(void *context, uint32_t fewer, uint32_t more, uint32_t anchor)
+{
+    (void)context; (void)fewer; (void)more; (void)anchor;
+    abort();
+}
+
+typedef struct { uint32_t *head; uint32_t record; int calls; } Refill;
+
+static void provide(void *context, uint32_t fewer, uint32_t more, uint32_t anchor)
+{
+    (void)fewer; (void)more; (void)anchor;
+    Refill *refill = context;
+    *refill->head = refill->record;
+    ++refill->calls;
 }
 
 static void check_pairs(void)
@@ -47,6 +64,37 @@ static void check_pairs(void)
     assert(fo2_sweep_remove_pair(storage, C, B).pair == BC);
     assert(scene.head == BC && scene.bc.next_free == AB);
     assert(scene.b.first_pair == 0 && scene.c.first_pair == 0);
+
+    /* Adding the pair again restores the lists. The spare record is not reused
+     * as the pool's head is now the one that held AB. */
+    scene = full;
+    assert(fo2_sweep_remove_pair(storage, A, B).pair == AB);
+    Fo2PairAddition added = fo2_sweep_add_pair(storage, B, A, no_refill, NULL);
+    assert(added.pair == AB && added.fewer == A && added.more == B && added.count == 2);
+    assert(scene.head == SPARE && scene.a.first_pair == AB0 && scene.b.first_pair == AB1);
+    assert(scene.ab.links[0].tagged_other == B && scene.ab.links[1].tagged_other == (A | 1));
+    assert(scene.ab.links[1].next == BC0 && scene.bc.links[0].prev == AB1);
+    assert(scene.a.pair_count == 1 && scene.b.pair_count == 2 && scene.ab.next_free == 0);
+    /* Already listed, from both sides, and with the first side listed second. */
+    added = fo2_sweep_add_pair(storage, A, B, no_refill, NULL);
+    assert(!added.pair && added.more == B && added.first_other == B && !added.has_last);
+    added = fo2_sweep_add_pair(storage, C, B, no_refill, NULL);
+    assert(!added.pair && added.fewer == C && added.first_other == B);
+    assert(scene.head == SPARE && scene.b.pair_count == 2);
+    /* Removing and adding a pair at the end of B's list recycles its record. */
+    fo2_sweep_remove_pair(storage, B, C);
+    assert(scene.head == BC);
+    added = fo2_sweep_add_pair(storage, B, C, no_refill, NULL);
+    assert(added.pair == BC && scene.head == SPARE && scene.b.pair_count == 2);
+    assert(!added.has_last && added.fewer == C && added.anchor == 0);
+    /* An empty pool calls the refill once, which here provides AB. */
+    fo2_sweep_remove_pair(storage, A, B);
+    scene.head = 0;
+    scene.ab.next_free = 0;
+    Refill refill = {&scene.head, AB, 0};
+    added = fo2_sweep_add_pair(storage, A, B, provide, &refill);
+    assert(added.pair == AB && refill.calls == 1 && added.anchor == 0 && scene.head == 0);
+    assert(scene.a.first_pair == AB0 && scene.b.first_pair == AB1);
 
     scene = full;
     fo2_sweep_clear_pairs(storage, B);

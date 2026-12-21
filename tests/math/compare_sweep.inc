@@ -30,14 +30,20 @@ static void check_sweep_list(const Fo2Sweep *grid, int axis, int n)
     ++comparisons;
 }
 
-/* Enumerate the 1024 possible overlap graphs on five boxes. Appending
- * edges in lexicographic order keeps each neighbor list sorted. */
-static void compare_sweep_pairs(int n, const float left[16], const float right[16])
+/* Lay out the 1024 possible overlap graphs on five boxes. Appending
+ * edges in lexicographic order keeps each neighbor list sorted. An odd
+ * case has a spare record. Otherwise the pool is empty and grows by four
+ * records, in a block that lies just after the compared grid. */
+enum { BOXES = GRID + 0x900, PAIRS = GRID + 0xc00, END = GRID + 0xe00, BLOCK = END, BLOCK_END = GRID + 0xf00 };
+
+static void build_pairs(int n, uint32_t box[5])
 {
-    enum { BOXES = GRID + 0x900, PAIRS = GRID + 0xc00, END = GRID + 0xe00 };
-    uint32_t box[5], tail[5] = {0};
-    memset(memory + GRID, 0, END - GRID);
+    uint32_t tail[5] = {0};
+    memset(memory + GRID, 0, BLOCK_END - GRID);
     MEM32(GRID + 0x858) = n & 1 ? END - 32 : 0;
+    MEM32(GRID + 0x85c) = 28;
+    MEM32(GRID + 0x860) = 4;
+    MEM32(GRID + 0x86c) = 1 + (n >> 1 & 1);
     for (unsigned i = 0; i < 5; ++i)
         box[i] = BOXES + 0x80 * i;
     unsigned bit = 0;
@@ -57,6 +63,40 @@ static void compare_sweep_pairs(int n, const float left[16], const float right[1
             }
         }
     }
+}
+
+/* Add each ordered pair to each graph, listed or not. The lifted refill
+ * (sub_0054D260) grows an empty pool and calls a malloc stand-in that
+ * hands out BLOCK. */
+static void compare_sweep_add_pair(int n, const float left[16], const float right[16])
+{
+    if (n >= 1024) return;
+    for (unsigned i = 0; i < 5; ++i) {
+        for (unsigned j = 0; j < 5; ++j) {
+            if (i == j) continue;
+            uint32_t box[5];
+            build_pairs(n, box);
+            reset_guest(left, right);
+            g_ebx = 0x13572468;
+            g_ebp = 0x76543210;
+            g_esi = 0x12345678;
+            g_edi = 0x9abcdef0;
+            g_edx = 0x0badf00d;
+            memset(memory + STACK - 96, 0x5a, 96);
+            g_eax = GRID;
+            MEM32(STACK + 4) = box[i];
+            MEM32(STACK + 8) = box[j];
+            check_adapter("add sweep pair", n, sub_0056F090, __wrap_sub_0056F090,
+                          GRID, BLOCK_END - GRID);
+        }
+    }
+}
+
+static void compare_sweep_pairs(int n, const float left[16], const float right[16])
+{
+    uint32_t box[5];
+    compare_sweep_add_pair(n, left, right);
+    build_pairs(n, box);
 
     reset_guest(left, right);
     g_ebx = 0x13572468;
@@ -68,7 +108,7 @@ static void compare_sweep_pairs(int n, const float left[16], const float right[1
     g_eax = box[i];
     g_edx = box[j];
     MEM32(STACK + 4) = GRID;
-    check_adapter("remove sweep pair", n, sub_0056F1F0, __wrap_sub_0056F1F0, GRID, END - GRID);
+    check_adapter("remove sweep pair", n, sub_0056F1F0, __wrap_sub_0056F1F0, GRID, BLOCK_END - GRID);
 
     /* Each axis starts with a lower and upper endpoint. Vary whether
      * unrelated nodes precede and follow the retiring box. */
@@ -87,7 +127,7 @@ static void compare_sweep_pairs(int n, const float left[16], const float right[1
     g_esp = STACK;
     g_eax = GRID;
     MEM32(STACK + 4) = box[i];
-    check_adapter("remove sweep box", n, sub_0056E7F0, __wrap_sub_0056E7F0, GRID, END - GRID);
+    check_adapter("remove sweep box", n, sub_0056E7F0, __wrap_sub_0056E7F0, GRID, BLOCK_END - GRID);
 }
 
 static void compare_sweep(int n, const float left[16], const float right[16])

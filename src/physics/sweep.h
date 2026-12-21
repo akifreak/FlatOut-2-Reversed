@@ -58,6 +58,26 @@ typedef struct {
 } Fo2PairRemoval;
 
 Fo2PairRemoval fo2_sweep_remove_pair(Fo2PairStorage storage, uint32_t a, uint32_t b);
+
+/* Called when the record pool is empty. It must make the pool's free head
+ * nonzero (the game grows the pool with 0x0054D260). The arguments are the
+ * register values that the lifted refill saves on its stack. */
+typedef void (*Fo2PairRefill)(void *context, uint32_t fewer, uint32_t more, uint32_t anchor);
+
+/* The box with fewer pairs (the first on a tie) is searched first. A pair that
+ * is already listed changes nothing and returns pair == 0. The other fields
+ * carry what the game leaves in registers: the first partner address seen,
+ * the last neighbor examined and the new count of the box with more pairs. */
+typedef struct {
+    uint32_t pair, fewer, more, anchor;
+    uint32_t first_other, last_other, count;
+    bool has_last;
+} Fo2PairAddition;
+
+/* The refill must succeed; the game does not check the pool again and a
+ * pool that stays empty aborts here. */
+Fo2PairAddition fo2_sweep_add_pair(Fo2PairStorage storage, uint32_t a, uint32_t b,
+                                   Fo2PairRefill refill, void *context);
 void fo2_sweep_clear_pairs(Fo2PairStorage storage, uint32_t box);
 
 typedef struct Fo2SweepNode {
