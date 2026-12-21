@@ -6,6 +6,7 @@
  * pointers (0x005B1F40). */
 #include "recomp_types.h"
 #include "physics/ldlt.h"
+#include <string.h>
 
 static void flags_cmp(uint32_t a, uint32_t b)
 {
@@ -122,6 +123,64 @@ void __wrap_sub_005B2010(void)
     g_edi = edi;
     g_esi = esi;
     g_ebx = ebx;
+    g_ebp = ebp;
+    g_esp = entry + 4;
+}
+
+/* 0x005B21D0 takes a, d and n on the stack. It keeps six floats of its loop in
+ * the 0x1c bytes it reserves, calls the head solves with the return address
+ * below its saved registers, and leaves what those wrote. The frames of the
+ * calls are laid out below the saved ebp: the pair solve (0x005B20E0) has 0x18
+ * bytes of scratch under its return address, the single solve (0x005B2080)
+ * 8. */
+void __wrap_sub_005B21D0(void)
+{
+    const uint32_t entry = g_esp, a = MEM32(entry + 4), d = MEM32(entry + 8);
+    const int32_t n = (int32_t)MEM32(entry + 12);
+    const uint32_t ebx = g_ebx, esi = g_esi, edi = g_edi, ebp = g_ebp;
+    Fo2LdltTrace trace;
+    memset(&trace, 0, sizeof trace);
+    fo2_ldlt_factor(floats(a), floats(d), n, &trace);
+
+    MEM32(entry - 0x20) = edi;
+    if (n >= 1) {
+        MEM32(entry - 0x24) = esi;
+        MEM32(entry - 4) = (uint32_t)(n - 2);
+        if (n >= 2) {
+            MEM32(entry - 0x28) = ebx;
+            MEM32(entry - 0x2c) = ebp;
+            MEM32(entry - 0x30) = RECOMP_RETADDR;
+            for (unsigned k = 0; k < 6; ++k)
+                if (trace.pair_written >> k & 1)
+                    MEM32(entry - 0x48 + 4 * k) = trace.pair[k];
+        }
+        for (unsigned k = 0; k < 6; ++k)
+            if (trace.loop_written >> k & 1)
+                MEM32(entry - 0x1c + 4 * k) = trace.loop[k];
+        if (n & 1) {
+            MEM32(entry - 0x28) = RECOMP_RETADDR;
+            for (unsigned k = 0; k < 2; ++k)
+                if (trace.single_written >> k & 1)
+                    MEM32(entry - 0x30 + 4 * k) = trace.single[k];
+        }
+    }
+    g_eax = (uint32_t)n;
+    g_ecx = a;
+    if (n >= 1 && (n & 1)) {
+        const uint32_t row = a + 32u * (uint32_t)(n - 1);
+        g_eax = row + 4u * (uint32_t)(n - 1);
+        g_ecx = n == 1 ? a : 0;
+        g_edx = n == 1 ? 0 : d - row;
+    } else if (n >= 1) {
+        g_edx = d + 4u * (uint32_t)(n - 2);
+    }
+    g_flag_k = FK_ADD;
+    g_flag_a = entry - 0x1c;
+    g_flag_b = 0x1c;
+    g_flag_cf = 0;
+    g_ebx = ebx;
+    g_esi = esi;
+    g_edi = edi;
     g_ebp = ebp;
     g_esp = entry + 4;
 }

@@ -135,8 +135,61 @@ static void ldlt_case_solve(int n, const float left[16], const float right[16])
     check_adapter("ldlt solve", n, sub_005B2010, __wrap_sub_005B2010, LDLT_BASE, LDLT_SIZE);
 }
 
+/* A symmetric positive definite matrix in the lower triangle of 8 rows, the
+ * upper triangle filled with other values: A = M D M^T for a unit lower M, in
+ * double and rounded to float. Modes: 0 well conditioned, 1 a near-singular
+ * pivot (a tiny entry of D, or a zero one), 2 any numbers, 3 integers. */
+static void ldlt_matrix(uint32_t *state, int mode)
+{
+    memset(memory + LDLT_BASE, 0, LDLT_SIZE);
+    double m[8][8], dd[8];
+    for (int i = 0; i < 8; ++i) {
+        dd[i] = 0.25 + (double)(ldlt_random(state) % 64) / 16.0;
+        for (int j = 0; j < 8; ++j)
+            m[i][j] = j < i ? (double)((int32_t)(ldlt_random(state) % 2001) - 1000) / 1024.0 : (j == i);
+    }
+    if (mode == 1)
+        dd[ldlt_random(state) % 8] = ldlt_random(state) % 3 ? 0x1p-20 : 0.0;
+    if (mode == 3) {
+        for (int i = 0; i < 8; ++i) {
+            dd[i] = (double)(1 + ldlt_random(state) % 4);
+            for (int j = 0; j < i; ++j)
+                m[i][j] = (double)((int32_t)(ldlt_random(state) % 5) - 2);
+        }
+    }
+    for (int i = 0; i < 8; ++i) {
+        for (int j = 0; j < 8; ++j) {
+            double sum = 0;
+            for (int k = 0; k < 8; ++k)
+                sum += m[i][k] * dd[k] * m[j][k];
+            float value = (float)sum;
+            if (mode == 2)
+                value = ldlt_value(state);
+            /* the upper triangle is not read */
+            ldlt_put(LDLT_L + 4 * (uint32_t)(8 * i + j), j <= i ? value : ldlt_value(state));
+        }
+        ldlt_put(LDLT_D + 4 * (uint32_t)i, ldlt_value(state));
+    }
+}
+
+/* 0x005B21D0 calls the lifted head solves sub_005B20E0 (a row pair) and sub_005B2080
+ * (a single row); extraction is not recursive, so they are named here. */
+static void ldlt_case_factor(int n, const float left[16], const float right[16])
+{
+    uint32_t state = 0x9daebfc + (uint32_t)n * 2654435761u;
+    reset_guest(left, right);
+    ldlt_matrix(&state, (n / 9) % 4);
+    ldlt_registers();
+    g_esp = STACK;
+    MEM32(STACK + 4) = LDLT_L;
+    MEM32(STACK + 8) = LDLT_D;
+    MEM32(STACK + 12) = (uint32_t)ldlt_size(n, false);
+    check_adapter("ldlt factor", n, sub_005B21D0, __wrap_sub_005B21D0, LDLT_BASE, LDLT_SIZE);
+}
+
 static void compare_ldlt(int n, const float left[16], const float right[16])
 {
+    ldlt_case_factor(n, left, right);
     ldlt_case_solve_l1(n, left, right);
     ldlt_case_solve_l1t(n, left, right);
     ldlt_case_solve(n, left, right);

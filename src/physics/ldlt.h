@@ -31,6 +31,34 @@ void fo2_ldlt_solve_l1t(const float *l, float *b, int32_t n);
  * (the reciprocals), then L^-T. n must not be negative. */
 void fo2_ldlt_solve(const float *l, const float *d, float *b, int32_t n);
 
+/* The game's frames keep floats in stack slots that the arithmetic rounds
+ * through, and leave them behind. A caller that has to show the same stack
+ * (the adapter) passes a trace; the factorization then records what it wrote
+ * to which word. Bit k of a mask says that word k was written. */
+typedef struct {
+    /* the loop's temporaries, at +0x10 to +0x24 of its frame: p1, l2, z22, p2,
+     * z21, z11 */
+    uint32_t loop[6];
+    /* the scratch of the head solve of a row pair (0x005B20E0): words at +0 to
+     * +0x14 of its frame */
+    uint32_t pair[6];
+    /* the scratch of the head solve of a single row (0x005B2080): +0, +4 */
+    uint32_t single[2];
+    unsigned loop_written, pair_written, single_written;
+} Fo2LdltTrace;
+
+/* 0x005B21D0: factor the symmetric matrix a (n rows of 8 floats, the lower
+ * triangle is read) in place into L D L^T. The strictly lower triangle of a
+ * becomes L, d[i] the reciprocal of D[i]; the diagonal of a stays. The rows
+ * go two at a time, a last single row if n is odd. n < 1 does nothing.
+ *
+ * The first columns of a row pair or row are solved by two routines of the
+ * game that only handle the head: the first two columns for the rows 2 and
+ * 3, and four columns for row 4 and 5. For the rows 6 and 7 they also stop
+ * after two columns, so the result is wrong for n > 6; the game's matrices
+ * have six rows. The C function reproduces that. */
+void fo2_ldlt_factor(float *a, float *d, int32_t n, Fo2LdltTrace *trace);
+
 #ifdef __cplusplus
 }
 #endif
