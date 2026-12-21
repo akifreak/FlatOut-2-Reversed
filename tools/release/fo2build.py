@@ -1023,8 +1023,8 @@ def run(argv, progress=None):
     return 0
 
 
-def main(argv=None):
-    progress = Progress()
+def main(argv=None, progress=None):
+    progress = progress or Progress()
     try:
         return run(sys.argv[1:] if argv is None else argv, progress)
     except BuildError as error:
