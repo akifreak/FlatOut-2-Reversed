@@ -141,6 +141,8 @@ static void lcp_start(int n, const float left[16], const float right[16], uint32
     lcp_registers(0x3333, *index);
 }
 
+/* The forward substitution sub_005B1EA0 is lifted game code. */
+
 /* 0x00573B80 */
 static void compare_lcp_add(int n, const float left[16], const float right[16])
 {
@@ -150,8 +152,19 @@ static void compare_lcp_add(int n, const float left[16], const float right[16])
     check_adapter("lcp add", n, sub_00573B80, __wrap_sub_00573B80, LCP_OBJECT, LCP_SIZE);
 }
 
+/* 0x00573F50 */
+static void compare_lcp_row(int n, const float left[16], const float right[16])
+{
+    uint32_t state = 0x3e4d5c6 + (uint32_t)n * 2654435761u;
+    unsigned clamped, index;
+    lcp_start(n, left, right, &state, &clamped, &index);
+    g_ecx = LCP_OBJECT;
+    check_adapter("lcp row", n, sub_00573F50, __wrap_sub_00573F50, LCP_OBJECT, LCP_SIZE);
+}
+
 static void compare_lcp(int n, const float left[16], const float right[16])
 {
     compare_lcp_swap(n, left, right);
     compare_lcp_add(n, left, right);
+    compare_lcp_row(n, left, right);
 }

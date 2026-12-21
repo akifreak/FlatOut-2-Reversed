@@ -135,3 +135,83 @@ void __wrap_sub_00573B80(void)
     g_edi = edi;
     g_esp = entry + 8;
 }
+
+/* The forward substitution of the lifted game code, called as it does with
+ * the arguments on the stack, in the registers the caller holds at that
+ * point. */
+extern void sub_005B1EA0(void);
+
+typedef struct {
+    uint32_t sp, esi, ebx, ebp, edi, edx;
+} SolveCall;
+
+static void hook_solve_l1(void *context, uint32_t l, uint32_t b, int32_t n)
+{
+    const SolveCall *call = context;
+    MEM32(call->sp - 4) = (uint32_t)n;
+    MEM32(call->sp - 8) = b;
+    MEM32(call->sp - 12) = l;
+    MEM32(call->sp - 16) = RECOMP_RETADDR;
+    g_esp = call->sp - 16;
+    g_eax = b;
+    g_ecx = l;
+    g_edx = call->edx;
+    g_ebx = call->ebx;
+    g_ebp = call->ebp;
+    g_esi = call->esi;
+    g_edi = call->edi;
+    sub_005B1EA0();
+    g_esp = call->sp;
+}
+
+static void flags_test(uint32_t value)
+{
+    g_flag_k = FK_TEST;
+    g_flag_a = g_flag_b = value;
+    g_flag_cf = 0;
+}
+
+/* 0x00573F50 takes the object in ecx and the index in eax. It builds a frame
+ * with ebp and keeps its sizes and pointers in it. */
+void __wrap_sub_00573F50(void)
+{
+    const uint32_t entry = g_esp, lcp = g_ecx, index = g_eax;
+    const uint32_t ebp = g_ebp, esi = g_esi, ebx = g_ebx, edi = g_edi;
+    const int32_t nc = (int32_t)MEM32(lcp + FO2_LCP_NC);
+    const uint32_t frame = entry - 4;
+    MEM32(frame) = ebp;
+    MEM32(entry - 24) = esi;
+    g_esp = entry + 4;
+    if (nc <= 0) {
+        flags_test((uint32_t)nc);
+        g_ecx = (uint32_t)nc;
+        return;
+    }
+    MEM32(entry - 28) = ebx;
+    MEM32(entry - 32) = edi;
+    const uint32_t row = MEM32(lcp + FO2_LCP_A) + 32 * index;
+    const uint32_t dell = MEM32(lcp + FO2_LCP_DELL), d = MEM32(lcp + FO2_LCP_D),
+                   ell = MEM32(lcp + FO2_LCP_ELL);
+    const int32_t nub = (int32_t)MEM32(lcp + FO2_LCP_NUB);
+    SolveCall call = {entry - 32, lcp, row, frame,
+                      nub < nc ? MEM32(lcp + FO2_LCP_C) - dell : (nub > 0 ? 0 : edi), 0};
+    const Fo2LcpHooks hooks = {hook_solve_l1, 0, 0, 0, &call};
+    fo2_lcp_solve_row(guest_base(), lcp, (int32_t)index, &hooks);
+    MEM32(entry - 8) = ell;
+    MEM32(entry - 12) = d;
+    MEM32(entry - 16) = dell;
+    MEM32(entry - 20) = (uint32_t)nc;
+    /* The loop takes two entries at a time and leaves ecx at -2 or -1. */
+    g_ecx = (uint32_t)nc - 2 * (uint32_t)(nc / 2) - 2;
+    g_flag_k = FK_CMP;
+    g_flag_a = g_ecx;
+    g_flag_b = 0xfffffffeu;
+    g_flag_cf = 0;
+    g_eax = dell;
+    g_edx = ell;
+    g_ebx = ebx;
+    g_esi = esi;
+    g_edi = edi;
+    g_ebp = ebp;
+    g_esp = entry + 4;
+}
