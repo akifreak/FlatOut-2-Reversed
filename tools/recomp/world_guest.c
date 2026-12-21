@@ -274,3 +274,84 @@ void __wrap_sub_0056F2B0(void)
     g_eax = MEM32(g_ecx);
     g_esp += 8;
 }
+
+extern void __wrap_sub_0056D830(void);
+
+/* The scan keeps 0x6020 bytes on the stack and pushes four registers, so the
+ * nested calls run below the frame at fixed depths from the entry. */
+typedef struct {
+    uint32_t entry, world;
+} ScanFrame;
+
+static bool scan_overlap(void *context, uint32_t body, uint32_t other)
+{
+    const ScanFrame *frame = context;
+    const uint32_t sp = frame->entry - 0x6038;
+    g_eax = other;
+    g_esi = MEM32(other + 0xbc) + 8;
+    g_edi = MEM32(body + 0xbc) + 8;
+    MEM32(sp + 4) = body;
+    MEM32(sp) = RECOMP_RETADDR;
+    g_esp = sp;
+    __wrap_sub_0056D830();
+    return (uint8_t)g_eax != 0;
+}
+
+static void scan_push_contact(void *context, uint32_t record, uint32_t other)
+{
+    const ScanFrame *frame = context;
+    const uint32_t vector = frame->world + 0x904;
+    g_ebx = record;
+    g_ebp = other;
+    g_esi = MEM32(other + 0xbc) + 8;
+    if (MEM32(vector + 8) == MEM32(vector + 4)) {
+        const uint32_t sp = frame->entry - 0x6034;
+        g_edi = vector;
+        MEM32(sp) = RECOMP_RETADDR;
+        g_esp = sp;
+        sub_0054C7A0();
+    }
+    const uint32_t end = MEM32(vector + 4);
+    MEM32(end) = record;
+    MEM32(vector + 4) = end + 4;
+}
+
+static void scan_join(void *context, uint32_t body)
+{
+    const ScanFrame *frame = context;
+    const uint32_t sp = frame->entry - 0x6030;
+    g_ebx = body;
+    g_ecx = frame->world;
+    MEM32(sp) = RECOMP_RETADDR;
+    g_esp = sp;
+    __wrap_sub_00565D50();
+}
+
+/* The world on the stack. The four saved registers come back unchanged; EAX,
+ * ECX and EDX hold what the last of the final loops left in them. */
+void __wrap_sub_00565F10(void)
+{
+    static uint32_t marked[FO2_CONTACT_MARK_CAPACITY], joined[FO2_CONTACT_JOIN_CAPACITY];
+    const uint32_t entry = g_esp, world = MEM32(entry + 4);
+    const uint32_t ebx = g_ebx, ebp = g_ebp, esi = g_esi, edi = g_edi;
+    ScanFrame frame = {entry, world};
+    const Fo2ContactHooks hooks = {scan_overlap, scan_push_contact, scan_join, &frame};
+    const Fo2ContactScan scan = fo2_world_scan_contacts(guest_base(), world, &hooks, marked, joined);
+    if (scan.joined) {
+        g_eax = scan.joined;
+    } else {
+        g_eax = 0;
+        g_ecx = scan.marked ? 0 : world + 0x8dc;
+        g_edx = scan.marked ? scan.first_marked : 0;
+    }
+    /* The flags come from add esp, 0x6020 that frees the frame. */
+    g_flag_k = FK_ADD;
+    g_flag_a = entry - 0x6020;
+    g_flag_b = 0x6020;
+    g_flag_cf = g_flag_a + g_flag_b < g_flag_a;
+    g_ebx = ebx;
+    g_ebp = ebp;
+    g_esi = esi;
+    g_edi = edi;
+    g_esp = entry + 8;
+}

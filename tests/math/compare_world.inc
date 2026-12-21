@@ -73,11 +73,13 @@ static void build_world(int n, const float left[16], const float right[16])
 
 static void compare_inertia(int n, const float left[16], const float right[16]);
 static void compare_groups(int n, const float left[16], const float right[16]);
+static void compare_scan(int n, const float left[16], const float right[16]);
 
 static void compare_world(int n, const float left[16], const float right[16])
 {
     compare_inertia(n, left, right);
     compare_groups(n, left, right);
+    compare_scan(n, left, right);
     enum { BODY = GRID + 0x1000, NODES = GRID + 0x1600, SIZE = 0x1800 };
     build_world(n, left, right);
     g_eax = GRID;
@@ -177,4 +179,120 @@ static void compare_groups(int n, const float left[16], const float right[16])
     MEM32(HEADER + 0x80) = 0x5a5a5a5a;
     MEM32(HEADER + 0x84) = 0x5a5a5a5a;
     check_adapter("pair mode", n, sub_0056F2B0, __wrap_sub_0056F2B0, GRID, 0x1800);
+}
+
+/* Four bodies, some of them in the world's list, with pair records between
+ * them, each record in the chains of both bodies. Flags, masks, joint links and
+ * groups are drawn from the case number. */
+static void compare_scan(int n, const float left[16], const float right[16])
+{
+    enum {
+        ESP = 0x400000, HEADER = GRID + 0xa00, LISTED = GRID + 0xa10, POOL = GRID + 0xa80,
+        RECORDS = GRID + 0xb80, VECTOR = GRID + 0x1400, BODIES = GRID + 0x1440, STRIDE = 0x1c0,
+        GEOMETRY = GRID + 0x2000, WORLD_SIZE = 0x2000
+    };
+    uint32_t state = 0x2468ace + (uint32_t)n * 104729u;
+    memset(memory + GRID, 0, WORLD_SIZE);
+    memset(memory + GEOMETRY, 0, 0x400);
+    reset_guest(left, right);
+    uint32_t body[4], listed = 0, record = RECORDS;
+    const uint32_t kinds[] = {FO2_BODY_ACTIVE, 0x40, 0x20000, 0x80000, 0x100000};
+    for (unsigned i = 0; i < 4; ++i) {
+        body[i] = BODIES + STRIDE * i;
+        /* A turned unit frame: the boxes of nearby bodies then overlap often. */
+        memset(memory + body[i], 0, 64);
+        for (unsigned row = 0; row < 3; ++row)
+            for (unsigned col = 0; col < 3; ++col) {
+                const float entry = (row == col) + (float)((int32_t)(scene_random(&state) % 9) - 4) / 32.0f;
+                memcpy(memory + body[i] + 16 * row + 4 * col, &entry, 4);
+            }
+        for (unsigned k = 0; k < 3; ++k) {
+            const float place = (float)((int32_t)(scene_random(&state) % 17) - 8) / 8.0f;
+            memcpy(memory + body[i] + 0x30 + 4 * k, &place, 4);
+        }
+        uint32_t flags = 0;
+        for (unsigned k = 0; k < 5; ++k)
+            if (scene_random(&state) % (k ? 3 : 4) < (k ? 1u : 3u)) flags |= kinds[k];
+        MEM32(body[i] + 0xb8) = flags;
+        MEM32(body[i] + 0xa0) = 1u << scene_random(&state) % 3;
+        MEM32(body[i] + 0xa4) = 1 + scene_random(&state) % 7;
+        MEM32(body[i] + 0xac) = body[i];
+        MEM32(body[i] + 0x88) = (uint32_t)((int32_t)(scene_random(&state) % 41) - 20);
+        MEM32(body[i] + 0x8c) = scene_random(&state) % 24;
+        MEM32(body[i] + 0xbc) = GEOMETRY + 0x100 * i;
+        for (unsigned k = 0; k < 3; ++k) {
+            const float center = (float)((int32_t)(scene_random(&state) % 41) - 20) / 16.0f;
+            const float extent = (float)(1 + scene_random(&state) % 8) / 8.0f;
+            memcpy(memory + GEOMETRY + 0x100 * i + 8 + 4 * k, &center, 4);
+            memcpy(memory + GEOMETRY + 0x100 * i + 0x14 + 4 * k, &extent, 4);
+        }
+        MEM32(body[i] + 0x134) = body[i] + 0x130;
+        MEM32(body[i] + 0x130) = body[i] + 0x130;
+        if (scene_random(&state) % 4 == 0) {
+            const uint32_t node = body[i] + 0x180, joint = body[i] + 0x1a0;
+            MEM32(body[i] + 0x134) = node;
+            MEM32(node + 4) = body[i] + 0x130;
+            MEM32(node + 8) = joint;
+            MEM32(joint + 4) = body[(i + 1 + scene_random(&state) % 3) % 4];
+        }
+    }
+    for (unsigned i = 0; i < 4; ++i)
+        for (unsigned j = i + 1; j < 4; ++j) {
+            if (scene_random(&state) % 3 == 0) continue;
+            MEM32(record) = scene_random(&state) % 5 == 0;
+            MEM32(record + 4) = (body[j] + 0x40) | 0;
+            MEM32(record + 8) = MEM32(body[i] + 0x98);
+            MEM32(body[i] + 0x98) = record + 4;
+            MEM32(record + 16) = (body[i] + 0x40) | 1;
+            MEM32(record + 20) = MEM32(body[j] + 0x98);
+            MEM32(body[j] + 0x98) = record + 16;
+            record += 0x20;
+        }
+    /* The world's list holds the bodies that are marked active. */
+    MEM32(GRID + 0x8dc + 4) = GRID + 0x8dc;
+    MEM32(GRID + 0x8dc) = GRID + 0x8dc;
+    uint32_t last = GRID + 0x8dc;
+    for (unsigned i = 0; i < 4; ++i) {
+        if (!(MEM32(body[i] + 0xb8) & FO2_BODY_ACTIVE)) continue;
+        const uint32_t node = LISTED + 16 * listed++;
+        MEM32(node) = last;
+        MEM32(node + 4) = GRID + 0x8dc;
+        MEM32(node + 8) = body[i];
+        MEM32(last == GRID + 0x8dc ? last + 4 : last + 4) = node;
+        last = node;
+    }
+    MEM32(GRID + 0x8dc) = last;
+    MEM32(GRID + 0x8dc + 0xc) = listed;
+    /* Bodies two and three may form a group. */
+    if (n & 1) {
+        MEM32(HEADER) = 2;
+        MEM32(HEADER + 4) = body[2];
+        MEM32(body[2] + 0xb0) = HEADER;
+        MEM32(body[2] + 0xb4) = body[3];
+        MEM32(body[3] + 0xb0) = HEADER;
+    }
+    const unsigned capacity = n % 4 == 3 ? 8 : (unsigned)n % 4;
+    MEM32(GRID + 0x904) = VECTOR;
+    MEM32(GRID + 0x908) = VECTOR;
+    MEM32(GRID + 0x90c) = VECTOR + 4 * capacity;
+    MEM32(GRID + 0x8ec) = VECTOR + 0x30;
+    MEM32(GRID + 0x8f0) = VECTOR + 0x30 + 8;
+    MEM32(0x69d2fc) = POOL;
+    MEM32(0x69d2fc + 4) = 12;
+    MEM32(0x69d2fc + 8) = 4;
+    MEM32(0x69d2fc + 0xc) = 0;
+    MEM32(0x69d2fc + 0x10) = 0;
+    MEM32(0x69d2fc + 0x14) = 1;
+    for (unsigned i = 0; i < 8; ++i)
+        MEM32(POOL + 32 * i) = i < 7 ? POOL + 32 * (i + 1) : 0;
+    g_fpu_cw = (n % 4) << 10;
+    g_esp = ESP;
+    MEM32(ESP + 4) = GRID;
+    g_ebx = 0x13572468;
+    g_ebp = 0x76543210;
+    g_esi = 0x12345678;
+    g_edi = 0x9abcdef0;
+    g_ecx = 0x0c0ffee0;
+    g_edx = 0x0badf00d;
+    check_adapter("contact scan", n, sub_00565F10, __wrap_sub_00565F10, GRID, WORLD_SIZE);
 }

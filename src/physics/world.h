@@ -64,6 +64,32 @@ void fo2_group_adopt(unsigned char *base, uint32_t group);
  * the object is set and 1 otherwise; the second is cleared. */
 void fo2_pair_mode(uint32_t record[2], uint8_t object_byte);
 
+/* 0x00565F10: find the touching bodies of the world. Each pair of boxes that
+ * overlap in the sweep is a record shared by the chains of both bodies; the
+ * record's first word marks it as seen for the length of the scan. The routine
+ * walks the world's bodies and their chains, tests every unseen pair and hands
+ * the hits to the hooks. A body that a hit wakes, together with its group, is
+ * joined to the world's list afterwards. The two lists live on the stack of
+ * the game, 2048 and 4092 words. */
+typedef struct {
+    bool (*overlap)(void *context, uint32_t body, uint32_t other);
+    void (*push_contact)(void *context, uint32_t record, uint32_t other);
+    void (*join)(void *context, uint32_t body);
+    void *context;
+} Fo2ContactHooks;
+
+enum { FO2_CONTACT_JOIN_CAPACITY = 2048, FO2_CONTACT_MARK_CAPACITY = 4092 };
+
+typedef struct {
+    uint32_t marked, joined;   /* the lengths of the two lists */
+    uint32_t first_marked;     /* what the game leaves in edx */
+} Fo2ContactScan;
+
+Fo2ContactScan fo2_world_scan_contacts(unsigned char *base, uint32_t world,
+                                       const Fo2ContactHooks *hooks,
+                                       uint32_t marked[FO2_CONTACT_MARK_CAPACITY],
+                                       uint32_t joined[FO2_CONTACT_JOIN_CAPACITY]);
+
 #ifdef __cplusplus
 }
 #endif

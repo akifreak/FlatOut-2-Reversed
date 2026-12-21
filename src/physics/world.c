@@ -1,6 +1,7 @@
 #include "physics/world.h"
 
 #include <stddef.h>
+#include <stdlib.h>
 
 typedef struct { uint32_t prev, next, body; } BodyNode;
 typedef struct { uint32_t last, first, unknown, count; } BodySentinel;
@@ -97,4 +98,101 @@ void fo2_pair_mode(uint32_t record[2], uint8_t object_byte)
 {
     record[1] = 0;
     record[0] = (object_byte & 1) ? 3u : 1u;
+}
+
+enum {
+    BODY_SENSOR = 0x80000,     /* reported but not solved */
+    BODY_TOUCHED = 0x100000,
+    BODY_FIXED = 0x20000
+};
+
+static uint32_t word(const unsigned char *base, uint32_t address)
+{
+    return *(const uint32_t *)(base + address);
+}
+
+static void set_word(unsigned char *base, uint32_t address, uint32_t value)
+{
+    *(uint32_t *)(base + address) = value;
+}
+
+static bool joint_links(const unsigned char *base, uint32_t body, uint32_t other)
+{
+    const uint32_t sentinel = body + 0x130;
+    for (uint32_t node = word(base, sentinel + 4); node != sentinel; node = word(base, node + 4))
+        if (word(base, word(base, node + 8) + 4) == other)
+            return true;
+    return false;
+}
+
+Fo2ContactScan fo2_world_scan_contacts(unsigned char *base, uint32_t world,
+                                       const Fo2ContactHooks *hooks,
+                                       uint32_t marked[FO2_CONTACT_MARK_CAPACITY],
+                                       uint32_t joined[FO2_CONTACT_JOIN_CAPACITY])
+{
+    Fo2ContactScan scan = {0};
+    set_word(base, world + 0x908, word(base, world + 0x904));
+    set_word(base, world + 0x8f0, word(base, world + 0x8ec));
+    const uint32_t sentinel = world + 0x8dc;
+    for (uint32_t node = word(base, sentinel + 4); node != sentinel; node = word(base, node + 4)) {
+        const uint32_t body = word(base, node + 8);
+        const uint32_t flags = word(base, body + 0xb8), mask = word(base, body + 0xa4);
+        for (uint32_t link = word(base, body + 0x98); link; link = word(base, link + 4)) {
+            const uint32_t tag = word(base, link);
+            const uint32_t record = link - 12 * (tag & 1u) - 4;
+            const uint32_t box = tag & ~1u;
+            if (word(base, record) || !(word(base, box + 0x60) & mask))
+                continue;
+            const uint32_t other = word(base, box + 0x6c);
+            if (joint_links(base, body, other))
+                continue;
+            set_word(base, record, 1);
+            const uint32_t other_flags = word(base, other + 0xb8);
+            bool skip = false;
+            if ((flags & BODY_FIXED) && ((other_flags & BODY_FIXED) || !(other_flags & 1u)))
+                skip = true;
+            if (!skip) {
+                const uint32_t delta = word(base, body + 0x88) - word(base, other + 0x88);
+                const uint32_t distance = (int32_t)delta < 0 ? 0u - delta : delta;
+                const uint32_t gap = distance - word(base, other + 0x8c) - word(base, body + 0x8c);
+                skip = (int32_t)gap >= 0 ||
+                       !hooks->overlap(hooks->context, body, other);
+            }
+            if (skip || ((other_flags | flags) & BODY_SENSOR)) {
+                if (scan.marked >= FO2_CONTACT_MARK_CAPACITY)
+                    abort();
+                marked[scan.marked++] = record;
+                if (!skip) {
+                    if (flags & BODY_SENSOR)
+                        set_word(base, body + 0xb8, word(base, body + 0xb8) | BODY_TOUCHED);
+                    if (other_flags & BODY_SENSOR)
+                        set_word(base, other + 0xb8, word(base, other + 0xb8) | BODY_TOUCHED);
+                }
+                continue;
+            }
+            hooks->push_contact(hooks->context, record, other);
+            if (word(base, other + 0xb8) & 0x41u)
+                continue;
+            const uint32_t group = word(base, other + 0xb0);
+            if (!group) {
+                set_word(base, other + 0xb8, word(base, other + 0xb8) | 0x40u);
+                if (scan.joined >= FO2_CONTACT_JOIN_CAPACITY)
+                    abort();
+                joined[scan.joined++] = other;
+                continue;
+            }
+            for (uint32_t member = word(base, group + 4); member; member = word(base, member + 0xb4)) {
+                set_word(base, member + 0xb8, word(base, member + 0xb8) | 0x40u);
+                if (scan.joined >= FO2_CONTACT_JOIN_CAPACITY)
+                    abort();
+                joined[scan.joined++] = member;
+            }
+        }
+    }
+    scan.first_marked = scan.marked ? marked[0] : 0;
+    for (uint32_t i = scan.marked; i-- > 0;)
+        set_word(base, marked[i], 0);
+    for (uint32_t i = 0; i < scan.joined; ++i)
+        hooks->join(hooks->context, joined[i]);
+    return scan;
 }
