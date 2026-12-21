@@ -5,6 +5,7 @@
 #include "physics/world.h"
 
 extern void sub_0054C7A0(void);
+extern void sub_0054D260(void);
 extern void __wrap_sub_0056E540(void);
 extern void __wrap_sub_0056E8A0(void);
 extern void __wrap_sub_005643B0(void);
@@ -159,5 +160,60 @@ void __wrap_sub_00565DC0(void)
         MEM32(body + 0x160) = 0;
         g_esi = esi;
     }
+    g_esp = top + 4;
+}
+
+/* Body in ebx and world in ecx. The shared pool of list nodes is at 0x69D2FC;
+ * an empty pool grows through the generic refill, like the sweep's pairs. */
+void __wrap_sub_00565D50(void)
+{
+    enum { POOL = 0x69d2fc };
+    const uint32_t top = g_esp, ebp = g_ebp, edi = g_edi, esi = g_esi, body = g_ebx;
+    uint32_t flags = g_eax = MEM32(body + 0xb8);
+    g_flag_k = FK_NARROW(FK_TEST, 24);
+    g_flag_a = (uint32_t)LO8(flags) << 24;
+    g_flag_b = 1u << 24;
+    g_flag_cf = 0;
+    if (!fo2_body_join_flags(&flags)) {
+        g_esp = top + 4;
+        return;
+    }
+    MEM32(top - 4) = ebp;
+    MEM32(top - 8) = edi;
+    g_eax = flags;
+    test_flag(g_eax);
+    MEM32(body + 0xb8) = flags;
+    g_eax = MEM32(POOL);
+    g_edi = g_ecx;
+    g_ebp = MEM32(g_edi + 0x8dc);
+    g_flag_k = FK_ADD;
+    g_flag_a = g_edi;
+    g_flag_b = 0x8dc;
+    g_flag_cf = g_edi + 0x8dc < g_edi;
+    g_edi += 0x8dc;
+    test_flag(g_eax);
+    if (!g_eax) {
+        MEM32(top - 12) = esi;
+        g_esi = POOL;
+        MEM32(top - 16) = RECOMP_RETADDR;
+        g_esp = top - 16;
+        sub_0054D260();
+        g_eax = MEM32(POOL);
+        test_flag(g_eax);
+        g_esi = esi;
+    }
+    if (g_eax) {
+        g_ecx = MEM32(g_eax);
+        MEM32(POOL) = g_ecx;
+    }
+    g_edx = MEM32(g_edi);
+    const Fo2BodyLink link = fo2_world_link_body((unsigned char *)ADDR(0), g_edi, g_eax, body);
+    g_ecx = link.count;
+    g_flag_k = FK_INC;
+    g_flag_a = link.count - 1u;
+    g_flag_b = 1;
+    MEM32(body + 0x160) = g_eax;
+    g_edi = edi;
+    g_ebp = ebp;
     g_esp = top + 4;
 }

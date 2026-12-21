@@ -131,22 +131,24 @@ static void check_adapter(const char *name, int n, void (*lift)(void), void (*ad
     unsigned char before[0x4000], after[0x4000], saved[STACK_BYTES], expected_stack[STACK_BYTES];
     if (size > sizeof before) abort();
     const RecompCpu entry = g_cpu;
-    const uint32_t head = MEM32(FREE_HEAD);
+    unsigned char pool[0x18];
+    memcpy(pool, memory + FREE_HEAD, sizeof pool);
     memcpy(before, memory + object, size);
     memcpy(saved, stack, sizeof saved);
     lift();
     const RecompCpu expected = g_cpu;
-    const uint32_t expected_head = MEM32(FREE_HEAD);
+    unsigned char expected_pool[0x18];
+    memcpy(expected_pool, memory + FREE_HEAD, sizeof expected_pool);
     memcpy(after, memory + object, size);
     memcpy(expected_stack, stack, sizeof saved);
 
     g_cpu = entry;
-    MEM32(FREE_HEAD) = head;
+    memcpy(memory + FREE_HEAD, pool, sizeof pool);
     memcpy(memory + object, before, size);
     memcpy(stack, saved, sizeof saved);
     adapter();
     compare_bytes(name, n, "CPU", &expected, &g_cpu, sizeof expected);
-    compare_bytes(name, n, "free list", &expected_head, memory + FREE_HEAD, sizeof head);
+    compare_bytes(name, n, "free list", expected_pool, memory + FREE_HEAD, sizeof expected_pool);
     compare_bytes(name, n, "stack", expected_stack, stack, sizeof saved);
     compare_bytes(name, n, "object", after, memory + object, size);
 

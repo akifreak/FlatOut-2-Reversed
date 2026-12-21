@@ -31,6 +31,20 @@ bool fo2_body_leave_motion(uint32_t *flags);
  * queue is a vector of body pointers, so the caller grows it when full. */
 bool fo2_body_enqueue(uint32_t *flags, uint32_t attachment);
 
+/* 0x00565D50: a body takes part in the world once. The caller then links a node
+ * for it in the world's circular list of bodies at +0x8DC, a sentinel that holds
+ * the last node, the first node and the count at +0xC. */
+bool fo2_body_join_flags(uint32_t *flags);
+
+typedef struct {
+    uint32_t old_last;  /* what the sentinel held before the new node */
+    uint32_t count;
+} Fo2BodyLink;
+
+/* Node layout: previous, next, body. The new node becomes the last. */
+Fo2BodyLink fo2_world_link_body(unsigned char *base, uint32_t sentinel, uint32_t node,
+                                uint32_t body);
+
 /* 0x00565DC0: flags of a body that leaves the world. */
 uint32_t fo2_body_release_flags(uint32_t flags);
 

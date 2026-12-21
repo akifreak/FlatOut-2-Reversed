@@ -73,7 +73,7 @@ static void build_world(int n, const float left[16], const float right[16])
 
 static void compare_world(int n, const float left[16], const float right[16])
 {
-    enum { BODY = GRID + 0x1000, SIZE = 0x1800 };
+    enum { BODY = GRID + 0x1000, NODES = GRID + 0x1600, SIZE = 0x1800 };
     build_world(n, left, right);
     g_eax = GRID;
     g_esi = BODY;
@@ -82,6 +82,25 @@ static void compare_world(int n, const float left[16], const float right[16])
     g_eax = BODY;
     g_ecx = GRID;
     check_adapter("leave motion", n, sub_00565E30, __wrap_sub_00565E30, GRID, SIZE);
+    /* A world with one body in its list takes another. Every second case has
+     * a spare node, the others an empty pool for the refill. */
+    build_world(n, left, right);
+    MEM32(GRID + 0x8dc) = NODES + 0x20;
+    MEM32(GRID + 0x8dc + 4) = NODES + 0x20;
+    MEM32(GRID + 0x8dc + 0xc) = 1;
+    MEM32(NODES + 0x20) = GRID + 0x8dc;
+    MEM32(NODES + 0x24) = GRID + 0x8dc;
+    MEM32(0x69d2fc) = n & 1 ? NODES + 0x60 : 0;
+    MEM32(0x69d2fc + 4) = 12;
+    MEM32(0x69d2fc + 8) = 4;
+    MEM32(0x69d2fc + 0xc) = 0;
+    MEM32(0x69d2fc + 0x10) = 0;
+    MEM32(0x69d2fc + 0x14) = 1;
+    MEM32(NODES + 0x60) = n & 2 ? NODES + 0x80 : 0;
+    MEM32(NODES + 0x80) = 0;
+    g_ebx = BODY;
+    g_ecx = GRID;
+    check_adapter("join world", n, sub_00565D50, __wrap_sub_00565D50, GRID, SIZE);
     build_world(n, left, right);
     g_eax = BODY;
     g_edi = GRID;
