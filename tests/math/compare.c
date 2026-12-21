@@ -5,6 +5,7 @@
 #include "math/matrix.h"
 #include "math/quaternion.h"
 #include "math/transform.h"
+#include <stdbool.h>
 
 #define RECOMP_LOCAL_REGS
 #define RECOMP_MEM_QUAL
@@ -25,7 +26,7 @@ static void observe_box_axis(unsigned code, uint32_t frame)
 #include "lifted.inc"
 
 /* The lifted code addresses memory by 32-bit offsets. */
-enum { STACK = 0x1000, STACK_BELOW = 896, LEFT = 0x2000, RIGHT = 0x2100, OUT = 0x2200 };
+enum { STACK = 0x1000, STACK_BELOW = 1200, LEFT = 0x2000, RIGHT = 0x2100, OUT = 0x2200 };
 static _Alignas(16) unsigned char memory[0x904000];
 ptrdiff_t g_mem_base;
 RECOMP_TLS RecompCpu g_cpu;
@@ -177,6 +178,8 @@ static void compare_bytes(const char *name, int n, const char *region,
     }
 }
 
+static void mesh_compare_cpu(const char *name, int n, const RecompCpu *expected, bool depth);
+
 /* Replay an entry from the same CPU, stack, object and free-list state.
  * Leave the verified result in memory for the standalone C comparison. */
 static void check_adapter(const char *name, int n, void (*lift)(void), void (*adapter)(void),
@@ -203,7 +206,10 @@ static void check_adapter(const char *name, int n, void (*lift)(void), void (*ad
     memcpy(memory + object, before, size);
     memcpy(stack, saved, sizeof saved);
     adapter();
-    compare_bytes(name, n, "CPU", &expected, &g_cpu, sizeof expected);
+    if (lift == sub_00570910 || lift == sub_00571080)
+        mesh_compare_cpu(name, n, &expected, lift == sub_00570910);
+    else
+        compare_bytes(name, n, "CPU", &expected, &g_cpu, sizeof expected);
     compare_bytes(name, n, "free list", expected_pool, memory + FREE_HEAD, sizeof expected_pool);
     compare_bytes(name, n, "stack", expected_stack, stack, sizeof saved);
     compare_bytes(name, n, "object", after, memory + object, size);
@@ -257,6 +263,7 @@ static void check_product(const char *name, int n, void (*lift)(void), void (*ad
 #include "compare_dynamics.inc"
 #include "compare_geometry.inc"
 #include "compare_lcp.inc"
+#include "compare_mesh.inc"
 #include "compare_motor.inc"
 #include "compare_overlap.inc"
 #include "compare_player.inc"
@@ -364,6 +371,8 @@ int main(void)
         compare_dynamics(n, left, right);
         compare_geometry(n, left, right);
         compare_lcp(n, left, right);
+        compare_mesh_depth(n, left, right);
+        compare_mesh_contact(n, left, right);
         compare_motor(n, left, right);
         compare_overlap(n, left, right);
         compare_player(n, left, right);
