@@ -127,7 +127,31 @@ static void compare_lcp_swap(int n, const float left[16], const float right[16])
     check_adapter("lcp swap", n, sub_005739C0, __wrap_sub_005739C0, LCP_OBJECT, LCP_SIZE);
 }
 
+/* A problem with an index i beyond the clamped ones, the rows of ell and Dell filled. */
+static void lcp_start(int n, const float left[16], const float right[16], uint32_t *state,
+                      unsigned *clamped, unsigned *index)
+{
+    reset_guest(left, right);
+    const unsigned rows = 3 + lcp_random(state) % 4;
+    *clamped = lcp_random(state) % rows;
+    *index = *clamped + lcp_random(state) % (rows - *clamped);
+    lcp_build(n, state, (int)rows, (int)*clamped, (int)(rows - *clamped));
+    g_esp = STACK;
+    MEM32(STACK + 4) = LCP_OBJECT;
+    lcp_registers(0x3333, *index);
+}
+
+/* 0x00573B80 */
+static void compare_lcp_add(int n, const float left[16], const float right[16])
+{
+    uint32_t state = 0x1d2c3b4 + (uint32_t)n * 2654435761u;
+    unsigned clamped, index;
+    lcp_start(n, left, right, &state, &clamped, &index);
+    check_adapter("lcp add", n, sub_00573B80, __wrap_sub_00573B80, LCP_OBJECT, LCP_SIZE);
+}
+
 static void compare_lcp(int n, const float left[16], const float right[16])
 {
     compare_lcp_swap(n, left, right);
+    compare_lcp_add(n, left, right);
 }

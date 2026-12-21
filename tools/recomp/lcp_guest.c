@@ -5,6 +5,8 @@
 #include "recomp_types.h"
 #include "physics/lcp.h"
 
+extern void __wrap_sub_005739C0(void);
+
 static unsigned char *guest_base(void)
 {
     return (unsigned char *)ADDR(0);
@@ -72,4 +74,64 @@ void __wrap_sub_005739C0(void)
     }
     fo2_lcp_swap(guest_base(), lcp, first, second);
     g_edx = kept;
+}
+
+/* What the game holds in its registers when it calls the swap, and where its
+ * stack ends at that point. The swap saves and leaves the registers, but its
+ * stack slots show them. */
+typedef struct {
+    uint32_t sp, ebx, esi, edi, edx;
+} SwapCall;
+
+static void hook_swap(void *context, uint32_t lcp, int32_t first, int32_t second)
+{
+    const SwapCall *call = context;
+    MEM32(call->sp - 4) = lcp;
+    MEM32(call->sp - 8) = RECOMP_RETADDR;
+    g_esp = call->sp - 8;
+    g_ebx = call->ebx;
+    g_esi = call->esi;
+    g_edi = call->edi;
+    g_edx = call->edx;
+    g_ecx = (uint32_t)first;
+    g_eax = (uint32_t)second;
+    __wrap_sub_005739C0();
+    g_esp = call->sp;
+}
+
+/* 0x00573B80 takes the object on the stack and the index in eax. It adds the
+ * sum of the row with 0 to 2 terms in special cases, in other registers. */
+void __wrap_sub_00573B80(void)
+{
+    const uint32_t entry = g_esp, lcp = MEM32(entry + 4), index = g_eax;
+    const uint32_t ebx = g_ebx, esi = g_esi, edi = g_edi;
+    const uint32_t nc = MEM32(lcp + FO2_LCP_NC);
+    MEM32(entry - 4) = ebx;
+    MEM32(entry - 8) = esi;
+    MEM32(entry - 12) = edi;
+    MEM32(entry - 16) = lcp;
+    SwapCall call = {entry - 12, lcp, esi, edi, MEM32(lcp + FO2_LCP_D)};
+    if (nc == 1) {
+        call.esi = MEM32(lcp + FO2_LCP_A);
+        call.edi = MEM32(lcp + FO2_LCP_DELL);
+        call.edx = 9 * index;
+    } else if (nc == 2) {
+        call.esi = 9 * index;
+        call.edi = MEM32(lcp + FO2_LCP_A);
+        call.edx = MEM32(lcp + FO2_LCP_DELL);
+    } else if (nc >= 3) {
+        call.esi = MEM32(lcp + FO2_LCP_ELL) + 4 * nc;
+        call.edi = MEM32(lcp + FO2_LCP_L) + 32 * nc + 4 * nc;
+    }
+    const Fo2LcpHooks hooks = {0, 0, 0, hook_swap, &call};
+    fo2_lcp_add_to_c(guest_base(), lcp, (int32_t)index, &hooks);
+    g_eax = nc + 1;
+    g_ecx = MEM32(lcp + FO2_LCP_C);
+    g_flag_k = FK_INC;
+    g_flag_a = nc;
+    g_flag_b = 1;
+    g_ebx = ebx;
+    g_esi = esi;
+    g_edi = edi;
+    g_esp = entry + 8;
 }
