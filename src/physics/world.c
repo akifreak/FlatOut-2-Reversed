@@ -196,3 +196,73 @@ Fo2ContactScan fo2_world_scan_contacts(unsigned char *base, uint32_t world,
         hooks->join(hooks->context, joined[i]);
     return scan;
 }
+
+Fo2VectorReserve fo2_vector_reserve_records(unsigned char *base, uint32_t vector, uint32_t count,
+                                            Fo2Reallocate reallocate, void *context)
+{
+    const uint32_t begin = word(base, vector), end = word(base, vector + 4), limit = word(base, vector + 8);
+    Fo2VectorReserve result = {false, count * 36u, limit - begin, begin, end - begin, 0};
+    if (result.room >= result.bytes)
+        return result;
+    result.new_begin = reallocate(context, begin, result.bytes);
+    result.grown = true;
+    set_word(base, vector, result.new_begin);
+    set_word(base, vector + 4, result.new_begin + result.used);
+    set_word(base, vector + 8, result.new_begin + result.bytes);
+    return result;
+}
+
+void fo2_world_run_queue(unsigned char *base, uint32_t world, Fo2QueueCallback callback, void *context)
+{
+    const uint32_t end = word(base, world + 0x8d4);
+    for (uint32_t cursor = word(base, world + 0x8d0); cursor != end;) {
+        const uint32_t body = word(base, cursor);
+        callback(context, body, word(base, world + 0x20724), word(base, body + 0x144), cursor, end);
+        cursor += 4;
+        set_word(base, body + 0xb8, word(base, body + 0xb8) & ~(uint32_t)FO2_BODY_QUEUED);
+    }
+    set_word(base, world + 0x8d4, word(base, world + 0x8d0));
+}
+
+Fo2BodyRemoval fo2_world_remove_body(unsigned char *base, uint32_t world, uint32_t body,
+                                     const Fo2RemoveHooks *hooks)
+{
+    Fo2BodyRemoval r = {0};
+    if (!(word(base, body + 0xb8) & FO2_BODY_IN_SWEEP))
+        return r;
+    r.in_sweep = true;
+    hooks->release(hooks->context, body);
+    hooks->leave_sweep(hooks->context, body);
+    r.flags = word(base, body + 0xb8) & ~(uint32_t)FO2_BODY_IN_SWEEP;
+    set_word(base, body + 0xb8, r.flags);
+    if (!(r.flags & FO2_BODY_QUEUED))
+        return r;
+    r.queued = true;
+    const uint32_t end = word(base, world + 0x8d4);
+    set_word(base, body + 0xb8, r.flags & ~(uint32_t)FO2_BODY_QUEUED);
+    uint32_t slot = word(base, world + 0x8d0);
+    r.last_a = slot;
+    r.last_b = end;
+    if (slot != end) {
+        for (;;) {
+            r.last_a = word(base, slot);
+            r.last_b = body;
+            if (r.last_a == body)
+                break;
+            slot += 4;
+            r.last_a = slot;
+            r.last_b = end;
+            if (slot == end)
+                break;
+        }
+    }
+    r.position = slot;
+    r.old_end = end;
+    r.slots = (uint32_t)((int32_t)(end - slot) >> 2);
+    if ((int32_t)r.slots > 1) {
+        r.moved = true;
+        hooks->move(hooks->context, slot, slot + 4, r.slots * 4u - 4u);
+    }
+    set_word(base, world + 0x8d4, end - 4u);
+    return r;
+}

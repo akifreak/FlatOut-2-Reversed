@@ -90,6 +90,62 @@ Fo2ContactScan fo2_world_scan_contacts(unsigned char *base, uint32_t world,
                                        uint32_t marked[FO2_CONTACT_MARK_CAPACITY],
                                        uint32_t joined[FO2_CONTACT_JOIN_CAPACITY]);
 
+
+/* 0x00566220: make room for `count` records of 36 bytes in a vector of three
+ * words (begin, end, capacity end). When the room is smaller than that, the
+ * block is reallocated with the same number of used bytes. The block changes
+ * only the three words; the caller's allocator moves the data. */
+typedef uint32_t (*Fo2Reallocate)(void *context, uint32_t old_block, uint32_t bytes);
+
+typedef struct {
+    bool grown;
+    uint32_t bytes;      /* count * 36 */
+    uint32_t room;       /* capacity in bytes before the call */
+    uint32_t old_begin;
+    uint32_t used;       /* bytes between begin and end before the call */
+    uint32_t new_begin;  /* only if grown */
+} Fo2VectorReserve;
+
+Fo2VectorReserve fo2_vector_reserve_records(unsigned char *base, uint32_t vector, uint32_t count,
+                                            Fo2Reallocate reallocate, void *context);
+
+/* 0x00565EA0: run the callback that every queued body has at +0x150, with the
+ * world's time step (+0x20724) and the argument at +0x144 of the body, clear
+ * the queued bit of the body (0x1000) after it, and empty the queue. The end
+ * of the queue is read once, before the callbacks. */
+typedef void (*Fo2QueueCallback)(void *context, uint32_t body, uint32_t step, uint32_t argument,
+                                 uint32_t cursor, uint32_t end);
+
+void fo2_world_run_queue(unsigned char *base, uint32_t world, Fo2QueueCallback callback,
+                         void *context);
+
+/* 0x00565CB0: a body leaves the world: when it is in the sweep, it is released
+ * (0x00565DC0) and removed from the sweep (0x0056E7F0, with the sweep's box at
+ * +0x40), the bit 0x200 goes, and when it is queued, the bit 0x1000 goes and its slot
+ * leaves the queue by moving the slots behind it forward. A body that is not
+ * in the queue takes the last slot's place only in the count: the end of the
+ * queue always moves back by one slot. */
+typedef struct {
+    void (*release)(void *context, uint32_t body);
+    void (*leave_sweep)(void *context, uint32_t body);
+    void (*move)(void *context, uint32_t destination, uint32_t source, uint32_t bytes);
+    void *context;
+} Fo2RemoveHooks;
+
+typedef struct {
+    bool in_sweep;         /* false: nothing happened */
+    uint32_t flags;        /* the body's state after the bit 0x200 went */
+    bool queued;
+    uint32_t position;     /* the slot found, or the end of the queue */
+    uint32_t last_a, last_b;   /* the operands of the last comparison of the search */
+    uint32_t old_end;
+    uint32_t slots;        /* slots from the position to the end */
+    bool moved;
+} Fo2BodyRemoval;
+
+Fo2BodyRemoval fo2_world_remove_body(unsigned char *base, uint32_t world, uint32_t body,
+                                     const Fo2RemoveHooks *hooks);
+
 #ifdef __cplusplus
 }
 #endif

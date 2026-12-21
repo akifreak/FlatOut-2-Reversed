@@ -100,6 +100,14 @@ void sub_006035E0(void) {
     g_esp += 4;
 }
 
+/* The CRT's memmove jumps through tables in the code section, which the harness
+ * does not load. It returns the destination. */
+void sub_005FFC40(void) {
+    memmove(memory + MEM32(g_esp + 4), memory + MEM32(g_esp + 8), MEM32(g_esp + 12));
+    g_eax = MEM32(g_esp + 4);
+    g_esp += 4;
+}
+
 enum { CASES = 10000 };
 static int comparisons;
 
