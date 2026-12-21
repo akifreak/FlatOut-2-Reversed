@@ -173,10 +173,24 @@ static void compare_lcp_move_to_c(int n, const float left[16], const float right
     check_adapter("lcp move to c", n, sub_00573C90, __wrap_sub_00573C90, LCP_OBJECT, LCP_SIZE);
 }
 
+/* 0x00573EB0, with an index in C, mostly, or one that is not */
+static void compare_lcp_move_to_n(int n, const float left[16], const float right[16])
+{
+    uint32_t state = 0x5a6b7c8 + (uint32_t)n * 2654435761u;
+    unsigned clamped, index;
+    lcp_start(n, left, right, &state, &clamped, &index);
+    const unsigned rows = MEM32(LCP_OBJECT + 0x0c);
+    index = clamped && lcp_random(&state) % 8 ? lcp_random(&state) % clamped : index % rows;
+    g_esi = LCP_OBJECT;
+    MEM32(STACK + 4) = index;
+    check_adapter("lcp move to n", n, sub_00573EB0, __wrap_sub_00573EB0, LCP_OBJECT, LCP_SIZE);
+}
+
 static void compare_lcp(int n, const float left[16], const float right[16])
 {
     compare_lcp_swap(n, left, right);
     compare_lcp_add(n, left, right);
     compare_lcp_row(n, left, right);
     compare_lcp_move_to_c(n, left, right);
+    compare_lcp_move_to_n(n, left, right);
 }

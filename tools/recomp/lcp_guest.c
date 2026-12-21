@@ -4,6 +4,7 @@
  * values there. */
 #include "recomp_types.h"
 #include "physics/lcp.h"
+#include <stdbool.h>
 
 extern void __wrap_sub_005739C0(void);
 
@@ -81,6 +82,7 @@ void __wrap_sub_005739C0(void)
  * stack slots show them. */
 typedef struct {
     uint32_t sp, ebx, esi, edi, edx, ebp;
+    bool keep_edx; /* the caller left edx as an earlier call returned it */
 } SwapCall;
 
 static void hook_swap(void *context, uint32_t lcp, int32_t first, int32_t second)
@@ -92,7 +94,8 @@ static void hook_swap(void *context, uint32_t lcp, int32_t first, int32_t second
     g_ebx = call->ebx;
     g_esi = call->esi;
     g_edi = call->edi;
-    g_edx = call->edx;
+    if (!call->keep_edx)
+        g_edx = call->edx;
     g_ebp = call->ebp;
     g_ecx = (uint32_t)first;
     g_eax = (uint32_t)second;
@@ -111,7 +114,7 @@ void __wrap_sub_00573B80(void)
     MEM32(entry - 8) = esi;
     MEM32(entry - 12) = edi;
     MEM32(entry - 16) = lcp;
-    SwapCall call = {entry - 12, lcp, esi, edi, MEM32(lcp + FO2_LCP_D), g_ebp};
+    SwapCall call = {entry - 12, lcp, esi, edi, MEM32(lcp + FO2_LCP_D), g_ebp, false};
     if (nc == 1) {
         call.esi = MEM32(lcp + FO2_LCP_A);
         call.edi = MEM32(lcp + FO2_LCP_DELL);
@@ -244,7 +247,7 @@ void __wrap_sub_00573C90(void)
     const int32_t nc = (int32_t)MEM32(lcp + FO2_LCP_NC);
     const uint32_t nn = MEM32(lcp + FO2_LCP_NN);
     const uint32_t locals = entry - 0x1c;
-    MoveCall call = {{locals - 12, lcp, ebx, ebp, edi, 0}, {locals, ebx, lcp, edi, MEM32(lcp + FO2_LCP_D), ebp}};
+    MoveCall call = {{locals - 12, lcp, ebx, ebp, edi, 0}, {locals, ebx, lcp, edi, MEM32(lcp + FO2_LCP_D), ebp, false}};
     if (nc > 0) {
         MEM32(locals - 4) = ebx;
         MEM32(locals - 8) = ebp;
@@ -286,5 +289,98 @@ void __wrap_sub_00573C90(void)
     g_ebp = ebp;
     g_edi = edi;
     g_esi = lcp;
+    g_esp = entry + 8;
+}
+
+/* The removal of a row from the factor and the move of memory are lifted game
+ * code as well. */
+extern void sub_00575420(void);
+extern void sub_005FFC40(void);
+
+typedef struct {
+    uint32_t entry, lcp, index, ebp, ebx;
+    SwapCall swap;
+} DropCall;
+
+static void drop_remove(void *context, uint32_t lcp, int32_t position)
+{
+    const DropCall *call = context;
+    const uint32_t sp = call->entry - 8;
+    const uint32_t c = MEM32(lcp + FO2_LCP_C);
+    MEM32(sp - 4) = (uint32_t)position;
+    MEM32(sp - 8) = lcp;
+    MEM32(sp - 12) = RECOMP_RETADDR;
+    g_esp = sp - 12;
+    g_eax = c + 4 * (uint32_t)position;
+    g_ecx = call->index;
+    g_ebx = call->ebx;
+    g_esi = lcp;
+    g_edi = (uint32_t)position;
+    g_ebp = call->ebp;
+    sub_00575420();
+    g_esp = sp;
+    /* ebp is saved at the same slot that held the position */
+    MEM32(sp - 4) = call->ebp;
+    g_edx = c;
+}
+
+static void drop_move(void *context, uint32_t to, uint32_t from, uint32_t bytes)
+{
+    const DropCall *call = context;
+    const uint32_t sp = call->entry - 12;
+    const uint32_t lcp = call->lcp;
+    const uint32_t nc = MEM32(lcp + FO2_LCP_NC), c = MEM32(lcp + FO2_LCP_C);
+    const uint32_t position = (to - c) / 4;
+    MEM32(sp - 4) = bytes;
+    MEM32(sp - 8) = from;
+    MEM32(sp - 12) = to;
+    MEM32(sp - 16) = RECOMP_RETADDR;
+    g_esp = sp - 16;
+    g_eax = nc - position;
+    g_ecx = to;
+    g_edx = bytes;
+    g_ebx = call->ebx;
+    g_esi = lcp;
+    g_edi = position;
+    g_ebp = nc - 1;
+    sub_005FFC40();
+    g_esp = sp;
+}
+
+static void drop_swap(void *context, uint32_t lcp, int32_t first, int32_t second)
+{
+    hook_swap(&((DropCall *)context)->swap, lcp, first, second);
+}
+
+/* 0x00573EB0 takes the object in esi and the index on the stack. Its frame is
+ * the two registers it saves; the calls it makes put their arguments below. */
+void __wrap_sub_00573EB0(void)
+{
+    const uint32_t entry = g_esp, lcp = g_esi, index = MEM32(entry + 4);
+    const uint32_t ebx = g_ebx, edi = g_edi, ebp = g_ebp, edx = g_edx;
+    const int32_t nc = (int32_t)MEM32(lcp + FO2_LCP_NC);
+    const uint32_t nn = MEM32(lcp + FO2_LCP_NN), c = MEM32(lcp + FO2_LCP_C);
+    MEM32(entry - 4) = ebx;
+    MEM32(entry - 8) = edi;
+    int32_t position = 0;
+    while (position < nc && MEM32(c + 4 * (uint32_t)position) != index)
+        ++position;
+    const bool found = position < nc;
+    DropCall call = {entry, lcp, index, ebp, (uint32_t)nc,
+                     {entry - 8, (uint32_t)nc, lcp, found ? (uint32_t)position : (uint32_t)(nc > 0 ? nc : 0), 0,
+                      ebp, true}};
+    /* edx holds the count after the first comparison that failed. */
+    g_edx = (nc > 0 && !(found && position == 0)) ? (uint32_t)nc : edx;
+    const Fo2LcpHooks hooks = {0, drop_remove, drop_move, drop_swap, &call};
+    fo2_lcp_move_to_n(guest_base(), lcp, (int32_t)index, &hooks);
+    g_eax = nn + 1;
+    g_ecx = (uint32_t)nc - 1;
+    g_flag_k = FK_INC;
+    g_flag_a = nn;
+    g_flag_b = 1;
+    g_ebx = ebx;
+    g_edi = edi;
+    g_esi = lcp;
+    g_ebp = ebp;
     g_esp = entry + 8;
 }
