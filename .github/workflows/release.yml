@@ -151,10 +151,10 @@ jobs:
           echo "candidates=$candidates" >> "$GITHUB_OUTPUT"
 
   publish:
-    needs: [kit, prune]
+    needs: [kit, win-dry-run, prune]
     if: >-
       always() && github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'push' && needs.kit.result == 'success') ||
+      ((github.event_name == 'push' && needs.kit.result == 'success' && needs.win-dry-run.result == 'success') ||
        (github.event_name == 'schedule' && needs.prune.result == 'success' && needs.prune.outputs.candidates != '[]'))
     runs-on: ubuntu-24.04
     permissions:
