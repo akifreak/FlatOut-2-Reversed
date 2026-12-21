@@ -1503,3 +1503,12 @@ queue run `0x00565EA0`, which like the camera path, the sweep batch, the scan fo
 once per physics step (about 4,200). Not called directly in this race: the LDLT factor `0x005B21D0` and its two solves,
 `0x005739C0`, `0x00573F50`, `0x00570910` and `0x0056AA50` (the first ones are reached only through other readable
 functions, the factor only in rows the race did not produce).
+
+## Lift time and memory with the cached DLL catalog (round 3, 2026-12-22)
+
+The cold lift of the exe and `d3dx9_30.dll` on 16 cores took 2,442 s and peaked at 25.9 GB with the original two catalog passes.
+With `tools/recomp/dll_catalog.py` (the same discovery, decoded instructions cached) it takes about 570 s through `lift.sh` and
+760 s through the builder (`fo2build.py --stop-after lift`), and peaks at 5.3 GB. The generated C (65 files) and the headers are
+identical to the old route's, so a player with 8 GB of RAM can lift. The remaining time is Python decoding and the exe catalog; the
+Rust lifter of stage 5 targets the rest. `FO2_DLL_CATALOG=full tools/recomp/lift.sh` keeps the old route as an oracle.
+
