@@ -74,12 +74,14 @@ static void build_world(int n, const float left[16], const float right[16])
 static void compare_inertia(int n, const float left[16], const float right[16]);
 static void compare_groups(int n, const float left[16], const float right[16]);
 static void compare_scan(int n, const float left[16], const float right[16]);
+static void compare_step(int n, const float left[16], const float right[16]);
 
 static void compare_world(int n, const float left[16], const float right[16])
 {
     compare_inertia(n, left, right);
     compare_groups(n, left, right);
     compare_scan(n, left, right);
+    compare_step(n, left, right);
     enum { BODY = GRID + 0x1000, NODES = GRID + 0x1600, SIZE = 0x1800 };
     build_world(n, left, right);
     g_eax = GRID;
@@ -295,4 +297,69 @@ static void compare_scan(int n, const float left[16], const float right[16])
     g_ecx = 0x0c0ffee0;
     g_edx = 0x0badf00d;
     check_adapter("contact scan", n, sub_00565F10, __wrap_sub_00565F10, GRID, WORLD_SIZE);
+}
+
+/* A step of the solver with up to four bodies and four joints, some of which
+ * have a second body, some do not, and some are skipped. The joint solver
+ * is a stand-in that records its arguments in the joint. */
+static void compare_step(int n, const float left[16], const float right[16])
+{
+    enum { WORLD = 0x100000, OBJECT = WORLD + 0x20720, VECTORS = OBJECT + 0x40, JOINTS = OBJECT + 0x100,
+           BODIES = OBJECT + 0x200, GEOMETRY = OBJECT + 0x800, SIZE = 0x1000 };
+    memset(memory + OBJECT, 0, SIZE);
+    reset_guest(left, right);
+    uint32_t state = 0x7654321 + (uint32_t)n * 15485863u;
+    const unsigned body_count = (unsigned)n % 5, joint_count = (unsigned)n / 5 % 5;
+    uint32_t body[4];
+    for (unsigned i = 0; i < 4; ++i) {
+        const float *a = i % 2 ? right : left, *b = i % 2 ? left : right;
+        Fo2RigidBody rigid;
+        memset(&rigid, 0x5a, sizeof rigid);
+        Fo2BodyInertia inertia = {0};
+        rigid.mass = 0.1f + fabsf(a[11]);
+        rigid.inverse_mass = 1.0f / rigid.mass;
+        for (int k = 0; k < 3; ++k) {
+            inertia.diagonal[k] = 0.25f + fabsf(b[12 + k]);
+            inertia.inverse_diagonal[k] = 1.0f / inertia.diagonal[k];
+            rigid.velocity[k] = a[4 + k];
+            rigid.angular_velocity[k] = a[7 + k];
+            rigid.force[k] = b[k];
+            rigid.torque[k] = b[4 + k];
+        }
+        body[i] = BODIES + 0x180 * i;
+        rigid.inertia_address = GEOMETRY + 0x40 * i;
+        memcpy(rigid.transform, a, sizeof rigid.transform);
+        memcpy(rigid.orientation, b + 8, sizeof rigid.orientation);
+        rigid.orientation[3] = 1.0f;
+        rigid.flags = scene_random(&state) & 0xff;
+        memcpy(memory + body[i], &rigid, sizeof rigid);
+        memcpy(memory + GEOMETRY + 0x40 * i, &inertia, sizeof inertia);
+    }
+    const float step = (float)(n % 31) * 0.002f;
+    memcpy(memory + OBJECT + 4, &step, 4);
+    MEM32(OBJECT + 8) = 0x3f000000;
+    MEM32(VECTORS) = VECTORS + 0x20;
+    MEM32(VECTORS + 4) = VECTORS + 0x20 + 4 * body_count;
+    MEM32(VECTORS + 8) = JOINTS + 0x100;
+    MEM32(VECTORS + 0xc) = JOINTS + 0x100 + 4 * joint_count;
+    for (unsigned i = 0; i < body_count; ++i)
+        MEM32(VECTORS + 0x20 + 4 * i) = body[(i + (unsigned)n / 25) % 4 < body_count ? (i + (unsigned)n / 25) % 4 : i];
+    for (unsigned j = 0; j < joint_count; ++j) {
+        const uint32_t joint = JOINTS + 0x40 * j;
+        MEM32(JOINTS + 0x100 + 4 * j) = joint;
+        MEM32(joint + 8) = scene_random(&state) % 3 ? 4 : (scene_random(&state) & 3) & ~4u;
+        MEM32(joint + 0x18) = body[scene_random(&state) % (body_count ? body_count : 1)];
+        MEM32(joint + 0x28) = scene_random(&state) % 3 ? body[scene_random(&state) % (body_count ? body_count : 1)] : 0;
+    }
+    g_esp = STACK;
+    MEM32(STACK + 4) = WORLD;
+    g_edx = VECTORS;
+    g_ecx = VECTORS + 8;
+    g_ebx = 0x13572468;
+    g_ebp = 0x76543210;
+    g_esi = 0x12345678;
+    g_edi = 0x9abcdef0;
+    g_fpu_cw = 0;
+    memset(memory + STACK - 896, 0x5a, 896);
+    check_adapter("solver step", n, sub_00573780, __wrap_sub_00573780, OBJECT, SIZE);
 }

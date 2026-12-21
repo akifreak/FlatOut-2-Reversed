@@ -1,9 +1,9 @@
 # Readable game code
 
-This directory holds 114 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
+This directory holds 115 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
 [math/](math/), the rigid-body physics under [physics/](physics/), the wheel, its tire and the car model under
 [vehicle/](vehicle/) and the camera paths under [camera/](camera/). For the same inputs, every function returns a bit-exact copy of
-the result of the generated code in `build/gen/`. The tests check this. All 114 functions
+the result of the generated code in `build/gen/`. The tests check this. All 115 functions
 replace their generated twin in the game.
 The generated code serves as the reference
 and can be overwritten by any new run of `lift.sh`.
@@ -68,7 +68,7 @@ names its address in the comment above it.
 | [triangles.c](physics/triangles.c) | 8 | `0x0056CE10`–`0x0056D490` | Unpack the packed triangles of a collision mesh |
 | [sweep.c](physics/sweep.c) | 18 | `0x0056D6D0`–`0x0056F1F0` | Sorted endpoints and overlapping box pairs |
 | [world.c](physics/world.c) | 10 | `0x00565C40`–`0x00565E30` | When a body enters the sweep, moves in it or leaves the world |
-| [solver.c](physics/solver.c) | 9 | `0x005720A0`–`0x00572E60` | The solver's system of equations and its helper calculations |
+| [solver.c](physics/solver.c) | 10 | `0x005720A0`–`0x00573780` | The solver's system of equations and its helper calculations |
 | [wheel.c](vehicle/wheel.c) | 4 | `0x0044D940`–`0x0044DFA0` | Wheel: setup, reset, rotation, gravity |
 | [tire.c](vehicle/tire.c) | 2 | `0x0044E0F0`–`0x0044F080` | Tire forces from slip and load, the wheel's spin |
 | [nodes.c](vehicle/nodes.c) | 1 | `0x0043D200` | Move the car model's nodes after the physics step |
@@ -81,7 +81,7 @@ from the handling files. Fields whose meaning is still unclear are named
 
 ## Linked into the game
 
-Linux and Windows link in the 114 functions from
+Linux and Windows link in the 115 functions from
 [readable_targets.sh](../tools/recomp/readable_targets.sh). The adapters in
 [rotation_guest.c](../tools/recomp/rotation_guest.c),
 [matrix_guest.c](../tools/recomp/matrix_guest.c),
@@ -185,6 +185,7 @@ keep using the complete files from `build/gen/`.
 | `0x00572C10` | `fo2_scale_basis_rows`, `fo2_world_inertia` |
 | `0x00572CE0` | `fo2_subtract_gyroscopic_torque` |
 | `0x00572DA0`, `0x00572E60` | `fo2_apply_inverse_mass`, `fo2_apply_scaled_inverse_mass` |
+| `0x00573780` | `fo2_solver_step` |
 
 ## The track triangles
 
@@ -367,6 +368,16 @@ empty pool), links the node at the end of the circular list at `+0x8DC` and stor
 clears the state bits `0x1`, `0x40` and `0x20000`, returns the node at `+0x160` to the pool of list nodes
 and decrements the count. The three adapters use lifted routines only for the growth of the vector, and the
 comparison covers a full vector.
+
+## The step of the solver
+
+`0x00573780` runs one step for a list of bodies and a list of joints. It copies two words of the world (`+0x20724`, `+0x20728`)
+to `+0x20730` and `+0x20734`; the first is the time step that later goes to the integration. Each body gets its index at `+0xEC`. Its
+geometry holds the inertia diagonal and its inverse four floats apart (`+0x20` and `+0x30`); they are scaled by the body's mass (`+0x10C`)
+and inverse mass (`+0xDC`) and become the inertia in world space (`0x00572C10`) for the gyroscopic torque (`0x00572CE0`) and the inverse
+inertia in a 0x40-byte slot of an array on the stack. Joints with bit 2 of the byte at `+8` set go to `0x00572FB0` together with the slots
+of their two bodies; a joint with only one body leaves the second slot of the pair as it was before, at first the address of the joint list.
+Last, each body is integrated with the inverse in its slot (`0x00564640`) and its index is set to 1. `0x00572FB0` stays lifted.
 
 ## Chains of touching bodies
 
@@ -594,7 +605,7 @@ macros. The constants and tables from the EXE serve as the game's memory.
 [compare.c](../tests/math/compare.c) and the `compare_*.inc` files pass the
 inputs through the original registers and the stack and compare the results
 bitwise: 10,000 reproducible input sets, 1,210,008 comparisons in total. On top of that
-come 1,338,460 checks of the 114 adapters for registers, flags, stack and x87 state.
+come 1,348,460 checks of the 115 adapters for registers, flags, stack and x87 state.
 
 The tests compare finite inputs against the local recomp, not against the
 original Windows EXE at runtime. A linked-in function must therefore

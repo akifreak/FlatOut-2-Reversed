@@ -21,6 +21,11 @@ void sub_006042B0(void)
     abort();
 }
 
+void sub_00572FB0(void)
+{
+    abort();
+}
+
 void sub_0054D260(void)
 {
     abort();

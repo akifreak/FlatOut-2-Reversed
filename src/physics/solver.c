@@ -229,3 +229,65 @@ void fo2_world_inertia(float out[16], const float basis[16], const float diagona
     fo2_scale_basis_rows(scaled, basis, diagonal);
     fo2_multiply_basis_transpose_left(out, basis, scaled);
 }
+
+static uint32_t guest_word(const unsigned char *base, uint32_t address)
+{
+    uint32_t value;
+    memcpy(&value, base + address, sizeof value);
+    return value;
+}
+
+static void set_guest_word(unsigned char *base, uint32_t address, uint32_t value)
+{
+    memcpy(base + address, &value, sizeof value);
+}
+
+static float guest_float(const unsigned char *base, uint32_t address)
+{
+    float value;
+    memcpy(&value, base + address, sizeof value);
+    return value;
+}
+
+void fo2_solver_step(unsigned char *base, uint32_t world, uint32_t bodies, int32_t body_count,
+                     uint32_t joints, int32_t joint_count, uint32_t array,
+                     const Fo2StepHooks *hooks)
+{
+    set_guest_word(base, world + 0x20730, guest_word(base, world + 0x20724));
+    set_guest_word(base, world + 0x20734, guest_word(base, world + 0x20728));
+
+    for (int32_t i = 0; i < body_count; ++i) {
+        const uint32_t body = guest_word(base, bodies + 4u * (uint32_t)i);
+        const uint32_t geometry = guest_word(base, body + 0xbc);
+        set_guest_word(base, body + 0xec, (uint32_t)i);
+        const float mass = guest_float(base, body + 0x10c);
+        const float inverse_mass = guest_float(base, body + 0xdc);
+        float scaled[8];
+        for (uint32_t k = 0; k < 4; ++k) {
+            scaled[k] = guest_float(base, geometry + 0x20 + 4 * k) * mass;
+            scaled[4 + k] = guest_float(base, geometry + 0x30 + 4 * k) * inverse_mass;
+        }
+        hooks->prepare(hooks->context, (uint32_t)i, body, scaled, array + 0x40u * (uint32_t)i);
+    }
+
+    uint32_t slots[2] = {0, joints};
+    for (int32_t j = 0; j < joint_count; ++j) {
+        const uint32_t cursor = joints + 4u * (uint32_t)j;
+        const uint32_t joint = guest_word(base, cursor);
+        if (!(guest_word(base, joint + 8) & 4u)) {
+            hooks->joint(hooks->context, cursor, joint, NULL, NULL);
+            continue;
+        }
+        const uint32_t pair[2] = {guest_word(base, joint + 0x18), guest_word(base, joint + 0x28)};
+        slots[0] = array + 0x40u * guest_word(base, pair[0] + 0xec);
+        if (pair[1])
+            slots[1] = array + 0x40u * guest_word(base, pair[1] + 0xec);
+        hooks->joint(hooks->context, cursor, joint, pair, slots);
+    }
+
+    for (int32_t i = 0; i < body_count; ++i) {
+        const uint32_t body = guest_word(base, bodies + 4u * (uint32_t)i);
+        hooks->advance(hooks->context, body, array + 0x40u * (uint32_t)i);
+        set_guest_word(base, body + 0xec, 1);
+    }
+}

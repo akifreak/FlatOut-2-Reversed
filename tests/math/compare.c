@@ -55,6 +55,8 @@ void sub_0060D7BC(void) { abort(); }
  * runs of a comparison identical. */
 void sub_006035CE(void) { g_eax = 0x10e00; g_esp += 4; }
 void sub_0054CC00(void) { abort(); }
+/* The joint solver is lifted game code. This stand-in records its arguments in the joint. */
+void sub_00572FB0(void) { const uint32_t joint = MEM32(g_esp + 8), bodies = MEM32(g_esp + 12), slots = MEM32(g_esp + 16); MEM32(joint + 0x30) = MEM32(bodies); MEM32(joint + 0x34) = MEM32(bodies + 4); MEM32(joint + 0x38) = MEM32(slots); MEM32(joint + 0x3c) = MEM32(slots + 4); g_eax = MEM32(g_esp + 4) + joint; g_edx = MEM32(slots + 4) ^ 0x5a5a5a5au; g_esp += 20; }
 /* The queue of bodies grows through realloc; hand out a fixed block. */
 void sub_006035E0(void) {
     memcpy(memory + 0x11400, memory + MEM32(g_esp + 4), 32);

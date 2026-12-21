@@ -281,3 +281,154 @@ void __wrap_sub_00572C10(void)
     g_ebp = ebp;
     g_esp = top + 4;
 }
+
+/* 0x00573780 keeps its frame on a 16-byte boundary below the saved EBX. The
+ * bodies' inverse inertias wait on the stack in an array, and the lifted
+ * solver of the joints (0x00572FB0) is called as it is. */
+static unsigned char *guest_base(void)
+{
+    return (unsigned char *)ADDR(0);
+}
+
+extern void sub_006042B0(void);
+extern void sub_00572FB0(void);
+extern void __wrap_sub_00564640(void);
+
+typedef struct {
+    uint32_t entry, frame, array, world, bodies, joints;
+    int32_t body_count, joint_count;
+    uint32_t esi, edi;
+} StepFrame;
+
+static void step_prepare(void *context, uint32_t index, uint32_t body, const float scaled[8],
+                         uint32_t slot)
+{
+    const StepFrame *f = context;
+    const uint32_t a = f->frame, q = f->array;
+    MEM32(a - 0x10) = MEM32(body + 0x10c);
+    memcpy((void *)ADDR(a - 0x60), scaled, 4 * sizeof scaled[0]);
+    memcpy((void *)ADDR(a - 0x30), scaled + 4, 4 * sizeof scaled[0]);
+    g_esi = body;
+    g_edi = a - 0x30;
+    g_eax = a - 0x60;
+    g_ecx = a - 0xa0;
+    g_ebp = a;
+    MEM32(q - 4) = slot;
+    MEM32(q - 8) = RECOMP_RETADDR;
+    g_esp = q - 8;
+    __wrap_sub_00572C10();
+    MEM32(q - 8) = a - 0xa0;
+    MEM32(q - 12) = body + 0xe0;
+    MEM32(q - 16) = body + 0x100;
+    MEM32(q - 20) = RECOMP_RETADDR;
+    g_esp = q - 20;
+    __wrap_sub_00572CE0();
+    g_esp = q;
+    MEM32(a - 0x14) = index + 1;
+    MEM32(a - 0x18) = f->bodies + 4 * (index + 1);
+    MEM32(a - 4) = slot + 0x40;
+}
+
+static void step_joint(void *context, uint32_t cursor, uint32_t joint, const uint32_t bodies[2],
+                       const uint32_t slots[2])
+{
+    const StepFrame *f = context;
+    const uint32_t a = f->frame, q = f->array;
+    g_eax = joint;
+    g_edx = cursor;
+    g_ebp = a;
+    g_esi = (uint32_t)f->body_count;
+    g_edi = (uint32_t)f->joint_count - (cursor - f->joints) / 4;
+    MEM32(a - 4) = cursor + 4;
+    if (bodies) {
+        MEM32(a - 0x3c) = bodies[0];
+        MEM32(a - 0x38) = bodies[1];
+        MEM32(a - 0x44) = slots[0];
+        MEM32(a - 0x40) = slots[1];
+        g_ecx = a - 0x3c;
+        g_edx = f->world;
+        MEM32(q - 4) = a - 0x44;
+        MEM32(q - 8) = a - 0x3c;
+        MEM32(q - 12) = joint;
+        MEM32(q - 16) = f->world;
+        MEM32(q - 20) = RECOMP_RETADDR;
+        g_esp = q - 20;
+        sub_00572FB0();
+        g_esp = q;
+    }
+}
+
+static void step_advance(void *context, uint32_t body, uint32_t slot)
+{
+    const StepFrame *f = context;
+    const uint32_t a = f->frame, q = f->array;
+    const uint32_t index = (slot - q) / 0x40;
+    g_esi = body;
+    g_edi = f->bodies + 4 * index;
+    g_ebp = a;
+    MEM32(q - 4) = slot;
+    MEM32(q - 8) = MEM32(f->world + 0x20730);
+    MEM32(q - 12) = RECOMP_RETADDR;
+    g_esp = q - 12;
+    __wrap_sub_00564640();
+    g_esp = q;
+    MEM32(a - 8) = slot + 0x40;
+    MEM32(a - 0xc) = (uint32_t)f->body_count - index - 1;
+}
+
+/* The world on the stack, the vector of bodies in EDX and that of joints in ECX. */
+void __wrap_sub_00573780(void)
+{
+    const uint32_t entry = g_esp, world = MEM32(entry + 4);
+    const uint32_t ebx = g_ebx, ebp = g_ebp, esi = g_esi, edi = g_edi;
+    const uint32_t bodies = MEM32(g_edx), joints = MEM32(g_ecx);
+    const int32_t body_count = (int32_t)(MEM32(g_edx + 4) - bodies) >> 2;
+    const int32_t joint_count = (int32_t)(MEM32(g_ecx + 4) - joints) >> 2;
+    const uint32_t a = (entry - 12) & ~15u;
+    MEM32(entry - 4) = ebx;
+    MEM32(a) = ebp;
+    MEM32(a + 4) = MEM32(entry);
+    MEM32(a - 0xac) = esi;
+    MEM32(a - 0xb0) = edi;
+    MEM32(a - 0xc) = bodies;
+    MEM32(a - 0x40) = joints;
+    MEM32(a - 0x34) = (uint32_t)body_count;
+    MEM32(a - 0x38) = (uint32_t)joint_count;
+    g_ebx = entry - 4;
+    g_ebp = a;
+    g_esi = (uint32_t)body_count;
+    g_edi = (uint32_t)joint_count;
+    g_eax = (((uint32_t)body_count << 6) + 3) & ~3u;
+    MEM32(a - 0xb4) = RECOMP_RETADDR;
+    g_esp = a - 0xb4;
+    sub_006042B0();
+    const uint32_t array = g_esp;
+    g_eax = array;
+    MEM32(a - 8) = array;
+    MEM32(a - 0x14) = 0;
+    if (body_count > 0) {
+        MEM32(a - 4) = array;
+        MEM32(a - 0x18) = bodies;
+    }
+    StepFrame frame = {entry, a, array, world, bodies, joints, body_count, joint_count, esi, edi};
+    const Fo2StepHooks hooks = {step_prepare, step_joint, step_advance, &frame};
+    fo2_solver_step(guest_base(), world, bodies, body_count, joints, joint_count, array, &hooks);
+    if (body_count > 0) {
+        g_eax = 0;
+        g_ecx = array + 0x40u * (uint32_t)body_count;
+        g_flag_k = FK_DEC;
+        g_flag_a = 1;
+        g_flag_b = 1;
+    } else {
+        if (joint_count > 0)
+            g_ecx = joints + 4u * (uint32_t)joint_count;
+        g_flag_k = FK_TEST;
+        g_flag_a = g_flag_b = (uint32_t)body_count;
+        g_flag_cf = 0;
+    }
+    g_ebx = ebx;
+    g_ebp = ebp;
+    g_esi = esi;
+    g_edi = edi;
+    g_esp = entry + 8;
+}

@@ -68,6 +68,33 @@ void fo2_scale_basis_rows(float out[16], const float basis[16], const float diag
 /* Both steps in one: out = Bᵀ·diag(d)·B. */
 void fo2_world_inertia(float out[16], const float basis[16], const float diagonal[3]);
 
+/* 0x00573780: one step of the solver for a world. It takes the bodies and the
+ * joints as two vectors of guest addresses. Each body gets its index at +0xEC,
+ * and its inertia and the inverse are scaled by the mass and its reciprocal
+ * (scaled[0..3] = diagonal * mass, scaled[4..7] = inverse diagonal * inverse
+ * mass; the body's geometry holds both four floats apart at +0x20). The
+ * scaled values go to the hooks, which build the inertia in world space and
+ * subtract the gyroscopic torque. The inverse lands in a 0x40-byte slot of
+ * the array that the caller keeps. Every joint with bit 2 of its byte at +8
+ * set is solved against the slots of its bodies at +0x18 and +0x28. Without a
+ * second body the pair keeps the slot it held before, at first the address of
+ * the joint vector. At last each body is integrated and its index becomes 1.
+ * The world's words at +0x20724 and +0x20728 are copied to +0x20730 and
+ * +0x20734 first. */
+typedef struct {
+    void (*prepare)(void *context, uint32_t index, uint32_t body, const float scaled[8],
+                    uint32_t slot);
+    /* bodies and slots are null for a joint that is skipped */
+    void (*joint)(void *context, uint32_t cursor, uint32_t joint, const uint32_t bodies[2],
+                  const uint32_t slots[2]);
+    void (*advance)(void *context, uint32_t body, uint32_t slot);
+    void *context;
+} Fo2StepHooks;
+
+void fo2_solver_step(unsigned char *base, uint32_t world, uint32_t bodies, int32_t body_count,
+                     uint32_t joints, int32_t joint_count, uint32_t array,
+                     const Fo2StepHooks *hooks);
+
 #ifdef __cplusplus
 }
 #endif
