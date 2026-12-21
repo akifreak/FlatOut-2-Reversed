@@ -27,8 +27,8 @@ the object is on the stack in 0x005739C0 and 0x00573B80, in `esi` in 0x00573C90 
   diagonal entries, and the columns of both below the second.
 - **The sums are in double.** x87 keeps the sum of `Dell[j] * ell[j]` in a register; the one-term and two-term cases
   have their own code but compute the same thing as the loop. In `0x00573C90` the sum does not use the rounded
-  float `ell[j]` but the double product `d[j] * Dell[j]`, which is why it differs from `0x00573F50` followed by
-  `0x00573B80` in the last bit. `1 / (A[i][i] - sum)` is one double division rounded once to float.
+  float `ell[j]` but the double product `d[j] * Dell[j]`, unlike `0x00573B80`, whose sum multiplies the rounded
+  `ell`. `1 / (A[i][i] - sum)` is one double division rounded once to float.
 - **The stack slot of an argument is a variable.** `0x005739C0` uses the slot of its argument as a counter and as
   the temporary of its swaps, and in one branch it overwrites the saved `ecx` with a pointer, so `ecx` leaves the
   function changed. The adapter leaves the same values.
