@@ -1,17 +1,3 @@
-diff -ruN a/runtime/guest/fo2_msvcrt.inc b/runtime/guest/fo2_msvcrt.inc
---- a/runtime/guest/fo2_msvcrt.inc
-+++ b/runtime/guest/fo2_msvcrt.inc
-@@ -214,7 +214,8 @@
- 
- // --- math -----------------------------------------------------------------------------------------------
- uint32_t randState=1;
--void srandCall(){randState=arg(0);ret(0,0);}
-+// FO2_RAND_SEED=<n> (tests): every srand(seed) of the game seeds with n instead, so two runs draw the same numbers.
-+void srandCall(){static const char* fixed=std::getenv("FO2_RAND_SEED");randState=fixed&&*fixed?uint32_t(std::strtoul(fixed,nullptr,0)):arg(0);ret(0,0);}
- void randCall(){randState=randState*214013u+2531011u;ret((randState>>16)&0x7fff,0);}
- void atolCall(){ret(uint32_t(std::atol(guestString(arg(0)).c_str())),0);}
- void floorCall(){retDouble(std::floor(argDouble(0)));}
-diff -ruN a/runtime/guest/guest_runtime.cpp b/runtime/guest/guest_runtime.cpp
 --- a/runtime/guest/guest_runtime.cpp
 +++ b/runtime/guest/guest_runtime.cpp
 @@ -1881,9 +1881,46 @@

@@ -3,11 +3,26 @@
 # shutdown path. Each run gets a new Savegame, independent of build/run.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
+if [[ ${1:-} == race ]]; then
+    # An automated race (race.sh) with the physics trace, then plausibility checks on the trace: enough steps, eight
+    # bodies at least, no NaN or infinity, the cars leave the grid. The game is not deterministic (its clock, the
+    # menus' random numbers and the grid's draw differ from run to run), so two traces cannot be compared bit for
+    # bit; the bit for bit comparison is tests/math/check.py --lift. FO2_EXE tests another executable.
+    game=${2:-${FO2_GAME_DIR:-$root/assets/FlatOut2}}
+    mkdir -p "$root/build"
+    work=$(mktemp -d "$root/build/smoke-race.XXXXXX")
+    echo "Race test: $work"
+    "$root/tools/recomp/race.sh" "$work" "$game"
+    python3 -I "$root/tools/recomp/race_check.py" check "$work/trace.bin"
+    rm -rf "$work/gamedata"
+    echo "race: reached, 8 cars on the grid, finite and moving, clean exit"
+    exit 0
+fi
 platform=${1:-linux}
 case $platform in
     linux) export FO2_WINE=0 ;;
     win64) export FO2_WINE=1 ;;
-    *) echo "usage: $0 [linux|win64] [game directory]" >&2; exit 2 ;;
+    *) echo "usage: $0 [linux|win64|race] [game directory]" >&2; exit 2 ;;
 esac
 game=${2:-${FO2_GAME_DIR:-$root/assets/FlatOut2}}
 [[ -f $game/data.bfs ]] || { echo "Missing $game/data.bfs" >&2; exit 1; }
