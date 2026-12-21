@@ -1,9 +1,9 @@
 # Readable game code
 
-This directory holds 128 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
+This directory holds 137 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
 [math/](math/), the rigid-body physics under [physics/](physics/), the wheel, its tire and the car model under
 [vehicle/](vehicle/) and the camera paths under [camera/](camera/). For the same inputs, every function returns a bit-exact copy of
-the result of the generated code in `build/gen/`. The tests check this. All 128 functions
+the result of the generated code in `build/gen/`. The tests check this. All 137 functions
 replace their generated twin in the game.
 The generated code serves as the reference
 and can be overwritten by any new run of `lift.sh`.
@@ -71,6 +71,7 @@ names its address in the comment above it.
 | [world.c](physics/world.c) | 15 | `0x00565A10`–`0x00566220` | The world's construction and destruction, the queue of bodies, a body entering the sweep, moving in it or leaving |
 | [solver.c](physics/solver.c) | 11 | `0x005720A0`–`0x00573780` | The solver's system of equations and its helper calculations |
 | [lcp.c](physics/lcp.c) | 6 | `0x005739C0`–`0x00574030` | Swap, add, remove indices, and the direction of a step, in the sets of the LCP solver |
+| [ldlt.c](physics/ldlt.c) | 5 | `0x005B1EA0`–`0x005B21D0`, `0x00575420` | The LDLT factor of the LCP solver: the three solves, the factorization, the removal of a row |
 | [mesh.c](physics/mesh.c) | 2 | `0x00570910`, `0x00571080` | Signed triangle–box overlap depth and contact generation for track triangles |
 | [wheel.c](vehicle/wheel.c) | 4 | `0x0044D940`–`0x0044DFA0` | Wheel: setup, reset, rotation, gravity |
 | [tire.c](vehicle/tire.c) | 2 | `0x0044E0F0`–`0x0044F080` | Tire forces from slip and load, the wheel's spin |
@@ -84,7 +85,7 @@ from the handling files. Fields whose meaning is still unclear are named
 
 ## Linked into the game
 
-Linux and Windows link in the 128 functions from
+Linux and Windows link in the 137 functions from
 [readable_targets.sh](../tools/recomp/readable_targets.sh). The adapters in
 [rotation_guest.c](../tools/recomp/rotation_guest.c),
 [matrix_guest.c](../tools/recomp/matrix_guest.c),
@@ -92,6 +93,7 @@ Linux and Windows link in the 128 functions from
 [pose_guest.c](../tools/recomp/pose_guest.c),
 [solver_guest.c](../tools/recomp/solver_guest.c),
 [lcp_guest.c](../tools/recomp/lcp_guest.c),
+[ldlt_guest.c](../tools/recomp/ldlt_guest.c),
 [mesh_guest.c](../tools/recomp/mesh_guest.c),
 [collide_guest.c](../tools/recomp/collide_guest.c),
 [sweep_guest.c](../tools/recomp/sweep_guest.c),
@@ -206,6 +208,9 @@ keep using the complete files from `build/gen/`.
 | `0x00573B80`, `0x00573C90` | `fo2_lcp_add_to_c`, `fo2_lcp_move_to_c` |
 | `0x00573EB0`, `0x00573F50` | `fo2_lcp_move_to_n`, `fo2_lcp_solve_row` |
 | `0x00574030` | `fo2_lcp_direction` |
+| `0x00575420` | `fo2_ldlt_remove_row` |
+| `0x005B1EA0`, `0x005B1F40` | `fo2_ldlt_solve_l1`, `fo2_ldlt_solve_l1t` |
+| `0x005B2010`, `0x005B21D0` | `fo2_ldlt_solve`, `fo2_ldlt_factor` |
 | `0x00573780` | `fo2_solver_step` |
 
 ## The track triangles
@@ -612,6 +617,41 @@ can show the difference unless the sums cancel almost completely. Fixtures have 
 entries, SPD A with the exact factor of A(C, C), directions 1, 7, 0, -1, -3. Arrays hold garbage where the
 function writes, so every unread and unwritten byte is checked as well.
 
+### The LDLT factor
+
+`0x005B1EA0`, `0x005B1F40` and `0x005B2010` in [ldlt.c](physics/ldlt.c) are ODE's `dSolveL1`, `dSolveL1T` and `dSolveLDLT` for the matrices of the LCP solver. The matrix L is a unit lower triangle in rows of 8 floats; the stride is fixed in the code, it is not an argument, and the diagonal of L is never read. `d` holds the reciprocals of the diagonal of D. The game uses n <= 6; the rows beyond that would still be read with the same stride, and the comparison covers n = 0 to 8.
+
+| Address | C function | What it does |
+| --- | --- | --- |
+| `0x005B1EA0` | `fo2_ldlt_solve_l1` | Solves L x = b in place, forward. `b[0]` stays, n < 2 does nothing (n may be negative). |
+| `0x005B1F40` | `fo2_ldlt_solve_l1t` | Solves L^T x = b in place, backward. The matrix is in `ecx`, not on the stack. |
+| `0x005B2010` | `fo2_ldlt_solve` | L^-1, then each entry times `d`, then L^-T. A negative n would run the scaling loop for 2^32 steps. |
+
+### What is odd
+
+- **The sums are in double.** The unrolling by four changes the code, not the arithmetic: every entry is `b[i] - sum` with the sum accumulated in order from 0 as double products of two floats (exact) and rounded to float once, when stored. The comparison therefore uses entries of 1 and -1 against terms of 2^30 and 2^-8, since random values hide the order of the sum behind the rounding to float.
+- **0x005B1F40 uses the slots of its arguments as variables.** It overwrites the slot of `b` with a pointer to the last entry and the slot of `n` with a pointer into L, which it moves by one entry per column. The adapter leaves the same values, and also `ecx`, `edx` (zero once a column had a block of four) and the flags.
+
+### The factorization
+
+`0x005B21D0` (`fo2_ldlt_factor`, ODE's `dFactorLDLT`) factors the symmetric matrix `a` (rows of 8 floats, the lower triangle is read) in place: the strictly lower triangle becomes L, the diagonal of `a` stays, and `d[i]` is the reciprocal of D[i]. The rows go two at a time; for an odd n the last row is alone. n < 1 does nothing.
+
+- **The head of every row is not solved by the loop.** Two routines at `0x005B20E0` (a row pair) and `0x005B2080` (one row) solve the first columns of the rows against the leading corner of L: column 1 for rows 2 and 3, columns 1 to 3 for rows 4 and 5, with the entries of the corner written out. For rows 6 and above they still stop after column 1. The result is wrong for n > 6, the game's matrices have six rows at most, and the C functions reproduce the stop (the comparison covers n up to 8). They stay lifted in the game; the C file has its own copies as helpers, and the comparison reaches them through `0x005B21D0`.
+- **The float stores are where the game spills.** Each pair of rows is scaled column by column: `p1 = float(d[j] * a[i][j])`, `p2` the same for row i + 1, both stored back as the entries of L. The sums `z11`, `z21`, `z22` of the 2 x 2 block use these rounded values, but they are rounded to float at different columns: in a block of four columns `z22` after columns 0, 2 and 3, `z11` after columns 1 and 2, and `z21` after columns 2 and 3; the remainder columns keep `z11` and `z21` in double and round `z22` every time. The single last row does not round the products at all in its sums (`z += (a * d) * a` in double), but stores them as floats.
+- **The stack keeps the floats.** The temporaries sit in the 0x1c bytes below the saved registers and stay there after the return. The adapter leaves the same words (the C function records them in a trace), also those the two head solves leave in their frames below.
+- **Registers.** The game leaves `eax` = n and `ecx` = a, `edx` at `d + 4 * (n - 2)` for even n; for odd n the single row's loop leaves `eax` at its diagonal, `ecx` at 0 and `edx` as `d` minus the row (a difference of pointers).
+
+### Removing a row from the factor
+
+`0x00575420` (`fo2_ldlt_remove_row`, ODE's `dLDLTRemove` with `dRemoveRowCol` inside) takes the object of the LCP solver and a position r in C (stack, the callee pops both: `ret 8`) and removes row and column r from the factor of the clamped set. It reads nC at +0x04, A at +0x10, L at +0x30, d at +0x34, C at +0x58 and two vectors that [lcp.h](physics/lcp.h) does not name: +0x48 holds the vector a of the update (nC floats) and +0x4C two rows of 8 floats of scratch that `0x005B1A00` uses. [lcp.c](physics/lcp.c)'s `fo2_lcp_move_to_n` is its caller.
+
+- **The last row is a no-op.** For r = nC - 1 the function returns at once and touches nothing, since L, d keep valid entries for the set that shrinks by one.
+- **The update is a rank one term.** Cutting row r out does not give the factor of the smaller matrix: the lower right block (rows r and up) changes by a * a^T. For r = 0 the vector is a[i] = -A(C[i], C[0]), for r > 0 it is `a[i] = L[r + i] . t - A(C[r + i], C[r])` with `t[k] = L[r][k] / d[k]` (d holds reciprocals, so this is a product with D). In both cases a[0] gets 1 added, and the lifted `0x005B1A00` (ODE's `dLDLTAddTL`) applies it to the block with the scratch. The entry of A for two indices is the lower triangle at (max, min), rows of 8.
+- **The sums.** The dot product of a row with t is in double, rounded to float once. For an odd r it starts with the first product alone, otherwise from +0; so a sum of exact zeros can leave -0 or +0 (the comparison hits it). `t` and a are stored as floats.
+- **Cutting the row out.** Afterwards the entries right of column r of the rows above move left by one (a `memmove` per row, the lifted CRT call), the first r entries of each row below move up by one row, the block right of r moves up diagonally (both as inline `rep movsd`), and d shifts left over entry r (one more CRT call). r = 0 has no rows above and nothing in the first columns, and its code skips straight to the diagonal block.
+- **The stack.** The game keeps nine words of locals and counters below the saved `ebp`; the adapter leaves the final value of each, including counters that run down to zero and the last dot product. The two lifted callees are called with the registers the game holds at each call (they show on the stack, `0x005B1A00` saves four of them).
+- **The comparison** covers every pair (n2, r) up to 8 clamped rows (the last row, r = 0, blocks of four from nC = 4 and r = 4) with a consistent state (an SPD matrix, its factor, the reciprocals, a random permutation C), so that the lifted `0x00573EB0` cases in `compare_lcp.inc` reach the real removal now and no longer a stand-in.
+
 ## The constraint of a joint
 
 `0x00572FB0` is a joint's share of the step, and its shape is that of ODE's joints (`getInfo1`, `getInfo2` and the solver of the system).
@@ -860,7 +900,7 @@ macros. The constants and tables from the EXE serve as the game's memory.
 [compare.c](../tests/math/compare.c) and the `compare_*.inc` files pass the
 inputs through the original registers and the stack and compare the results
 bitwise: 10,000 reproducible input sets, 1,220,008 comparisons in total. On top of that
-come 1,478,460 checks of the 128 adapters for registers, flags, stack and x87 state.
+come 1,568,460 checks of the 137 adapters for registers, flags, stack and x87 state.
 
 The tests compare finite inputs against the local recomp, not against the
 original Windows EXE at runtime. A linked-in function must therefore
