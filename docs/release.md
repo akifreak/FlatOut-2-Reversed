@@ -208,3 +208,13 @@ The workflow builds the kit artifacts for review. Change the status to
   distributions and the resolved Rust dependency versions.
 - Confirm that the DejaVu licence accompanying Ubuntu's `fonts-dejavu-core`
   covers the virtual keyboard atlas included by the Portmaster source.
+
+Owner's answers (2026-12-21):
+
+- Provenance of `lift-patches.txt`: unknown to the owner. The file's own header says the address map follows the
+  FlatOut2AILimitAdjuster (MPL-2.0) and that every site was checked against this exe; some sites were found here. Still
+  open: either the file is treated as MPL-covered (keep its notices, offer it under MPL-2.0), or the map is re-derived from
+  the exe alone.
+- Bundled binary dependency notices: accepted as `LICENSES.txt` has them.
+- DejaVu: the atlas (`runtime/d3d9_gles/vkbd_font.h`) is not Android-only. `as2_imports.inc` includes it for the
+  game's text drawing on the PC build too, so it ships in the kit and the notice stays.
