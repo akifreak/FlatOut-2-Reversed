@@ -48,6 +48,22 @@ Fo2BodyLink fo2_world_link_body(unsigned char *base, uint32_t sentinel, uint32_t
 /* 0x00565DC0: flags of a body that leaves the world. */
 uint32_t fo2_body_release_flags(uint32_t flags);
 
+/* Bodies that touch are chained into a group: a header holds the count and the
+ * first body, and each body holds the header at +0xB0 and the next body at +0xB4.
+ * 0x0056F750 puts a body at the front. */
+void fo2_group_push(unsigned char *base, uint32_t group, uint32_t body);
+
+/* 0x0056F770: walk the chain of a sentinel and forget the header of every body,
+ * and clear bit 0x40 of its state. Return the number of bodies visited. */
+uint32_t fo2_group_release(unsigned char *base, uint32_t group);
+
+/* 0x0056F7A0: point every body of the chain at the header. */
+void fo2_group_adopt(unsigned char *base, uint32_t group);
+
+/* 0x0056F2B0: the first word of a record is 3 when bit 0 of the byte at +8 of
+ * the object is set and 1 otherwise; the second is cleared. */
+void fo2_pair_mode(uint32_t record[2], uint8_t object_byte);
+
 #ifdef __cplusplus
 }
 #endif

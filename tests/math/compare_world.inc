@@ -72,10 +72,12 @@ static void build_world(int n, const float left[16], const float right[16])
 }
 
 static void compare_inertia(int n, const float left[16], const float right[16]);
+static void compare_groups(int n, const float left[16], const float right[16]);
 
 static void compare_world(int n, const float left[16], const float right[16])
 {
     compare_inertia(n, left, right);
+    compare_groups(n, left, right);
     enum { BODY = GRID + 0x1000, NODES = GRID + 0x1600, SIZE = 0x1800 };
     build_world(n, left, right);
     g_eax = GRID;
@@ -133,4 +135,46 @@ static void compare_inertia(int n, const float left[16], const float right[16])
     for (int row = 0; row < 3; ++row)
         if (memcmp(memory + OUT + 0x40 + row * 16, expected + row * 4, 12)) abort();
     ++comparisons;
+}
+
+/* Chains of bodies, three of them, with the header at the front. */
+static void compare_groups(int n, const float left[16], const float right[16])
+{
+    enum { HEADER = GRID + 0x1000, BODIES = GRID + 0x1100, BODY_STRIDE = 0x100 };
+    const unsigned count = (unsigned)n % 3;
+    memset(memory + HEADER, 0, 0x500);
+    for (unsigned i = 0; i < 3; ++i) {
+        const uint32_t body = BODIES + BODY_STRIDE * i;
+        MEM32(body + 0xb8) = 0x1234567u * (i + 1) | (n & 1 ? 0x40u : 0);
+        MEM32(body + 0xb0) = 0xdead0000u + i;
+        MEM32(body + 0xb4) = i + 1 < count ? body + BODY_STRIDE : 0;
+        MEM8(body + 8) = (uint8_t)(n >> i);
+    }
+    MEM32(HEADER) = count;
+    MEM32(HEADER + 4) = count ? BODIES : 0;
+    reset_guest(left, right);
+    g_ebx = 0x13572468;
+    g_ebp = 0x76543210;
+    g_esi = 0x12345678;
+    g_edi = 0x9abcdef0;
+    g_ecx = BODIES + BODY_STRIDE * 2;
+    g_eax = HEADER;
+    g_edx = 0x0badf00d;
+    check_adapter("group push", n, sub_0056F750, __wrap_sub_0056F750, GRID, 0x1800);
+    g_esp = STACK;
+    g_eax = HEADER;
+    g_ecx = 0x0c0ffee0;
+    g_edx = 0x0badf00d;
+    check_adapter("group release", n, sub_0056F770, __wrap_sub_0056F770, GRID, 0x1800);
+    g_esp = STACK;
+    g_eax = 0x0c0ffee0;
+    g_ecx = HEADER;
+    g_edx = 0x0badf00d;
+    check_adapter("group adopt", n, sub_0056F7A0, __wrap_sub_0056F7A0, GRID, 0x1800);
+    g_esp = STACK;
+    g_ecx = BODIES + BODY_STRIDE * (unsigned)(n % 3);
+    MEM32(STACK + 4) = HEADER + 0x80;
+    MEM32(HEADER + 0x80) = 0x5a5a5a5a;
+    MEM32(HEADER + 0x84) = 0x5a5a5a5a;
+    check_adapter("pair mode", n, sub_0056F2B0, __wrap_sub_0056F2B0, GRID, 0x1800);
 }

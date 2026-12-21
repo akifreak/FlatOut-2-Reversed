@@ -1,9 +1,9 @@
 # Readable game code
 
-This directory holds 109 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
+This directory holds 113 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
 [math/](math/), the rigid-body physics under [physics/](physics/), the wheel, its tire and the car model under
 [vehicle/](vehicle/) and the camera paths under [camera/](camera/). For the same inputs, every function returns a bit-exact copy of
-the result of the generated code in `build/gen/`. The tests check this. All 109 functions
+the result of the generated code in `build/gen/`. The tests check this. All 113 functions
 replace their generated twin in the game.
 The generated code serves as the reference
 and can be overwritten by any new run of `lift.sh`.
@@ -67,7 +67,7 @@ names its address in the comment above it.
 | [ray.c](physics/ray.c) | 1 | `0x0056AAD0` | Does a ray hit the box around a range of grid cells? |
 | [triangles.c](physics/triangles.c) | 8 | `0x0056CE10`–`0x0056D490` | Unpack the packed triangles of a collision mesh |
 | [sweep.c](physics/sweep.c) | 18 | `0x0056D6D0`–`0x0056F1F0` | Sorted endpoints and overlapping box pairs |
-| [world.c](physics/world.c) | 5 | `0x00565C40`–`0x00565E30` | When a body enters the sweep, moves in it or leaves the world |
+| [world.c](physics/world.c) | 9 | `0x00565C40`–`0x00565E30` | When a body enters the sweep, moves in it or leaves the world |
 | [solver.c](physics/solver.c) | 9 | `0x005720A0`–`0x00572E60` | The solver's system of equations and its helper calculations |
 | [wheel.c](vehicle/wheel.c) | 4 | `0x0044D940`–`0x0044DFA0` | Wheel: setup, reset, rotation, gravity |
 | [tire.c](vehicle/tire.c) | 2 | `0x0044E0F0`–`0x0044F080` | Tire forces from slip and load, the wheel's spin |
@@ -81,7 +81,7 @@ from the handling files. Fields whose meaning is still unclear are named
 
 ## Linked into the game
 
-Linux and Windows link in the 109 functions from
+Linux and Windows link in the 113 functions from
 [readable_targets.sh](../tools/recomp/readable_targets.sh). The adapters in
 [rotation_guest.c](../tools/recomp/rotation_guest.c),
 [matrix_guest.c](../tools/recomp/matrix_guest.c),
@@ -147,6 +147,8 @@ keep using the complete files from `build/gen/`.
 | `0x00565530` | `fo2_measure_hinge` |
 | `0x005657C0` | `fo2_hinge_align_rows` and the adapters for anchor, plane and motor |
 | `0x00565C20` | `fo2_next_body_group` |
+| `0x0056F2B0` | `fo2_pair_mode` |
+| `0x0056F750`, `0x0056F770`, `0x0056F7A0` | `fo2_group_push`, `fo2_group_release`, `fo2_group_adopt` |
 | `0x00565C40`, `0x00565E30` | `fo2_body_enter_sweep`, `fo2_body_leave_motion`, `fo2_body_enqueue` |
 | `0x00565D50` | `fo2_body_join_flags`, `fo2_world_link_body` |
 | `0x00565DC0` | `fo2_body_release_flags` |
@@ -365,6 +367,14 @@ clears the state bits `0x1`, `0x40` and `0x20000`, returns the node at `+0x160` 
 and decrements the count. The three adapters use lifted routines only for the growth of the vector, and the
 comparison covers a full vector.
 
+## Chains of touching bodies
+
+Bodies that touch are chained into a group. The header holds a count and the first body; each body keeps the
+header at `+0xB0` and the next body at `+0xB4`. `0x0056F750` puts a body at the front, `0x0056F7A0` points every body of
+a chain at its header and `0x0056F770` undoes that, forgetting the header and clearing bit `0x40` of every body's state. `0x0056F2B0`
+fills a two-word record from a bit of an object: 3 if bit 0 of the byte at `+8` is set, else 1, and 0 for the second word.
+What the words mean is open.
+
 ## Body groups and list storage
 
 The car constructor calls `0x00565C20` and stores the result at vehicle offset `0x258`
@@ -577,7 +587,7 @@ macros. The constants and tables from the EXE serve as the game's memory.
 [compare.c](../tests/math/compare.c) and the `compare_*.inc` files pass the
 inputs through the original registers and the stack and compare the results
 bitwise: 10,000 reproducible input sets, 1,210,008 comparisons in total. On top of that
-come 1,288,460 checks of the 109 adapters for registers, flags, stack and x87 state.
+come 1,328,460 checks of the 113 adapters for registers, flags, stack and x87 state.
 
 The tests compare finite inputs against the local recomp, not against the
 original Windows EXE at runtime. A linked-in function must therefore

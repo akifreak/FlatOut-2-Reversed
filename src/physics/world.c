@@ -56,3 +56,45 @@ Fo2BodyLink fo2_world_link_body(unsigned char *base, uint32_t sentinel_address, 
     ((BodyNode *)(base + link.old_last))->next = node_address;
     return link;
 }
+
+typedef struct { uint32_t count, first; } BodyGroup;
+enum { BODY_GROUP = 0xB0, BODY_NEXT = 0xB4, BODY_STATE = 0xB8, BODY_CHAINED = 0x40 };
+
+static uint32_t *body_word(unsigned char *base, uint32_t body, uint32_t offset)
+{
+    return (uint32_t *)(base + body + offset);
+}
+
+void fo2_group_push(unsigned char *base, uint32_t group, uint32_t body)
+{
+    BodyGroup *header = (BodyGroup *)(base + group);
+    ++header->count;
+    *body_word(base, body, BODY_GROUP) = group;
+    *body_word(base, body, BODY_NEXT) = header->first;
+    header->first = body;
+}
+
+uint32_t fo2_group_release(unsigned char *base, uint32_t group)
+{
+    uint32_t visited = 0;
+    for (uint32_t body = ((BodyGroup *)(base + group))->first; body;
+         body = *body_word(base, body, BODY_NEXT)) {
+        *body_word(base, body, BODY_GROUP) = 0;
+        *body_word(base, body, BODY_STATE) &= ~(uint32_t)BODY_CHAINED;
+        ++visited;
+    }
+    return visited;
+}
+
+void fo2_group_adopt(unsigned char *base, uint32_t group)
+{
+    for (uint32_t body = ((BodyGroup *)(base + group))->first; body;
+         body = *body_word(base, body, BODY_NEXT))
+        *body_word(base, body, BODY_GROUP) = group;
+}
+
+void fo2_pair_mode(uint32_t record[2], uint8_t object_byte)
+{
+    record[1] = 0;
+    record[0] = (object_byte & 1) ? 3u : 1u;
+}

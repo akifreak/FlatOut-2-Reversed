@@ -217,3 +217,60 @@ void __wrap_sub_00565D50(void)
     g_ebp = ebp;
     g_esp = top + 4;
 }
+
+static unsigned char *guest_base(void)
+{
+    return (unsigned char *)ADDR(0);
+}
+
+/* The group header in eax and the body in ecx. */
+void __wrap_sub_0056F750(void)
+{
+    const uint32_t group = g_eax, body = g_ecx;
+    g_flag_k = FK_INC;
+    g_flag_a = MEM32(group);
+    g_flag_b = 1;
+    g_edx = MEM32(group + 4);
+    fo2_group_push(guest_base(), group, body);
+    g_esp += 4;
+}
+
+/* The group header in eax. */
+void __wrap_sub_0056F770(void)
+{
+    const uint32_t first = MEM32(g_eax + 4);
+    g_edx = 0;
+    if (first) {
+        MEM32(g_esp - 4) = g_esi;
+        g_ecx = 0xFFFFFFBFu;
+        fo2_group_release(guest_base(), g_eax);
+    }
+    g_eax = 0;
+    g_flag_k = FK_CMP;
+    g_flag_a = g_flag_b = g_flag_cf = 0;
+    g_esp += 4;
+}
+
+/* The group header in ecx. */
+void __wrap_sub_0056F7A0(void)
+{
+    fo2_group_adopt(guest_base(), g_ecx);
+    g_eax = 0;
+    g_flag_k = FK_TEST;
+    g_flag_a = g_flag_b = g_flag_cf = 0;
+    g_esp += 4;
+}
+
+/* The object in ecx and the record on the stack. */
+void __wrap_sub_0056F2B0(void)
+{
+    const uint8_t object_byte = MEM8(g_ecx + 8);
+    g_flag_k = FK_NARROW(FK_TEST, 24);
+    g_flag_a = (uint32_t)object_byte << 24;
+    g_flag_b = 1u << 24;
+    g_flag_cf = 0;
+    g_ecx = MEM32(g_esp + 4);
+    fo2_pair_mode((uint32_t *)ADDR(g_ecx), object_byte);
+    g_eax = MEM32(g_ecx);
+    g_esp += 8;
+}
