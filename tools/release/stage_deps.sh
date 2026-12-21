@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prepare the dependency input to make_kit.py. All builds run in a private
 # scratch checkout containing only the inputs needed by the dependency scripts.
-set -euo pipefail
+set -Eeuo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 platform=${1:?platform}
@@ -13,11 +13,63 @@ esac
 mkdir -p "${2:?stage directory}" "${3:?release assets directory}"
 stage=$(realpath "$2")
 assets=$(realpath "$3")
+scratch_parent=${RUNNER_TEMP:-$stage}
+dejavu_notice=/usr/share/doc/fonts-dejavu-core/copyright
+
+check_prerequisites() {
+    local missing=() tool input directory free rust_lib
+    local commands=(clang clang++ cmake ninja meson pkg-config curl tar gzip xz unzip make patch
+                    sha256sum python3 cargo rustc)
+    if [[ $target == win64 ]]; then
+        commands+=(x86_64-w64-mingw32-gcc x86_64-w64-mingw32-windres)
+        if ! python3 -m pip --version >/dev/null 2>&1; then
+            missing+=("Python pip (python3 -m pip)")
+        fi
+        if ! rust_lib=$(rustc --target x86_64-pc-windows-gnu --print target-libdir 2>/dev/null) ||
+                ! compgen -G "$rust_lib/libstd-*.rlib" >/dev/null; then
+            missing+=("Rust target x86_64-pc-windows-gnu (rustup target add x86_64-pc-windows-gnu)")
+        fi
+    fi
+    for tool in "${commands[@]}"; do
+        command -v "$tool" >/dev/null || missing+=("command: $tool")
+    done
+    if [[ ! -r $dejavu_notice || ! -s $dejavu_notice ]]; then
+        missing+=("DejaVu copyright notice: $dejavu_notice (fonts-dejavu-core)")
+    fi
+    local inputs=(
+        flatout2-portmaster/LICENSE pcrecomp/tools/lift/lift32.py imgui/imgui.h dxvk/meson.build
+        dxvk/include/native/directx/d3d9.h dxvk/include/vulkan/include/vulkan/vulkan.h
+        dxvk/include/spirv/include/spirv/unified1/spirv.hpp
+        dxvk/subprojects/libdisplay-info/meson.build dxvk/subprojects/dxbc-spirv/meson.build
+        dxvk/subprojects/dxbc-spirv/submodules/spirv_headers/include/spirv/unified1/spirv.hpp
+    )
+    for input in "${inputs[@]}"; do
+        [[ -f $root/external/$input ]] || missing+=("submodule input: external/$input")
+    done
+    for directory in "$scratch_parent" "$stage" "$assets"; do
+        if ! free=$(df -Pm -- "$directory" | awk 'END {print $4}') || [[ ! $free =~ ^[0-9]+$ ]]; then
+            missing+=("cannot check free disk space at $directory")
+        elif (( free < 8192 )); then
+            missing+=("free disk space at $directory: ${free} MiB available; need at least 8192 MiB")
+        fi
+    done
+    if (( ${#missing[@]} )); then
+        printf 'Missing %s kit prerequisites:\n' "$platform" >&2
+        printf '  - %s\n' "${missing[@]}" >&2
+        exit 1
+    fi
+}
+
+check_prerequisites
+printf '%s kit prerequisites OK\n' "$platform"
+trap 'printf "Dependency staging failed (line %s): %s\n" "$LINENO" "$BASH_COMMAND" >&2' ERR
+
 payload=$stage/payload
 notices=$stage/notices
-scratch=$(mktemp -d "${RUNNER_TEMP:-$stage}/fo2-deps.XXXXXXXX")
+scratch=$(mktemp -d "$scratch_parent/fo2-deps.XXXXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 mkdir -p "$payload" "$notices" "$scratch/tools/recomp/win64"
+cp "$dejavu_notice" "$notices/DejaVu.txt"
 cp "$root"/tools/recomp/{build-dxvk.sh,build-ffmpeg.sh} "$scratch/tools/recomp/"
 cp "$root"/tools/recomp/win64/{windows-host.sh,llvm-mingw-x64.txt} "$scratch/tools/recomp/win64/"
 mkdir -p "$scratch/tools/recomp/dxvk-patches" "$scratch/external"
@@ -88,6 +140,7 @@ windows_tools() {
     for file in "$scratch"/wheel-files/capstone/*.py; do put "$file" "tools/python/capstone/${file##*/}"; done
     put "$scratch/wheel-files/capstone/lib/capstone.dll" tools/python/capstone/lib/capstone.dll
     for file in pefile.py peutils.py; do put "$scratch/wheel-files/$file" "tools/python/$file"; done
+    for file in "$scratch"/wheel-files/ordlookup/*.py; do put "$file" "tools/python/ordlookup/${file##*/}"; done
     for package in capstone pefile; do
         cat "$scratch"/wheel-files/"$package"-*.dist-info/{LICENSE*,licenses/LICENSE*} \
             2>/dev/null > "$notices/$package.txt" || test -s "$notices/$package.txt"
@@ -133,9 +186,12 @@ dxvk() {
         shader_compiler=$(find "$scratch/glslang" -type f -name glslang -print -quit)
     fi
     test -x "$shader_compiler"
-    PATH="$(dirname "$shader_compiler"):$PATH" PKG_CONFIG_PATH="$scratch/sdl/lib/pkgconfig" \
-        bash "$scratch/tools/recomp/build-dxvk.sh" "$target"
     local output="$scratch/build/dxvk"
+    if ! PATH="$(dirname "$shader_compiler"):$PATH" PKG_CONFIG_PATH="$scratch/sdl/lib/pkgconfig" \
+            bash "$scratch/tools/recomp/build-dxvk.sh" "$target"; then
+        tail -n 60 "$output/$target-build.log" "$output/$target/meson-logs/meson-log.txt" 2>/dev/null || :
+        return 1
+    fi
     if [[ $target == linux ]]; then
         for file in libdxvk_d3d9.so libdxvk_d3d9.so.0; do
             put "$output/linux-install/lib/$file" "deps/dxvk/lib/$file"
@@ -155,7 +211,8 @@ dxvk() {
     done
     cat "$upstream/include/vulkan/LICENSE.md" "$upstream/include/vulkan/LICENSES/"*.txt \
         > "$notices/Vulkan-Headers.txt"
-    for component in include/native/directx include/spirv subprojects/libdisplay-info subprojects/dxbc-spirv; do
+    for component in include/native/directx include/spirv subprojects/libdisplay-info subprojects/dxbc-spirv \
+            subprojects/dxbc-spirv/submodules/spirv_headers; do
         local label=${component##*/}
         while IFS= read -r -d '' file; do
             printf '\n===== %s =====\n\n' "${file#"$upstream/$component/"}"
@@ -169,8 +226,11 @@ dxvk() {
 }
 
 ffmpeg() {
-    bash "$scratch/tools/recomp/build-ffmpeg.sh" "$target"
     local built="$scratch/build/ffmpeg/$target"
+    if ! bash "$scratch/tools/recomp/build-ffmpeg.sh" "$target"; then
+        tail -n 60 "$built/build.log" "$built/configure.log" "$built/obj/ffbuild/config.log" 2>/dev/null || :
+        return 1
+    fi
     local source=("$scratch"/build/deps/ffmpeg-dl/ffmpeg-*.tar.xz)
     local source_name=${source[0]##*/}
     local unpacked="$scratch/build/deps/${source_name%.tar.xz}"
@@ -223,4 +283,3 @@ sdl
 dxvk
 ffmpeg
 bfstool
-cp /usr/share/doc/fonts-dejavu-core/copyright "$notices/DejaVu.txt"

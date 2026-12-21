@@ -110,5 +110,6 @@ tools/python/python3*.zip
 tools/python/python3*._pth
 tools/python/pefile.py
 tools/python/peutils.py
+tools/python/ordlookup/*.py
 tools/python/capstone/*.py
 tools/python/capstone/lib/capstone.dll
