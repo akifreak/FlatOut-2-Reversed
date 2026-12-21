@@ -43,6 +43,9 @@ typedef struct {
     Fo2SweepEndpoint endpoints[2][2]; /* axis, then lower/upper */
     int32_t bounds[3][2];            /* center, half extent */
     uint32_t first_pair, pair_count;
+    /* Two boxes pair up when one's category meets the other's mask, and
+     * never within the same nonzero group. */
+    uint32_t category, collides_with, group;
 } Fo2SweepProxy;
 
 typedef struct {
@@ -79,6 +82,33 @@ typedef struct {
 Fo2PairAddition fo2_sweep_add_pair(Fo2PairStorage storage, uint32_t a, uint32_t b,
                                    Fo2PairRefill refill, void *context);
 void fo2_sweep_clear_pairs(Fo2PairStorage storage, uint32_t box);
+
+/* A pair is added when a lower endpoint passes an upper one and removed on the
+ * way back, and the other way round for an upper endpoint. The callbacks get
+ * the passed endpoint, the moving box and the other box. */
+typedef struct {
+    void (*add)(void *context, uint32_t node, uint32_t box, uint32_t other);
+    void (*remove)(void *context, uint32_t node, uint32_t box, uint32_t other);
+    void *context;
+} Fo2PairEvents;
+
+/* What the game leaves in registers and on the stack when an endpoint moves.
+ * `set` says which of eax, ecx and edx hold values; the others keep their
+ * old contents. The flags come from a test of flag_a or, with `compare`,
+ * from comparing flag_a with flag_b. `mask` is the last category test. */
+enum { FO2_MOVE_EAX = 1, FO2_MOVE_ECX = 2, FO2_MOVE_EDX = 4 };
+typedef struct {
+    uint32_t eax, ecx, edx, flag_a, flag_b, mask;
+    unsigned set;
+    bool compare, has_mask;
+} Fo2EndpointMove;
+
+/* 0x0056EC90: move a lower endpoint of one axis (0 for X, 1 for Z). */
+Fo2EndpointMove fo2_sweep_move_lower(Fo2PairStorage storage, uint32_t grid, uint32_t axis,
+                                     uint32_t endpoint, int32_t position, Fo2PairEvents events);
+/* 0x0056EE30: the same for an upper endpoint. */
+Fo2EndpointMove fo2_sweep_move_upper(Fo2PairStorage storage, uint32_t axis, uint32_t endpoint,
+                                     int32_t position, Fo2PairEvents events);
 
 typedef struct Fo2SweepNode {
     int32_t position;

@@ -406,6 +406,142 @@ void __wrap_sub_0056F090(void)
     g_esp = sp + 12;
 }
 
+void __wrap_sub_0056F1F0(void);
+
+typedef struct {
+    uint32_t grid, endpoint, sp, position;
+} EndpointMove;
+
+static uint32_t category(uint32_t box)
+{
+    return MEM32(box + 0x60);
+}
+
+/* Run a nested pair routine with the registers and the stack of its call site. */
+static void call_add_pair(uint32_t sp, uint32_t grid, uint32_t box, uint32_t other)
+{
+    MEM32(sp - 20) = other;
+    MEM32(sp - 24) = box;
+    MEM32(sp - 28) = RECOMP_RETADDR;
+    g_esp = sp - 28;
+    g_eax = grid;
+    __wrap_sub_0056F090();
+}
+
+static void call_remove_pair(uint32_t sp, uint32_t grid, uint32_t box, uint32_t other)
+{
+    MEM32(sp - 20) = grid;
+    MEM32(sp - 24) = RECOMP_RETADDR;
+    g_esp = sp - 24;
+    g_eax = box;
+    g_edx = other;
+    __wrap_sub_0056F1F0();
+}
+
+static void lower_add(void *context, uint32_t node, uint32_t box, uint32_t other)
+{
+    const EndpointMove *move = context;
+    g_ebx = box;
+    g_esi = other;
+    g_ebp = node;
+    g_edi = move->endpoint;
+    g_edx = category(box);
+    call_add_pair(move->sp, move->grid, box, other);
+}
+
+static void lower_remove(void *context, uint32_t node, uint32_t box, uint32_t other)
+{
+    const EndpointMove *move = context;
+    g_ebx = node;
+    g_esi = box;
+    g_edi = move->endpoint;
+    g_ebp = MEM32(other + 0x64) & MEM32(box + 0x60);
+    call_remove_pair(move->sp, move->grid, box, other);
+}
+
+static void upper_add(void *context, uint32_t node, uint32_t box, uint32_t other)
+{
+    const EndpointMove *move = context;
+    g_ebx = move->endpoint;
+    g_ebp = node;
+    g_edi = box;
+    g_esi = other;
+    g_edx = category(box);
+    call_add_pair(move->sp, move->grid, box, other);
+}
+
+static void upper_remove(void *context, uint32_t node, uint32_t box, uint32_t other)
+{
+    const EndpointMove *move = context;
+    g_ebx = move->endpoint;
+    g_ebp = node;
+    g_esi = move->position;
+    g_edi = box;
+    call_remove_pair(move->sp, move->grid, box, other);
+}
+
+static void finish_move(const Fo2EndpointMove *move)
+{
+    if (move->set & FO2_MOVE_EAX) g_eax = move->eax;
+    if (move->set & FO2_MOVE_ECX) g_ecx = move->ecx;
+    if (move->set & FO2_MOVE_EDX) g_edx = move->edx;
+    g_flag_k = move->compare ? FK_CMP : FK_TEST;
+    g_flag_a = move->flag_a;
+    g_flag_b = move->compare ? move->flag_b : move->flag_a;
+    g_flag_cf = move->compare && (uint32_t)move->flag_a < (uint32_t)move->flag_b;
+}
+
+/* The lower endpoint arrives in edi. Three arguments: grid, position, axis. */
+void __wrap_sub_0056EC90(void)
+{
+    const uint32_t sp = g_esp;
+    const uint32_t eax = g_eax, ecx = g_ecx, ebx = g_ebx, ebp = g_ebp, edx = g_edx;
+    const uint32_t esi = g_esi, edi = g_edi;
+    EndpointMove state = {MEM32(sp + 4), edi, sp, MEM32(sp + 8)};
+    MEM32(sp - 4) = ecx;
+    MEM32(sp - 8) = ebx;
+    MEM32(sp - 12) = ebp;
+    MEM32(sp - 16) = esi;
+    const Fo2PairEvents events = {lower_add, lower_remove, &state};
+    const Fo2EndpointMove move = fo2_sweep_move_lower(pair_storage(state.grid), state.grid,
+                                                      MEM32(sp + 12), edi, state.position, events);
+    if (move.has_mask)
+        MEM32(sp - 4) = move.mask;
+    g_eax = eax;
+    g_edx = edx;
+    finish_move(&move);
+    g_ecx = MEM32(sp - 4);
+    g_ebx = ebx;
+    g_ebp = ebp;
+    g_esi = esi;
+    g_edi = edi;
+    g_esp = sp + 16;
+}
+
+/* Four arguments: grid, the upper endpoint, position, axis. */
+void __wrap_sub_0056EE30(void)
+{
+    const uint32_t sp = g_esp;
+    const uint32_t ebx = g_ebx, ebp = g_ebp, esi = g_esi, edi = g_edi;
+    EndpointMove state = {MEM32(sp + 4), MEM32(sp + 8), sp, MEM32(sp + 12)};
+    MEM32(sp - 4) = ebx;
+    MEM32(sp - 8) = ebp;
+    MEM32(sp - 12) = esi;
+    MEM32(sp - 16) = edi;
+    const bool down = (int32_t)state.position < (int32_t)MEM32(state.endpoint);
+    const Fo2PairEvents events = {upper_add, upper_remove, &state};
+    const Fo2EndpointMove move = fo2_sweep_move_upper(pair_storage(state.grid), MEM32(sp + 16),
+                                                      state.endpoint, state.position, events);
+    if (move.has_mask)
+        MEM32(sp + (down ? 12 : 8)) = move.mask;
+    finish_move(&move);
+    g_ebx = ebx;
+    g_ebp = ebp;
+    g_esi = esi;
+    g_edi = edi;
+    g_esp = sp + 20;
+}
+
 void __wrap_sub_0056F1F0(void)
 {
     const uint32_t sp = g_esp;

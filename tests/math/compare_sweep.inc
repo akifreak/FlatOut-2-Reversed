@@ -92,10 +92,115 @@ static void compare_sweep_add_pair(int n, const float left[16], const float righ
     }
 }
 
+/* Five boxes with endpoints on both axes between two sentinels, random
+ * extents, categories and groups, and the pair graph of build_pairs.
+ * Spare records fill the pool so that no add needs the refill. */
+enum { SENTINELS = GRID + 0x100 };
+
+static uint32_t scene_random(uint32_t *state)
+{
+    *state = *state * 1664525u + 1013904223u;
+    return *state >> 8;
+}
+
+static void build_sweep_scene(int n, uint32_t box[5], uint32_t *state)
+{
+    build_pairs(n, box);
+    *state = 0x1234567u + (uint32_t)n * 7919u;
+    for (unsigned i = 0; i < 9; ++i)
+        MEM32(BLOCK + 32 * i) = i < 8 ? BLOCK + 32 * (i + 1) : 0;
+    MEM32(GRID + 0x858) = BLOCK;
+    uint32_t order[2][12];
+    unsigned count[2] = {0, 0};
+    int32_t position[2][12];
+    for (unsigned i = 0; i < 5; ++i) {
+        MEM32(box[i] + 0x60) = 1u << scene_random(state) % 3;
+        MEM32(box[i] + 0x64) = scene_random(state) % 8;
+        MEM32(box[i] + 0x68) = scene_random(state) % 3;
+        for (unsigned axis = 0; axis < 2; ++axis) {
+            const int32_t center = (int32_t)(scene_random(state) % 41) - 20;
+            const int32_t half = (int32_t)(scene_random(state) % 6);
+            MEM32(box[i] + 0x40 + axis * 16) = (uint32_t)center;
+            MEM32(box[i] + 0x44 + axis * 16) = (uint32_t)half;
+            for (unsigned upper = 0; upper < 2; ++upper) {
+                const uint32_t node = box[i] + axis * 32 + upper * 16;
+                const int32_t at = center + (upper ? half : -half);
+                MEM32(node) = (uint32_t)at;
+                MEM32(node + 12) = box[i] | (upper ? 2 : 1);
+                unsigned k = count[axis]++;
+                while (k && position[axis][k - 1] > at) {
+                    order[axis][k] = order[axis][k - 1];
+                    position[axis][k] = position[axis][k - 1];
+                    --k;
+                }
+                order[axis][k] = node;
+                position[axis][k] = at;
+            }
+        }
+    }
+    for (unsigned axis = 0; axis < 2; ++axis) {
+        const uint32_t low = SENTINELS + axis * 0x40, high = low + 16;
+        MEM32(low) = (uint32_t)-100000;
+        MEM32(high) = 100000;
+        uint32_t chain[12];
+        chain[0] = low;
+        for (unsigned k = 0; k < 10; ++k)
+            chain[k + 1] = order[axis][k];
+        chain[11] = high;
+        for (unsigned k = 0; k < 12; ++k) {
+            MEM32(chain[k] + 4) = k ? chain[k - 1] : 0;
+            MEM32(chain[k] + 8) = k < 11 ? chain[k + 1] : 0;
+        }
+        MEM32(GRID + 0x40 + axis * 4) = low;
+    }
+}
+
+/* Move every endpoint to a new position, up, down and in place. The
+ * lifted pair routines run inside both calls. */
+static void compare_sweep_moves(int n, const float left[16], const float right[16])
+{
+    if (n >= 1024) return;
+    for (unsigned i = 0; i < 5; ++i) {
+        for (unsigned axis = 0; axis < 2; ++axis) {
+            for (unsigned upper = 0; upper < 2; ++upper) {
+                uint32_t box[5], state;
+                build_sweep_scene(n, box, &state);
+                state += i * 31 + axis * 7 + upper;
+                const uint32_t endpoint = box[i] + axis * 32 + upper * 16;
+                int32_t position = (int32_t)(scene_random(&state) % 61) - 30;
+                if (!(state & 3)) position = (int32_t)MEM32(endpoint);
+                reset_guest(left, right);
+                g_ebx = 0x13572468;
+                g_ebp = 0x76543210;
+                g_esi = 0x12345678;
+                g_edi = 0x9abcdef0;
+                g_ecx = 0x0c0ffee0;
+                g_edx = 0x0badf00d;
+                memset(memory + STACK - 160, 0x5a, 160);
+                MEM32(STACK + 4) = GRID;
+                if (upper) {
+                    MEM32(STACK + 8) = endpoint;
+                    MEM32(STACK + 12) = (uint32_t)position;
+                    MEM32(STACK + 16) = axis;
+                    check_adapter("move upper endpoint", n, sub_0056EE30, __wrap_sub_0056EE30,
+                                  GRID, BLOCK_END - GRID);
+                } else {
+                    g_edi = endpoint;
+                    MEM32(STACK + 8) = (uint32_t)position;
+                    MEM32(STACK + 12) = axis;
+                    check_adapter("move lower endpoint", n, sub_0056EC90, __wrap_sub_0056EC90,
+                                  GRID, BLOCK_END - GRID);
+                }
+            }
+        }
+    }
+}
+
 static void compare_sweep_pairs(int n, const float left[16], const float right[16])
 {
     uint32_t box[5];
     compare_sweep_add_pair(n, left, right);
+    compare_sweep_moves(n, left, right);
     build_pairs(n, box);
 
     reset_guest(left, right);

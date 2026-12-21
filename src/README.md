@@ -1,9 +1,9 @@
 # Readable game code
 
-This directory holds 97 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
+This directory holds 99 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
 [math/](math/), the rigid-body physics under [physics/](physics/), the wheel, its tire and the car model under
 [vehicle/](vehicle/) and the camera paths under [camera/](camera/). For the same inputs, every function returns a bit-exact copy of
-the result of the generated code in `build/gen/`. The tests check this. All 97 functions
+the result of the generated code in `build/gen/`. The tests check this. All 99 functions
 replace their generated twin in the game.
 The generated code serves as the reference
 and can be overwritten by any new run of `lift.sh`.
@@ -66,7 +66,7 @@ names its address in the comment above it.
 | [overlap.c](physics/overlap.c) | 3 | `0x00562BB0`–`0x0056D830` | Do two rotated boxes overlap? Grid cells or a triangle against a rotated box |
 | [ray.c](physics/ray.c) | 1 | `0x0056AAD0` | Does a ray hit the box around a range of grid cells? |
 | [triangles.c](physics/triangles.c) | 8 | `0x0056CE10`–`0x0056D490` | Unpack the packed triangles of a collision mesh |
-| [sweep.c](physics/sweep.c) | 11 | `0x0056D6D0`–`0x0056F1F0` | Sorted endpoints and overlapping box pairs |
+| [sweep.c](physics/sweep.c) | 13 | `0x0056D6D0`–`0x0056F1F0` | Sorted endpoints and overlapping box pairs |
 | [solver.c](physics/solver.c) | 8 | `0x005720A0`–`0x00572E60` | The solver's system of equations and its helper calculations |
 | [wheel.c](vehicle/wheel.c) | 4 | `0x0044D940`–`0x0044DFA0` | Wheel: setup, reset, rotation, gravity |
 | [tire.c](vehicle/tire.c) | 2 | `0x0044E0F0`–`0x0044F080` | Tire forces from slip and load, the wheel's spin |
@@ -80,7 +80,7 @@ from the handling files. Fields whose meaning is still unclear are named
 
 ## Linked into the game
 
-Linux and Windows link in the 97 functions from
+Linux and Windows link in the 99 functions from
 [readable_targets.sh](../tools/recomp/readable_targets.sh). The adapters in
 [rotation_guest.c](../tools/recomp/rotation_guest.c),
 [matrix_guest.c](../tools/recomp/matrix_guest.c),
@@ -164,6 +164,7 @@ keep using the complete files from `build/gen/`.
 | `0x0056E2F0` | `fo2_sweep_region`, `sweep_collect` |
 | `0x0056E480`, `0x0056E4E0` | `sweep_find`, `fo2_sweep_marker_index` |
 | `0x0056E7F0` | `sweep_remove` on both axes and `fo2_sweep_clear_pairs` |
+| `0x0056EC90`, `0x0056EE30` | `fo2_sweep_move_lower`, `fo2_sweep_move_upper` |
 | `0x0056EFB0`, `0x0056F060` | `sweep_insert`, `sweep_remove` |
 | `0x0056F090` | `fo2_sweep_add_pair` |
 | `0x0056F1F0` | `fo2_sweep_remove_pair` |
@@ -298,6 +299,20 @@ list, which it does not search for a duplicate. When the pool is empty the game 
 pool refill (`0x0054D260`) and does not check the result. The C function takes the refill as a callback,
 the adapter runs the lifted refill with the registers and stack of the original call. The comparison
 adds every ordered pair of the five boxes to all 1,024 graphs, with and without a spare record.
+
+## Moving an endpoint
+
+When a box moves, each of its endpoints slides along the sorted list of its axis. The lower endpoint
+(`0x0056EC90`) tags itself with 1 and the upper one (`0x0056EE30`) with 2 in the low bits of the box
+address. A lower endpoint that moves down past another box's upper endpoint starts an overlap on this axis,
+and one that moves up past it ends it. An upper endpoint does the same with the lower ones. A
+new pair also needs the other axis (X or Z) not to be apart, the two boxes not to share a nonzero
+group at `+0x68`, and one box's category at `+0x60` to meet the other's mask at `+0x64`. Ending
+a pair skips the check of the other axis. The game then calls the pair routines of the last
+section, which find nothing to do when the pair is not listed. The comparison moves every endpoint of
+five boxes up, down and in place in all 1,024 pair graphs. Each call leaves values in registers and on the stack
+that depend on the path, down to the category value that the lower routine writes over its saved
+ecx. The C functions return what the game leaves, and the adapters replay it.
 
 ## Body groups and list storage
 
@@ -503,7 +518,7 @@ macros. The constants and tables from the EXE serve as the game's memory.
 [compare.c](../tests/math/compare.c) and the `compare_*.inc` files pass the
 inputs through the original registers and the stack and compare the results
 bitwise: 10,000 reproducible input sets, 1,210,008 comparisons in total. On top of that
-come 1,167,980 checks of the 97 adapters for registers, flags, stack and x87 state.
+come 1,188,460 checks of the 99 adapters for registers, flags, stack and x87 state.
 
 The tests compare finite inputs against the local recomp, not against the
 original Windows EXE at runtime. A linked-in function must therefore

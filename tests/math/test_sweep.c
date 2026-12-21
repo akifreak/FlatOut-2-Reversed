@@ -3,6 +3,7 @@
 #include <assert.h>
 #include <stddef.h>
 #include <stdlib.h>
+#include <string.h>
 
 static void check_bounds(void)
 {
@@ -103,8 +104,78 @@ static void check_pairs(void)
     assert(scene.head == BC && scene.bc.next_free == AB && scene.ab.next_free == SPARE);
 }
 
+typedef struct { int adds, removes; uint32_t node, box, other; } Events;
+
+static void saw_add(void *context, uint32_t node, uint32_t box, uint32_t other)
+{
+    Events *events = context;
+    ++events->adds; events->node = node; events->box = box; events->other = other;
+}
+
+static void saw_remove(void *context, uint32_t node, uint32_t box, uint32_t other)
+{
+    Events *events = context;
+    ++events->removes; events->node = node; events->box = box; events->other = other;
+}
+
+/* Two boxes on the X axis. A's lower endpoint passes B's upper one and back. */
+static void check_moves(void)
+{
+    enum { GRID = 0x100, A = 0x200, B = 0x300, LOW = 0x400, HIGH = 0x410 };
+    static _Alignas(16) unsigned char arena[0x800];
+    memset(arena, 0, sizeof arena);
+    Fo2PairStorage storage = {arena, NULL};
+    Fo2SweepEndpoint *low = (Fo2SweepEndpoint *)(arena + LOW), *high = (Fo2SweepEndpoint *)(arena + HIGH);
+    Fo2SweepProxy *a = (Fo2SweepProxy *)(arena + A), *b = (Fo2SweepProxy *)(arena + B);
+    const int32_t at[] = {0, 5, 10, 20};
+    const uint32_t tag[] = {B | 1, B | 2, A | 1, A | 2};
+    Fo2SweepEndpoint *nodes[] = {&b->endpoints[0][0], &b->endpoints[0][1],
+                                 &a->endpoints[0][0], &a->endpoints[0][1]};
+    low->position = -100;
+    high->position = 100;
+    for (int i = 0; i < 4; ++i) {
+        nodes[i]->position = at[i];
+        nodes[i]->tagged_box = tag[i];
+    }
+    const uint32_t chain[] = {LOW, B, B + 16, A, A + 16, HIGH};
+    for (int i = 0; i < 6; ++i) {
+        Fo2SweepEndpoint *node = (Fo2SweepEndpoint *)(arena + chain[i]);
+        node->prev = i ? chain[i - 1] : 0;
+        node->next = i < 5 ? chain[i + 1] : 0;
+    }
+    *(uint32_t *)(arena + GRID + 0x40) = LOW;
+    a->category = b->category = 1;
+    a->collides_with = b->collides_with = 1;
+    a->bounds[2][1] = b->bounds[2][1] = 3;
+    Events events = {0};
+    const Fo2PairEvents hooks = {saw_add, saw_remove, &events};
+    Fo2EndpointMove move = fo2_sweep_move_lower(storage, GRID, 0, A, 3, hooks);
+    assert(events.adds == 1 && events.removes == 0 && events.node == B + 16);
+    assert(events.box == A && events.other == B && move.has_mask && move.mask == 1);
+    assert(a->endpoints[0][0].position == 3 && a->endpoints[0][0].prev == B);
+    assert(a->endpoints[0][0].next == B + 16 && b->endpoints[0][1].prev == A);
+    /* Moving back up passes B's upper endpoint again and drops the pair. */
+    events = (Events){0};
+    move = fo2_sweep_move_lower(storage, GRID, 0, A, 10, hooks);
+    assert(events.adds == 0 && events.removes == 1 && events.node == B + 16 && events.other == B);
+    assert(a->endpoints[0][0].prev == B + 16 && a->endpoints[0][0].next == A + 16);
+    /* Boxes that are apart on the other axis do not pair. */
+    b->bounds[2][0] = 100;
+    events = (Events){0};
+    move = fo2_sweep_move_lower(storage, GRID, 0, A, 3, hooks);
+    assert(events.adds == 0 && !move.has_mask);
+    fo2_sweep_move_lower(storage, GRID, 0, A, 10, hooks);
+    /* Groups keep boxes from pairing. */
+    a->group = b->group = 7;
+    b->bounds[2][0] = 0;
+    events = (Events){0};
+    move = fo2_sweep_move_upper(storage, 0, A + 16, 4, hooks);
+    assert(events.adds == 0 && events.removes == 0 && !move.has_mask);
+}
+
 int main(void)
 {
+    check_moves();
     check_bounds();
     check_pairs();
     Fo2Sweep grid;

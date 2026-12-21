@@ -301,6 +301,192 @@ Fo2PairAddition fo2_sweep_add_pair(Fo2PairStorage storage, uint32_t a, uint32_t 
     return result;
 }
 
+static Fo2SweepEndpoint *endpoint_at(Fo2PairStorage storage, uint32_t address)
+{
+    return (Fo2SweepEndpoint *)(storage.base + address);
+}
+
+static uint32_t *list_head(Fo2PairStorage storage, uint32_t grid, uint32_t axis)
+{
+    return (uint32_t *)(storage.base + grid + 0x40 + axis * 4);
+}
+
+/* Boxes whose extents on the other axis are apart cannot pair. */
+static bool apart_on_other_axis(Fo2PairStorage storage, uint32_t a, uint32_t b, uint32_t axis)
+{
+    int32_t (*first)[2] = proxy(storage, a)->bounds + 2 * (axis ^ 1u);
+    int32_t (*second)[2] = proxy(storage, b)->bounds + 2 * (axis ^ 1u);
+    const uint32_t delta = (uint32_t)(*first)[0] - (uint32_t)(*second)[0];
+    const int32_t distance = (int32_t)delta < 0 ? (int32_t)(0u - delta) : (int32_t)delta;
+    return distance > (int32_t)((uint32_t)(*first)[1] + (uint32_t)(*second)[1]);
+}
+
+static bool may_pair(Fo2PairStorage storage, uint32_t a, uint32_t b, Fo2EndpointMove *move)
+{
+    const Fo2SweepProxy *first = proxy(storage, a), *second = proxy(storage, b);
+    if (first->group && first->group == second->group)
+        return false;
+    move->mask = (second->category & first->collides_with) | (first->category & second->collides_with);
+    move->has_mask = true;
+    return move->mask != 0;
+}
+
+Fo2EndpointMove fo2_sweep_move_lower(Fo2PairStorage storage, uint32_t grid, uint32_t axis,
+                                     uint32_t endpoint, int32_t position, Fo2PairEvents events)
+{
+    Fo2EndpointMove move = {0};
+    Fo2SweepEndpoint *self = endpoint_at(storage, endpoint);
+    uint32_t *head = list_head(storage, grid, axis);
+    const uint32_t box = self->tagged_box & ~3u;
+    if (position < self->position) {
+        uint32_t node = self->prev;
+        if (!node) {
+            self->position = position;
+            return move;
+        }
+        while (endpoint_at(storage, node)->position > position) {
+            const uint32_t tag = endpoint_at(storage, node)->tagged_box;
+            const uint32_t other = tag & ~3u;
+            if ((tag & 2) && !apart_on_other_axis(storage, box, other, axis) &&
+                may_pair(storage, box, other, &move))
+                events.add(events.context, node, box, other);
+            node = endpoint_at(storage, node)->prev;
+            if (!node)
+                break;
+        }
+        endpoint_at(storage, self->prev)->next = self->next;
+        endpoint_at(storage, self->next)->prev = self->prev;
+        move.set = FO2_MOVE_EAX | FO2_MOVE_EDX;
+        move.flag_a = move.flag_b = node;
+        if (!node) {
+            const uint32_t old = *head;
+            *head = endpoint;
+            self->prev = 0;
+            self->next = old;
+            endpoint_at(storage, old)->prev = endpoint;
+            move.eax = old;
+            move.edx = axis;
+        } else {
+            Fo2SweepEndpoint *before = endpoint_at(storage, node);
+            self->prev = node;
+            self->next = before->next;
+            endpoint_at(storage, before->next)->prev = endpoint;
+            move.eax = move.edx = before->next;
+            before->next = endpoint;
+        }
+        self->position = position;
+        return move;
+    }
+
+    uint32_t node = self->next;
+    while (endpoint_at(storage, node)->position < position) {
+        const uint32_t tag = endpoint_at(storage, node)->tagged_box;
+        const uint32_t other = tag & ~3u;
+        if ((tag & 2) && may_pair(storage, box, other, &move) != 0)
+            events.remove(events.context, node, box, other);
+        node = endpoint_at(storage, node)->next;
+    }
+    const uint32_t old_prev = self->prev;
+    if (old_prev)
+        endpoint_at(storage, old_prev)->next = self->next;
+    else
+        *head = self->next;
+    endpoint_at(storage, self->next)->prev = self->prev;
+    Fo2SweepEndpoint *after = endpoint_at(storage, node);
+    const uint32_t before = after->prev;
+    self->prev = before;
+    self->next = node;
+    move.set = FO2_MOVE_EAX | FO2_MOVE_EDX;
+    move.flag_a = move.flag_b = before;
+    if (before) {
+        endpoint_at(storage, before)->next = endpoint;
+        after->prev = endpoint;
+        move.eax = before;
+        move.edx = old_prev;
+    } else {
+        *head = endpoint;
+        after->prev = endpoint;
+        move.eax = axis;
+        move.edx = grid;
+    }
+    self->position = position;
+    return move;
+}
+
+Fo2EndpointMove fo2_sweep_move_upper(Fo2PairStorage storage, uint32_t axis, uint32_t endpoint,
+                                     int32_t position, Fo2PairEvents events)
+{
+    Fo2EndpointMove move = {0};
+    Fo2SweepEndpoint *self = endpoint_at(storage, endpoint);
+    const uint32_t box = self->tagged_box & ~3u;
+    if (position < self->position) {
+        uint32_t node = self->prev;
+        while (endpoint_at(storage, node)->position > position) {
+            const uint32_t tag = endpoint_at(storage, node)->tagged_box;
+            const uint32_t other = tag & ~3u;
+            if ((tag & 1) && may_pair(storage, box, other, &move))
+                events.remove(events.context, node, box, other);
+            node = endpoint_at(storage, node)->prev;
+        }
+        const uint32_t old_prev = self->prev;
+        endpoint_at(storage, old_prev)->next = self->next;
+        if (self->next)
+            endpoint_at(storage, self->next)->prev = old_prev;
+        Fo2SweepEndpoint *before = endpoint_at(storage, node);
+        self->prev = node;
+        self->next = before->next;
+        move.set = FO2_MOVE_EAX | FO2_MOVE_ECX | FO2_MOVE_EDX;
+        move.eax = move.edx = before->next;
+        move.ecx = old_prev;
+        move.flag_a = move.flag_b = move.eax;
+        if (before->next)
+            endpoint_at(storage, before->next)->prev = endpoint;
+        before->next = endpoint;
+        self->position = position;
+        return move;
+    }
+
+    uint32_t node = self->next;
+    if (!node) {
+        move.set = FO2_MOVE_EAX;
+        move.eax = (uint32_t)self->position;
+        self->position = position;
+        return move;
+    }
+    while (endpoint_at(storage, node)->next && endpoint_at(storage, node)->position < position) {
+        const uint32_t tag = endpoint_at(storage, node)->tagged_box;
+        const uint32_t other = tag & ~3u;
+        if ((tag & 1) && !apart_on_other_axis(storage, box, other, axis) &&
+            may_pair(storage, box, other, &move))
+            events.add(events.context, node, box, other);
+        node = endpoint_at(storage, node)->next;
+    }
+    const uint32_t old_prev = self->prev, old_next = self->next;
+    endpoint_at(storage, old_prev)->next = old_next;
+    endpoint_at(storage, old_next)->prev = old_prev;
+    Fo2SweepEndpoint *after = endpoint_at(storage, node);
+    move.set = FO2_MOVE_EAX | FO2_MOVE_ECX | FO2_MOVE_EDX;
+    move.edx = old_prev;
+    move.compare = true;
+    move.flag_a = (uint32_t)after->position;
+    move.flag_b = (uint32_t)position;
+    if (after->position < position) {
+        self->prev = node;
+        self->next = 0;
+        after->next = endpoint;
+        move.eax = move.ecx = old_next;
+    } else {
+        const uint32_t before = after->prev;
+        self->prev = before;
+        self->next = node;
+        move.eax = move.ecx = before;
+        endpoint_at(storage, before)->next = endpoint;
+        after->prev = endpoint;
+    }
+    self->position = position;
+    return move;
+}
+
 /* Pair teardown in 0x0056E7F0. The retiring box needs no intermediate
  * repairs. Walk its old chain, unlinking only the surviving partners. */
 void fo2_sweep_clear_pairs(Fo2PairStorage storage, uint32_t address)
