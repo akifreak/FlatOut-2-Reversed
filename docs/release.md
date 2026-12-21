@@ -170,6 +170,10 @@ mode now). The usual lift key, completion record and step markers apply, so a re
 with the same work folder reuses the lift. The key covers the scheduler, the step mapping and order, the output layout and
 the completeness check; updating to it costs one fresh lift per work folder. The launcher never passes this option.
 
+### The DLL catalog (round 3)
+
+The builder and `tools/recomp/lift.sh` catalog `d3dx9_30.dll` through `tools/recomp/dll_catalog.py`: pcrecomp's own discovery passes and Portmaster's reachable filter run unchanged, but decoded instruction data is cached and shared across passes. The output is identical to the old two passes (parsed JSON of the reachable catalog, byte for byte for the full catalog and the seeds), measured on the real DLL: discovery 415 s instead of 2,076 s and 5.3 GB peak instead of 25.9 GB. The kit ships the script; the lift key hashes its contents and the algorithm name. `FO2_DLL_CATALOG=full tools/recomp/lift.sh` selects the original passes as an oracle; switching routes clears the DLL catalogs, the merged and jump-table seeds and the x87 marker, keeps the relocated DLL, regenerates the DLL units and reapplies the x87 window (`build/lift_d3dx/catalog.mode` records the route).
+
 ## Manifest and publication
 
 UTF-8 JSON with `kit_version` (integer format version, currently `1`),

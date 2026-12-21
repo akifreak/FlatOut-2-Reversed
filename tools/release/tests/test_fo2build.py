@@ -120,6 +120,7 @@ class KeyTests(unittest.TestCase):
             "external/pcrecomp/tools/lift/lift32.py": "lifter",
             "external/flatout2-portmaster/scripts/run_lift.py": "run",
             "external/flatout2-portmaster/config/hooks.txt": "hooks",
+            "tools/recomp/dll_catalog.py": "cached catalog",
             "tools/recomp/lift_patches.py": "patches",
             "tools/recomp/lift-patches.txt": "data",
         }
@@ -147,7 +148,8 @@ class KeyTests(unittest.TestCase):
         base = self.key(kit, game)
         seen = {base}
         for name in ("external/pcrecomp/tools/lift/lift32.py", "external/flatout2-portmaster/scripts/run_lift.py",
-                     "external/flatout2-portmaster/config/hooks.txt", "tools/recomp/lift_patches.py",
+                     "external/flatout2-portmaster/config/hooks.txt", "tools/recomp/dll_catalog.py",
+                     "tools/recomp/lift_patches.py",
                      "tools/recomp/lift-patches.txt"):
             path = kit / name
             original = path.read_text()
@@ -197,6 +199,12 @@ class KeyTests(unittest.TestCase):
             self.assertNotEqual(self.key(kit, game), base)
         with mock.patch.dict(fo2build.LIFT_SHARE, {"exe-lift": 42}):
             self.assertEqual(self.key(kit, game), base)
+
+    def test_key_changes_with_dll_catalog_algorithm(self):
+        kit, game = self.kit()
+        base = self.key(kit, game)
+        with mock.patch.object(fo2build, "DLL_CATALOG_ALGORITHM", "future catalog"):
+            self.assertNotEqual(self.key(kit, game), base)
 
     def test_names_and_contents_cannot_be_confused(self):
         a, b = fo2build.Key("x"), fo2build.Key("x")
@@ -426,6 +434,48 @@ class LiftOnlyTests(unittest.TestCase):
         for name, step in steps.items():
             self.assertEqual(step.call_count, 2 if name == interrupted_step else 1, name)
 
+    def test_dll_catalog_relocates_before_calling_cached_driver(self):
+        ctx = fo2build.Context(self.kit, self.game, None, self.work, 1, self.progress)
+        original = self.game / fo2build.DLL_NAME
+        layout = fo2build.lift_layout(ctx)
+        dll_dir, scripts = layout["dll_dir"], layout["scripts"]
+        relocated = dll_dir / fo2build.DLL_NAME
+        with mock.patch.object(ctx, "py") as py:
+            fo2build.lift_dll_catalog(ctx, {"dll": original})
+        original_copy = dll_dir / "d3dx9_30.orig.dll"
+        self.assertEqual(original_copy.read_bytes(), original.read_bytes())
+        self.assertEqual(py.call_args_list, [
+            mock.call(scripts / "prepare_module.py", original_copy, fo2build.DLL_BASE, relocated,
+                      dll_dir / "reloc_seeds.json", log="lift-dll.log"),
+            mock.call(self.kit / "tools/recomp/dll_catalog.py", layout["exe_dir"] / fo2build.EXE_NAME,
+                      relocated, dll_dir, "--portmaster", scripts.parent, log="lift-dll.log"),
+        ])
+
+
+@unittest.skipUnless(shutil.which("bash"), "requires Bash to exercise lift.sh mode invalidation")
+class DllCatalogModeTests(unittest.TestCase):
+    def test_mode_change_or_missing_stamp_clears_only_dll_catalog_state(self):
+        helper = Path(__file__).resolve().parents[3] / "tools/recomp/dll_catalog_mode.sh"
+        for previous, mode in (("full", "cached"), ("cached", "full"), (None, "cached"), ("cached", "cached")):
+            with self.subTest(previous=previous, mode=mode), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                dll_dir, gen = root / "DLL work", root / "gen"
+                dll_dir.mkdir()
+                gen.mkdir()
+                stale = [dll_dir / name for name in ("lift.done", "jumptable_seeds.json", "seeds_all.json",
+                                                     "catalog.json", "catalog_reachable.json")]
+                stale.append(gen / "lw.done")
+                preserved = [dll_dir / fo2build.DLL_NAME, dll_dir / "reloc_seeds.json", gen / "recomp_0000.c"]
+                for path in stale + preserved:
+                    path.write_text("test data")
+                stamp = dll_dir / "catalog.mode"
+                if previous:
+                    stamp.write_text(previous + "\n")
+                subprocess.run(["bash", "-euc", 'source "$1"; invalidate_dll_catalog_on_mode_change "$2" "$3" "$4"',
+                                "mode-test", helper, dll_dir, gen, mode], check=True, timeout=30)
+                self.assertEqual([path.exists() for path in [*stale, stamp]], [previous == mode] * (len(stale) + 1))
+                self.assertTrue(all(path.exists() for path in preserved))
+
 
 class DryRunKitTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("git") and shutil.which("patch"), "requires git and patch to assemble a kit")
@@ -452,7 +502,7 @@ class DryRunKitTests(unittest.TestCase):
                     project_line = next(line for line in (root / "tools/recomp" / name).read_bytes().splitlines()
                                         if line.startswith(b"0x"))
                     self.assertIn(project_line, kit.read(f"external/flatout2-portmaster/config/{name}").splitlines())
-                self.assertTrue({"tools/recomp/lift_patches.py", "tools/recomp/lift-patches.txt",
+                self.assertTrue({"tools/recomp/dll_catalog.py", "tools/recomp/lift_patches.py", "tools/recomp/lift-patches.txt",
                                  "tools/release/fo2build.py"}.issubset(kit.namelist()))
 
 

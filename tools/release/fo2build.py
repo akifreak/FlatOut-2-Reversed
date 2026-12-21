@@ -39,6 +39,8 @@ EXE_MD5 = "1f8cae2b47276ca134750ba438aa35ca"
 EXE_NAME = "FlatOut2.exe"
 DLL_NAME = "d3dx9_30.dll"
 DLL_BASE = "0x00A00000"
+DLL_CATALOG_ALGORITHM = "cached"
+DLL_CATALOG_SCRIPT = "tools/recomp/dll_catalog.py"
 ARCH_FLAGS = "-march=x86-64-v2"
 OPT = "-O2"
 HOST_OPT = ["-O2", "-g", "-DNDEBUG", "-fno-strict-aliasing", "-ffp-contract=off", "-ffunction-sections", ARCH_FLAGS]
@@ -627,6 +629,8 @@ def lift_key(ctx, game_files):
     key.add_tree("pcrecomp", ctx.tool("external/pcrecomp"))
     key.add_tree("portmaster/scripts", ctx.tool("external/flatout2-portmaster/scripts"))
     key.add_tree("portmaster/config", ctx.tool("external/flatout2-portmaster/config"))
+    key.add_file(DLL_CATALOG_SCRIPT, ctx.tool(DLL_CATALOG_SCRIPT))
+    key.add_text("dll catalog algorithm", DLL_CATALOG_ALGORITHM)
     key.add_file("recomp/lift_patches.py", ctx.tool("tools/recomp/lift_patches.py"))
     key.add_file("recomp/lift-patches.txt", ctx.tool("tools/recomp/lift-patches.txt"))
     key.add_text("capstone", package_version("capstone"))
@@ -714,8 +718,7 @@ def lift_dll_catalog(ctx, game_files):
     original, dll = work / "d3dx9_30.orig.dll", work / DLL_NAME
     shutil.copyfile(game_files["dll"], original)
     ctx.py(scripts / "prepare_module.py", original, DLL_BASE, dll, work / "reloc_seeds.json", log="lift-dll.log")
-    lift_catalog_passes(ctx, dll, work, "lift-dll.log")
-    ctx.py(scripts / "reachable_filter.py", exe, dll, work / "catalog.json", work / "catalog_reachable.json",
+    ctx.py(ctx.tool(DLL_CATALOG_SCRIPT), exe, dll, work, "--portmaster", scripts.parent,
            log="lift-dll.log")
 
 
@@ -749,7 +752,7 @@ def lift_headers(ctx, game_files):
 LIFT_FUNCTIONS = {"exe-catalog": lift_exe_catalog, "exe-lift": lift_exe_lift, "dll-catalog": lift_dll_catalog,
                   "dll-lift": lift_dll_lift, "lw": lift_lw, "headers": lift_headers}
 LIFT_TEXT = {"exe-catalog": "FlatOut2.exe: seeds and catalog", "exe-lift": "FlatOut2.exe: lift and lift patches",
-             "dll-catalog": "d3dx9_30.dll: relocate, seeds, catalog, reachable filter",
+             "dll-catalog": f"{DLL_NAME}: relocate, {DLL_CATALOG_ALGORITHM} catalog and reachable filter",
              "dll-lift": "d3dx9_30.dll: lift", "lw": "x87 window annotations", "headers": "exe profile and text tables"}
 
 
@@ -757,7 +760,7 @@ def run_lift(ctx, game_files):
     key = lift_key(ctx, game_files)
     progress = ctx.progress
     if ctx.state.is_done("lift", key) and lift_outputs_present(ctx):
-        progress.emit("lift", 100, f"up to date (key {key[:12]})")
+        progress.emit("lift", 100, f"up to date (key {key[:12]}; DLL catalog: {DLL_CATALOG_ALGORITHM})")
         return key
     ctx.state.invalidate("lift")       # from here on an interrupted run is not "done"
     steps = Steps(ctx.work / "state/lift-steps", key, LIFT_STEPS)
@@ -1040,11 +1043,11 @@ DRY_RUN = (
                           "the archives they list (index only)"),
     ("validate", "writes", "nothing"),
     ("lift", "reads", "<game>/FlatOut2.exe, <game>/d3dx9_30.dll, <kit>/external/pcrecomp, "
-                      "<kit>/external/flatout2-portmaster/{scripts,config}, <kit>/tools/recomp/lift_patches.py and "
-                      "lift-patches.txt"),
+                      "<kit>/external/flatout2-portmaster/{scripts,config}, <kit>/tools/recomp/{dll_catalog.py,"
+                      "lift_patches.py,lift-patches.txt}"),
     ("lift", "writes", "<work>/build/{lift,lift_d3dx,gen,include}, <work>/state/lift.json, <work>/logs/lift-*.log; "
-                       "key: both binaries, lifter, scripts and config, lift patches, capstone/pefile versions, "
-                       "the lift orchestration"),
+                       "key: both binaries, lifter, scripts and config, lift patches, DLL catalog algorithm, "
+                       "capstone/pefile versions, the lift orchestration"),
     ("compile", "reads", "<work>/build/{gen,include}, <kit>/{CMakeLists.txt,cmake,src,tools/recomp,deps,"
                          "external/imgui,external/flatout2-portmaster/{runtime,third_party}}, the compilers"),
     ("compile", "writes", "<work>/build/{src,cmake/guest,cmake/host}, <work>/state/compile.json; key: lift key, "
