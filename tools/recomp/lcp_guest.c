@@ -80,7 +80,7 @@ void __wrap_sub_005739C0(void)
  * stack ends at that point. The swap saves and leaves the registers, but its
  * stack slots show them. */
 typedef struct {
-    uint32_t sp, ebx, esi, edi, edx;
+    uint32_t sp, ebx, esi, edi, edx, ebp;
 } SwapCall;
 
 static void hook_swap(void *context, uint32_t lcp, int32_t first, int32_t second)
@@ -93,6 +93,7 @@ static void hook_swap(void *context, uint32_t lcp, int32_t first, int32_t second
     g_esi = call->esi;
     g_edi = call->edi;
     g_edx = call->edx;
+    g_ebp = call->ebp;
     g_ecx = (uint32_t)first;
     g_eax = (uint32_t)second;
     __wrap_sub_005739C0();
@@ -110,7 +111,7 @@ void __wrap_sub_00573B80(void)
     MEM32(entry - 8) = esi;
     MEM32(entry - 12) = edi;
     MEM32(entry - 16) = lcp;
-    SwapCall call = {entry - 12, lcp, esi, edi, MEM32(lcp + FO2_LCP_D)};
+    SwapCall call = {entry - 12, lcp, esi, edi, MEM32(lcp + FO2_LCP_D), g_ebp};
     if (nc == 1) {
         call.esi = MEM32(lcp + FO2_LCP_A);
         call.edi = MEM32(lcp + FO2_LCP_DELL);
@@ -214,4 +215,76 @@ void __wrap_sub_00573F50(void)
     g_edi = edi;
     g_ebp = ebp;
     g_esp = entry + 4;
+}
+
+/* Both calls of 0x00573C90 and 0x00573EB0 find the registers in different states. */
+typedef struct {
+    SolveCall solve;
+    SwapCall swap;
+} MoveCall;
+
+static void move_solve_l1(void *context, uint32_t l, uint32_t b, int32_t n)
+{
+    hook_solve_l1(&((MoveCall *)context)->solve, l, b, n);
+}
+
+static void move_swap(void *context, uint32_t lcp, int32_t first, int32_t second)
+{
+    hook_swap(&((MoveCall *)context)->swap, lcp, first, second);
+}
+
+/* 0x00573C90 takes the object in esi and the index on the stack. It makes
+ * room for 0x1C bytes of locals below the return address before it saves
+ * ebx, ebp and edi. The locals hold the offsets between the arrays for its
+ * loop of four entries. */
+void __wrap_sub_00573C90(void)
+{
+    const uint32_t entry = g_esp, lcp = g_esi, index = MEM32(entry + 4);
+    const uint32_t ebx = g_ebx, ebp = g_ebp, edi = g_edi;
+    const int32_t nc = (int32_t)MEM32(lcp + FO2_LCP_NC);
+    const uint32_t nn = MEM32(lcp + FO2_LCP_NN);
+    const uint32_t locals = entry - 0x1c;
+    MoveCall call = {{locals - 12, lcp, ebx, ebp, edi, 0}, {locals, ebx, lcp, edi, MEM32(lcp + FO2_LCP_D), ebp}};
+    if (nc > 0) {
+        MEM32(locals - 4) = ebx;
+        MEM32(locals - 8) = ebp;
+        MEM32(locals - 12) = edi;
+        const uint32_t dell = MEM32(lcp + FO2_LCP_DELL), ell = MEM32(lcp + FO2_LCP_ELL),
+                       d = MEM32(lcp + FO2_LCP_D), c = MEM32(lcp + FO2_LCP_C);
+        const uint32_t target = MEM32(lcp + FO2_LCP_L) + 32 * (uint32_t)nc;
+        const int32_t nub = (int32_t)MEM32(lcp + FO2_LCP_NUB);
+        const uint32_t a_row = MEM32(lcp + FO2_LCP_A) + 32 * index;
+        call.solve.ebp = (uint32_t)nc;
+        call.solve.edi = (uint32_t)nub;
+        if (nub < nc) {
+            call.solve.ebx = c - dell;
+            call.solve.edi = MEM32(a_row + 4 * MEM32(c + 4 * (uint32_t)(nc - 1)));
+        } else if (nub > 0) {
+            call.solve.ebx = 0;
+        }
+        /* The locals, in the order the game stores them; the last values count. */
+        const uint32_t blocks = nc >= 4 ? ((uint32_t)nc - 4) / 4 + 1 : 0;
+        MEM32(entry - 4) = target;
+        MEM32(entry - 0x18) = 4 * blocks;
+        if (blocks) {
+            MEM32(entry - 0x1c) = d + 0x10 * blocks;
+            MEM32(entry - 0x10) = d - ell;
+            MEM32(entry - 0xc) = target - ell;
+            MEM32(entry - 0x14) = dell - ell;
+            MEM32(entry - 8) = target - dell;
+        }
+    }
+    const Fo2LcpHooks hooks = {move_solve_l1, 0, 0, move_swap, &call};
+    fo2_lcp_move_to_c(guest_base(), lcp, (int32_t)index, &hooks);
+    g_eax = (uint32_t)nc + 1;
+    g_ecx = nn - 1;
+    g_flag_k = FK_ADD;
+    g_flag_a = locals;
+    g_flag_b = 0x1c;
+    g_flag_cf = 0;
+    g_ebx = ebx;
+    g_ebp = ebp;
+    g_edi = edi;
+    g_esi = lcp;
+    g_esp = entry + 8;
 }

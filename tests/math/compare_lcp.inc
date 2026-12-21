@@ -162,9 +162,21 @@ static void compare_lcp_row(int n, const float left[16], const float right[16])
     check_adapter("lcp row", n, sub_00573F50, __wrap_sub_00573F50, LCP_OBJECT, LCP_SIZE);
 }
 
+/* 0x00573C90 */
+static void compare_lcp_move_to_c(int n, const float left[16], const float right[16])
+{
+    uint32_t state = 0x4f5e6d7 + (uint32_t)n * 2654435761u;
+    unsigned clamped, index;
+    lcp_start(n, left, right, &state, &clamped, &index);
+    g_esi = LCP_OBJECT;
+    MEM32(STACK + 4) = index;
+    check_adapter("lcp move to c", n, sub_00573C90, __wrap_sub_00573C90, LCP_OBJECT, LCP_SIZE);
+}
+
 static void compare_lcp(int n, const float left[16], const float right[16])
 {
     compare_lcp_swap(n, left, right);
     compare_lcp_add(n, left, right);
     compare_lcp_row(n, left, right);
+    compare_lcp_move_to_c(n, left, right);
 }
