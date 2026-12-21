@@ -90,15 +90,12 @@ jobs:
             ${{ runner.temp }}/kit-stage/logs/*.log
       - name: Assemble and verify the release archive
         run: python tools/release/make_kit.py "$PLATFORM" --stage "$RUNNER_TEMP/kit-stage" --out kit-assets
-      - name: Compile the standalone sources from the Linux kit
+      - name: Exercise the unpacked Linux kit
         if: matrix.platform == 'linux-x64'
         run: |
-          unpacked=$(mktemp -d "$RUNNER_TEMP/fo2-kit-smoke.XXXXXXXX")
+          unpacked=$(mktemp -d "$RUNNER_TEMP/fo2 kit é.XXXXXXXX")
           tar --zstd -xf kit-assets/fo2-kit-linux-x64.tar.zst -C "$unpacked"
-          cmake="$unpacked/tools/cmake/bin/cmake"
-          "$cmake" -S "$unpacked" -B "$unpacked/readable-obj" -G Ninja \
-            "-DCMAKE_MAKE_PROGRAM=$unpacked/tools/ninja/ninja" -DFO2_BUILD_TESTS=OFF
-          "$cmake" --build "$unpacked/readable-obj"
+          python tools/release/kit_selftest.py "$unpacked"
       - uses: actions/upload-artifact@v4
         with:
           name: kit-${{ matrix.platform }}
@@ -110,6 +107,31 @@ jobs:
             kit-assets/fo2-kit-*-LICENSES.txt
             kit-assets/ffmpeg-*.tar.xz
             kit-assets/ffmpeg-*-config.txt
+
+  win-dry-run:
+    needs: kit
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: kit-win-x64
+          path: ${{ runner.temp }}/kit-assets
+      - name: Exercise the unpacked Windows kit
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'kit-assets/fo2-kit-win-x64.zip'
+          $kit = Join-Path $env:RUNNER_TEMP 'fo2 kit é'
+          Expand-Archive -LiteralPath $archive -DestinationPath $kit
+          $python = Join-Path $kit 'tools/python/python.exe'
+          & $python -I -X utf8 tools/release/kit_selftest.py $kit
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   prune:
     if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
