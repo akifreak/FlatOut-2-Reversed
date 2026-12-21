@@ -1,0 +1,183 @@
+name: Experimental release kits
+
+"on":
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '39 3 * * *'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  kit:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux-x64, win-x64]
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch the kit's source inputs
+        run: |
+          git submodule update --init -- external/pcrecomp external/flatout2-portmaster external/dxvk external/imgui
+          git -C external/dxvk submodule update --init -- include/native/directx include/vulkan include/spirv \
+            subprojects/libdisplay-info subprojects/dxbc-spirv
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang ninja-build cmake pkgconf rsync zstd hwdata fonts-dejavu-core \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev libudev-dev libdbus-1-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev \
+            libxkbcommon-dev libwayland-dev wayland-protocols
+          python -m pip install meson==1.10.2
+          if [[ $PLATFORM == win-x64 ]]; then
+            sudo apt-get install -y gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64
+            rustup target add x86_64-pc-windows-gnu
+          fi
+      - name: Test the kit checker
+        run: python -m unittest -v
+      - name: Build and collect the platform dependencies
+        run: bash tools/release/stage_deps.sh "$PLATFORM" "$RUNNER_TEMP/kit-stage" kit-assets
+      - name: Assemble and verify the release archive
+        run: python tools/release/make_kit.py "$PLATFORM" --stage "$RUNNER_TEMP/kit-stage" --out kit-assets
+      - name: Compile the standalone sources from the Linux kit
+        if: matrix.platform == 'linux-x64'
+        run: |
+          unpacked=$(mktemp -d "$RUNNER_TEMP/fo2-kit-smoke.XXXXXXXX")
+          tar --zstd -xf kit-assets/fo2-kit-linux-x64.tar.zst -C "$unpacked"
+          cmake="$unpacked/tools/cmake/bin/cmake"
+          "$cmake" -S "$unpacked" -B "$unpacked/readable-obj" -G Ninja \
+            "-DCMAKE_MAKE_PROGRAM=$unpacked/tools/ninja/ninja" -DFO2_BUILD_TESTS=OFF
+          "$cmake" --build "$unpacked/readable-obj"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kit-${{ matrix.platform }}
+          if-no-files-found: error
+          path: |
+            kit-assets/fo2-kit-*.tar.zst
+            kit-assets/fo2-kit-*.zip
+            kit-assets/fo2-kit-*-manifest.json
+            kit-assets/fo2-kit-*-LICENSES.txt
+            kit-assets/ffmpeg-*.tar.xz
+            kit-assets/ffmpeg-*-config.txt
+
+  prune:
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs:
+      candidates: ${{ steps.find.outputs.candidates }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Find published nightlies older than 14 days
+        id: find
+        run: |
+          candidates=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -c '[.[][] | select(.prerelease and (.draft | not) and (.published_at != null)
+               and (.tag_name | test("^nightly-[0-9]{8}-[0-9a-f]{7,40}$"))
+               and ((.published_at | fromdateiso8601) < (now - 14 * 86400))) | .tag_name]')
+          echo "candidates=$candidates" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: [kit, prune]
+    if: >-
+      always() && github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'push' && needs.kit.result == 'success') ||
+       (github.event_name == 'schedule' && needs.prune.result == 'success' && needs.prune.outputs.candidates != '[]'))
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: experimental-nightly-write
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Check whether today's nightly already exists
+        id: nightly
+        if: github.event_name == 'push'
+        run: |
+          day=$(date -u +%Y%m%d)
+          existing=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -r --arg prefix "nightly-$day-" 'any(.[][]; .tag_name | startswith($prefix))')
+          echo "existing=$existing" >> "$GITHUB_OUTPUT"
+          echo "tag=nightly-$day-${GITHUB_SHA:0:12}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.nightly.outputs.existing == 'false'
+        with:
+          persist-credentials: false
+          submodules: false
+      - name: Require completed licence review
+        if: steps.nightly.outputs.existing == 'false'
+        run: |
+          grep -Fx 'Publication status: cleared' docs/release.md
+      - uses: actions/download-artifact@v4
+        if: steps.nightly.outputs.existing == 'false'
+        with:
+          pattern: kit-*
+          merge-multiple: true
+          path: kit-assets
+      - name: Verify and publish the nightly
+        if: steps.nightly.outputs.existing == 'false'
+        env:
+          TAG: ${{ steps.nightly.outputs.tag }}
+        working-directory: kit-assets
+        run: |
+          shopt -s nullglob
+          ffmpeg_source=(ffmpeg-*.tar.xz)
+          test "${#ffmpeg_source[@]}" -eq 1
+          files=(
+            fo2-kit-linux-x64.tar.zst fo2-kit-win-x64.zip
+            fo2-kit-linux-x64-manifest.json fo2-kit-win-x64-manifest.json
+            fo2-kit-linux-x64-LICENSES.txt fo2-kit-win-x64-LICENSES.txt
+            "${ffmpeg_source[0]}" ffmpeg-linux-x64-config.txt ffmpeg-win-x64-config.txt
+          )
+          python3 ../tools/release/check_kit.py fo2-kit-linux-x64.tar.zst
+          python3 ../tools/release/check_kit.py fo2-kit-win-x64.zip
+          for platform in linux-x64 win-x64; do
+            jq -e --arg sha "$GITHUB_SHA" --arg platform "$platform" \
+              '.git_commit == $sha and .platform == $platform and (.dry_run == false)' \
+              "fo2-kit-$platform-manifest.json"
+          done
+          tar --zstd -xOf fo2-kit-linux-x64.tar.zst manifest.json | cmp - fo2-kit-linux-x64-manifest.json
+          tar --zstd -xOf fo2-kit-linux-x64.tar.zst LICENSES.txt | cmp - fo2-kit-linux-x64-LICENSES.txt
+          unzip -p fo2-kit-win-x64.zip manifest.json | cmp - fo2-kit-win-x64-manifest.json
+          unzip -p fo2-kit-win-x64.zip LICENSES.txt | cmp - fo2-kit-win-x64-LICENSES.txt
+          sha256sum "${files[@]}" > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          gh release create "$TAG" "${files[@]}" SHA256SUMS --target "$GITHUB_SHA" \
+            --title "$TAG" --notes "Experimental game-free kits built from $GITHUB_SHA." \
+            --prerelease --draft
+          gh release edit "$TAG" --draft=false
+      - name: Remove eligible nightlies and their tags
+        if: github.event_name == 'schedule'
+        env:
+          CANDIDATES: ${{ needs.prune.outputs.candidates }}
+        run: |
+          # Recheck the read-only job's candidates before deleting anything.
+          for tag in $(jq -r '.[]' <<< "$CANDIDATES"); do
+            [[ $tag =~ ^nightly-[0-9]{8}-[0-9a-f]{7,40}$ ]] || exit 1
+            release=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag")
+            if jq -e '.prerelease and (.draft | not) and (.published_at != null)
+                and ((.published_at | fromdateiso8601) < (now - 14 * 86400))' <<< "$release" >/dev/null; then
+              gh release delete "$tag" --yes --cleanup-tag
+            fi
+          done
