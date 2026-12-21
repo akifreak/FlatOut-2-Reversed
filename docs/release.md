@@ -218,3 +218,6 @@ Owner's answers (2026-12-21):
 - Bundled binary dependency notices: accepted as `LICENSES.txt` has them.
 - DejaVu: the atlas (`runtime/d3d9_gles/vkbd_font.h`) is not Android-only. `as2_imports.inc` includes it for the
   game's text drawing on the PC build too, so it ships in the kit and the notice stays.
+- Decision (owner, 2026-12-21): treat `lift-patches.txt` as MPL-covered. Still to do before publication: keep the file
+  under MPL-2.0 with its notice in the kit and the repository, and name where its source is offered.
+- Decision: the DejaVu notice stays in the kit (confirmed by the owner).
