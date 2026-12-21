@@ -1,0 +1,122 @@
+# Experimental release kits (format 1)
+
+A kit is a flat-root archive, `fo2-kit-linux-x64.tar.zst` or
+`fo2-kit-win-x64.zip`. Extract each kit into its own writable directory. CI
+never needs a copy of the game. A source-only local dry run has the same
+layout but omits the CI-built dependencies; it cannot build the game.
+
+## Layout
+
+| Path relative to kit root | Origin and purpose |
+|---|---|
+| `manifest.json` | Kit identity and payload checksums, described below. |
+| `LICENSES.txt` | Project and third-party notices from the distribution inputs. |
+| `CMakeLists.txt`, `cmake/`, `src/` | This checkout's host and guest CMake projects and readable C and headers. |
+| `tools/recomp/*_guest.c`, `tools/recomp/include/`, `tools/recomp/readable_targets.sh`, `tools/recomp/readable_guest.py` | Adapters, shared headers and registration/filter logic. The registry's `.sh` file is data for CMake. |
+| `tools/recomp/dxvk/`, `tools/recomp/win64/` | Project DXVK glue and Windows compatibility source/headers. |
+| `tools/recomp/lift_patches.py`, `tools/recomp/lift-patches.txt` | Apply the instruction rewrites to the player's lift. |
+| `tools/recomp/data/make_recomp_archive.py`, `tools/recomp/data/fo2recomp/fo2recomp.bfs` | Archive-generation script and the checked-in CC0 pad-icon archive. |
+| `tools/release/fo2build.py` | Player-side entry point, supplied by WP E2. |
+| `external/flatout2-portmaster/{scripts,config}/` | Portmaster Python lift drivers, including `scripts/lw/` and the two header generators. `config/hooks.txt` and `config/skippable.txt` already include the project's additions. |
+| `external/flatout2-portmaster/runtime/` | Runtime source after applying the runtime patches in CI. The two generated headers and unused GLES/SDL2 SDK files are omitted. Stage this tree at `build/src/runtime` in the player's workspace. |
+| `external/pcrecomp/` | The Python x86 lifter modules and guest ABI headers, with all pcrecomp patches applied in CI. Set `PCRECOMP` to this directory when invoking the portmaster scripts. |
+| `external/imgui/` | Dear ImGui core and its D3D9 backend from the pinned submodule. |
+| `deps/sdl3/include/SDL3/`, `deps/ffmpeg/include/{libavcodec,libavutil}/` | Headers matching the CI-built shared libraries. |
+| `tools/cmake/`, `tools/ninja/` | Upstream CMake distribution in its normal layout and Ninja executable and notice. |
+| `tools/bfstool/target/release/bfstool-cli` (Linux), `tools/bfstool/target/windows/release/bfstool-cli.exe` (Windows) | Binary built from the vendored Rust crate, at the exact path the archive script expects. |
+
+Platform-specific paths:
+
+| Linux x64 | Windows x64 |
+|---|---|
+| `deps/sdl3/lib/libSDL3.so` and `libSDL3.so.0` | `deps/sdl3/lib/libSDL3.dll.a` and `deps/sdl3/bin/SDL3.dll` |
+| `deps/ffmpeg/lib/libavcodec.so.62` and `libavutil.so.60` | `deps/ffmpeg/bin/avcodec-62.dll` and `avutil-60.dll` |
+| `deps/dxvk/include/dxvk/` and `deps/dxvk/lib/libdxvk_d3d9.so` | `deps/dxvk/bin/d3d9.dll` and `dxgi.dll` |
+| `tools/cmake/bin/cmake`, `tools/ninja/ninja` | `tools/cmake/bin/cmake.exe`, `tools/ninja/ninja.exe` |
+| System Clang/Clang++, Python with capstone and pefile, and Vulkan driver; Ubuntu 24.04 glibc baseline | `tools/llvm-mingw/bin/` (native Windows toolchain, including sysroot), `tools/python/python.exe` (embeddable CPython with capstone, its DLL, and pefile beside it) |
+
+CI builds patched DXVK from `external/dxvk` and `tools/recomp/dxvk-patches`,
+SDL3, the VP3-only shared FFmpeg and bfstool-cli. It stages the upstream tool
+distributions for CMake, Ninja, and (Windows only) llvm-mingw and Python. The
+Linux DXVK build can use pkg-config pointing at the CI-built SDL3; there is
+no pkg-config requirement for the kit's player-side build.
+
+## Player build
+
+1. Validate the original `FlatOut2.exe` (2.1.0.9, MD5
+   `1f8cae2b47276ca134750ba438aa35ca`), `d3dx9_30.dll` and the game archives
+   from `filesystem` and optional `patch`. Check that every listed archive
+   exists and that the required menus and language files can be read. An
+   incomplete install is an error, including when there are no archives:
+   do not select the archive script's icons-only fallback.
+2. Follow `lift.sh`'s seed/catalog passes for the EXE and relocated DLL,
+   filter the DLL to reachable functions, lift both and apply the lift
+   patches and double-precision x87 local-window annotations. Skip
+   Ghidra entirely. Generate `build/gen/nfs_lw.h` and
+   `build/include/fo2_lift_patches.h`; use portmaster's
+   `scripts/make_exe_profile.py` and `scripts/make_text_tables.py` for
+   `build/include/fo2_exe_profile.h` and `fo2_text_tables.h`.
+3. Use `cmake/guest` with Ninja, writing `guest-options.txt` in the guest
+   binary directory from the matching platform's `build_guest` flags.
+   The guest project needs the local `build/gen/*recomp_*.c`, including the
+   DLL, dispatch and import units; its Python filter removes originals of
+   registered readable functions. Read its `guest-objects.txt` and copy it to
+   the host binary directory. There is no need to run `guest-objects.sh`.
+4. Configure the root host project with `FO2_BUILD_TESTS=OFF`,
+   `FO2_BUILD_RUNTIME=ON`, `FO2_LINK_HOST=ON`, and `FO2_KIT_DEPS` set to the
+   absolute `deps` path. `Runtime.cmake` requires the patched runtime at
+   `build/src/runtime` and the generated headers at `build/include`; it
+   compiles against the installed headers and `HostLink.cmake` links the
+   authoritative guest object list. On Linux this uses the kit's SDL3 and
+   DXVK, and loads the kit's FFmpeg at runtime. On Windows put the SDL3,
+   DXVK and FFmpeg DLLs beside `FlatOut2.exe`. Make the Linux SDL3 and DXVK
+   libraries visible to the dynamic loader.
+5. Use `tools/recomp/data/make_recomp_archive.py` to generate the game's
+   `fo2recomp/fo2recomp.bfs` beside the result, in a directory separate from
+   the input install. Only the player's builder reads the original archives.
+
+`build.sh` and `build-win64.sh` check local lift headers before doing
+anything, prepare/patch the runtime, run shell or CMake guest compiles,
+prepare dependencies, compile/link the host, then package the game archive.
+CI does not run either script: it prepares the runtime and dependencies
+independently, and keeps no `build/` paths in the kit. `build/lift` and
+`build/lift_d3dx` analysis, `build/gen`, `build/include` and compiled game
+objects are all generated locally. No game, Git, Bash, patch tool or Rust
+compiler is fetched by the player-side builder.
+
+Use a content-addressed lift key covering both original binaries, patched
+pcrecomp, effective portmaster config, all lift scripts (including the
+builder's lift orchestration), Python decoder dependency versions, and the
+lift patch data and implementation. Hash relative input names and bytes
+unambiguously. Publish completion atomically after all lift outputs are
+present; an interrupted run must not count as complete. Compile and archive
+stages have their own keys.
+
+## Manifest and publication
+
+UTF-8 JSON with `kit_version` (integer format version, currently `1`),
+`git_commit` (full commit ID), `platform` (`linux-x64` or `win-x64`),
+`dry_run` (boolean) and `files` (object mapping each regular payload path
+to its lowercase hex SHA-256). Paths are root-relative with `/` separators.
+`manifest.json` does not hash itself. The external per-platform manifest
+is byte-for-byte identical; `SHA256SUMS` also covers the complete archives.
+
+A main push may create one published nightly per UTC day. The archives,
+manifests, licence notices and the exact FFmpeg source tarball with both
+platforms' configure settings are release assets. Once published a nightly
+is left unchanged until the 14-day pruning job removes it.
+
+## Open licence questions
+
+- `tools/recomp/lift-patches.txt` credits Chloe's FlatOut2AILimitAdjuster
+  (MPL-2.0) for its address map. Addresses independently checked against the
+  game are facts, but checking them does not establish that the patch file
+  contains no copied MPL-covered expression. Confirm provenance before
+  shipping; if it is a covered file, preserve MPL notices and offer that
+  file's corresponding source under MPL-2.0. The kit includes the patch
+  input as editable text.
+- Audit the bundled binary dependency notices, including transitive Rust
+  crates in bfstool, DXVK's nested submodules and the exact llvm-mingw
+  component notices. See each staged distribution's notices and the
+  portmaster SDK and Vorbis notices; missing or uncertain coverage blocks
+  publication.
