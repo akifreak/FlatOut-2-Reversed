@@ -1,6 +1,7 @@
 #include "physics/sweep.h"
 
 #include <assert.h>
+#include <math.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
@@ -173,8 +174,30 @@ static void check_moves(void)
     assert(events.adds == 0 && events.removes == 0 && !move.has_mask);
 }
 
+static double nearest(double value) { return nearbyint(value); }
+
+static void check_set_bounds(void)
+{
+    static _Alignas(16) unsigned char arena[0x200];
+    Fo2PairStorage storage = {arena, NULL};
+    Fo2SweepProxy *box = (Fo2SweepProxy *)(arena + 0x80);
+    box->bounds[0][0] = 100;
+    box->bounds[2][0] = -100;
+    const float bounds[6] = {0.5f, 1.0f, -0.25f, 0.125f, 0.5f, 0.0625f};
+    Fo2EndpointStep steps[4];
+    fo2_sweep_set_bounds(storage, 0x80, bounds, nearest, steps);
+    assert(box->bounds[0][0] == 512 && box->bounds[0][1] == 128 && box->bounds[1][0] == 1024);
+    assert(box->bounds[2][0] == -256 && box->bounds[2][1] == 64 && box->bounds[1][1] == 512);
+    /* X moved up: the upper endpoint goes first. Z moved down: the lower one. */
+    assert(steps[0].upper && steps[0].position == 640 && steps[0].endpoint == 0x10);
+    assert(!steps[1].upper && steps[1].position == 384 && steps[1].axis == 0);
+    assert(!steps[2].upper && steps[2].position == -320 && steps[2].endpoint == 0x20);
+    assert(steps[3].upper && steps[3].position == -192 && steps[3].endpoint == 0x30);
+}
+
 int main(void)
 {
+    check_set_bounds();
     check_moves();
     check_bounds();
     check_pairs();

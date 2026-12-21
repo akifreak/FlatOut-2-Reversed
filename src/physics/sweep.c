@@ -487,6 +487,34 @@ Fo2EndpointMove fo2_sweep_move_upper(Fo2PairStorage storage, uint32_t axis, uint
     return move;
 }
 
+void fo2_sweep_set_bounds(Fo2PairStorage storage, uint32_t box, const float bounds[6],
+                          Fo2SweepRound round_value, Fo2EndpointStep steps[4])
+{
+    Fo2SweepProxy *proxy_box = proxy(storage, box);
+    const int32_t old_center[3] = {proxy_box->bounds[0][0], proxy_box->bounds[1][0],
+                                   proxy_box->bounds[2][0]};
+    for (int i = 0; i < 3; ++i) {
+        proxy_box->bounds[i][0] = (int32_t)(int64_t)round_value(bounds[i] * 1024.0);
+    }
+    for (int i = 0; i < 3; ++i)
+        proxy_box->bounds[i][1] = (int32_t)(int64_t)round_value(bounds[3 + i] * 1024.0);
+    unsigned count = 0;
+    for (unsigned axis = 0; axis < 2; ++axis) {
+        const int index = axis ? 2 : 0;
+        const int32_t center = proxy_box->bounds[index][0], half = proxy_box->bounds[index][1];
+        const Fo2EndpointStep lower = {axis * 0x20u, false, axis, (int32_t)((uint32_t)center - half)};
+        const Fo2EndpointStep upper = {axis * 0x20u + 0x10u, true, axis,
+                                       (int32_t)((uint32_t)half + center)};
+        if (center < old_center[index]) {
+            steps[count++] = lower;
+            steps[count++] = upper;
+        } else {
+            steps[count++] = upper;
+            steps[count++] = lower;
+        }
+    }
+}
+
 /* Pair teardown in 0x0056E7F0. The retiring box needs no intermediate
  * repairs. Walk its old chain, unlinking only the surviving partners. */
 void fo2_sweep_clear_pairs(Fo2PairStorage storage, uint32_t address)

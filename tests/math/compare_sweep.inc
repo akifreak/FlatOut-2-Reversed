@@ -196,11 +196,45 @@ static void compare_sweep_moves(int n, const float left[16], const float right[1
     }
 }
 
+/* Give a box new bounds, near its old ones and far from them, with every
+ * rounding mode. The moves inside run the lifted pair routines. */
+static void compare_sweep_bounds(int n, const float left[16], const float right[16])
+{
+    {
+        const unsigned i = (unsigned)n % 5;
+        uint32_t box[5], state;
+        build_sweep_scene(n, box, &state);
+        state += (uint32_t)n * 131u;
+        float bounds[6];
+        for (unsigned k = 0; k < 3; ++k) {
+            const int32_t center = (int32_t)MEM32(box[i] + 0x40 + (k == 2 ? 16 : k * 8));
+            bounds[k] = ((float)center + (int32_t)(scene_random(&state) % 17) - 8) / 1024.0f;
+            bounds[3 + k] = (float)(scene_random(&state) % 7) / 1024.0f + 0.25f / 1024.0f;
+        }
+        memcpy(memory + LEFT, bounds, sizeof bounds);
+        reset_guest(left, right);
+        memcpy(memory + LEFT, bounds, sizeof bounds);
+        g_fpu_cw = (n % 4) << 10;
+        g_eax = LEFT;
+        g_ecx = box[i];
+        g_ebx = 0x13572468;
+        g_ebp = 0x76543210;
+        g_esi = 0x12345678;
+        g_edi = 0x9abcdef0;
+        g_edx = 0x0badf00d;
+        memset(memory + STACK - 200, 0x5a, 200);
+        MEM32(STACK + 4) = GRID;
+        check_adapter("move sweep box", n, sub_0056E8F0, __wrap_sub_0056E8F0,
+                      GRID, BLOCK_END - GRID);
+    }
+}
+
 static void compare_sweep_pairs(int n, const float left[16], const float right[16])
 {
     uint32_t box[5];
     compare_sweep_add_pair(n, left, right);
     compare_sweep_moves(n, left, right);
+    compare_sweep_bounds(n, left, right);
     build_pairs(n, box);
 
     reset_guest(left, right);

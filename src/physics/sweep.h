@@ -110,6 +110,23 @@ Fo2EndpointMove fo2_sweep_move_lower(Fo2PairStorage storage, uint32_t grid, uint
 Fo2EndpointMove fo2_sweep_move_upper(Fo2PairStorage storage, uint32_t axis, uint32_t endpoint,
                                      int32_t position, Fo2PairEvents events);
 
+/* Allow the runtime to supply the active floating-point rounding mode. */
+typedef double (*Fo2SweepRound)(double);
+
+/* 0x0056E8F0: a box takes new bounds (center XYZ, then half extents XYZ, in
+ * meters). Its four endpoints follow, one axis after the other. An endpoint
+ * moves lower side first when the center went down and upper side first
+ * otherwise, so that the box never passes through itself. */
+typedef struct {
+    uint32_t endpoint;  /* offset from the box */
+    bool upper;
+    uint32_t axis;
+    int32_t position;
+} Fo2EndpointStep;
+
+void fo2_sweep_set_bounds(Fo2PairStorage storage, uint32_t box, const float bounds[6],
+                          Fo2SweepRound round_value, Fo2EndpointStep steps[4]);
+
 typedef struct Fo2SweepNode {
     int32_t position;
     struct Fo2SweepNode *prev, *next;
@@ -130,7 +147,6 @@ typedef struct {
  * Use finite scene coordinates and a positive half span within the signed
  * 32-bit fixed-point range, with default round-to-nearest arithmetic. */
 /* Allow the runtime to supply the active floating-point rounding mode. */
-typedef double (*Fo2SweepRound)(double);
 void fo2_sweep_init_rounded(Fo2Sweep *grid, Fo2SweepRound round_value);
 void fo2_sweep_reset_rounded(Fo2Sweep *grid, float half_span, Fo2SweepRound round_value);
 typedef struct {

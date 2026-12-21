@@ -542,6 +542,103 @@ void __wrap_sub_0056EE30(void)
     g_esp = sp + 20;
 }
 
+/* Both nested moves run with the stack of the calls in 0x0056E8F0. The axis
+ * argument was pushed before the branch and is shared by both calls. */
+static void move_lower(uint32_t top, uint32_t grid, uint32_t position, uint32_t axis, uint32_t edi)
+{
+    MEM32(top - 0x34) = axis;
+    MEM32(top - 0x38) = position;
+    MEM32(top - 0x3c) = grid;
+    MEM32(top - 0x40) = RECOMP_RETADDR;
+    g_esp = top - 0x40;
+    g_edi = edi;
+    __wrap_sub_0056EC90();
+}
+
+static void move_upper(uint32_t top, uint32_t grid, uint32_t endpoint, uint32_t position,
+                       uint32_t axis)
+{
+    MEM32(top - 0x34) = axis;
+    MEM32(top - 0x38) = position;
+    MEM32(top - 0x3c) = endpoint;
+    MEM32(top - 0x40) = grid;
+    MEM32(top - 0x44) = RECOMP_RETADDR;
+    g_esp = top - 0x44;
+    __wrap_sub_0056EE30();
+}
+
+/* Bounds in eax, the box in ecx and the sweep's grid on the stack. */
+void __wrap_sub_0056E8F0(void)
+{
+    const uint32_t top = g_esp, bounds = g_eax, box = g_ecx, grid = MEM32(top + 4);
+    const uint32_t ebx = g_ebx, ebp = g_ebp, esi = g_esi, edi = g_edi;
+    const uint32_t body = box + 0x40;
+    uint32_t old[6];
+    memcpy(old, (void *)ADDR(body), sizeof old);
+    MEM32(top - 0x24) = ebx;
+    MEM32(top - 0x28) = ebp;
+    MEM32(top - 0x2c) = esi;
+    MEM32(top - 0x30) = edi;
+    memcpy((void *)ADDR(top - 0x18), old, sizeof old);
+    const float *in = (const float *)ADDR(bounds);
+    MEM64(top - 0x20) = (uint64_t)(int64_t)round_position(in[5] * 1024.0);
+
+    Fo2EndpointStep steps[4];
+    fo2_sweep_set_bounds(pair_storage(grid), box, in, round_position, steps);
+    const uint32_t cx = MEM32(body), hx = MEM32(box + 0x44), cz = MEM32(box + 0x50),
+                   hz = MEM32(box + 0x54);
+    g_ebx = body;
+    g_esi = box;
+    g_ebp = grid;
+    g_eax = hz;
+    g_ecx = cx;
+    g_edx = hx;
+    g_edi = MEM32(box + 0x4c);
+
+    if (!steps[0].upper) {
+        g_ecx = cx - hx;
+        move_lower(top, grid, g_ecx, 0, box);
+        g_ecx = hx + cx;
+        g_edx = box + 0x10;
+        g_edi = cx;
+        move_upper(top, grid, box + 0x10, g_ecx, 0);
+    } else {
+        g_edx = hx + cx;
+        g_eax = box + 0x10;
+        move_upper(top, grid, box + 0x10, g_edx, 0);
+        g_edi = box;
+        g_ecx = cx - hx;
+        move_lower(top, grid, g_ecx, 0, box);
+    }
+    const uint32_t edi_after_x = g_edi;
+    g_eax = cz;
+    if (!steps[2].upper) {
+        g_eax = cz - hz;
+        move_lower(top, grid, g_eax, 1, box + 0x20);
+        g_edx = hz + cz;
+        g_ebx = cz;
+        g_esi = box + 0x30;
+        move_upper(top, grid, box + 0x30, g_edx, 1);
+    } else {
+        g_ecx = hz + cz;
+        g_edx = box + 0x30;
+        g_edi = edi_after_x;
+        move_upper(top, grid, box + 0x30, g_ecx, 1);
+        g_eax = cz - hz;
+        g_edx = hz;
+        move_lower(top, grid, g_eax, 1, box + 0x20);
+    }
+    g_ebx = ebx;
+    g_ebp = ebp;
+    g_esi = esi;
+    g_edi = edi;
+    g_flag_k = FK_ADD;
+    g_flag_a = top - 0x20;
+    g_flag_b = 0x20;
+    g_flag_cf = 0;
+    g_esp = top + 8;
+}
+
 void __wrap_sub_0056F1F0(void)
 {
     const uint32_t sp = g_esp;
