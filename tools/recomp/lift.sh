@@ -3,6 +3,7 @@
 # catalog.ps1 / catalog_module.ps1 / lw.ps1 / make_*.py steps (external/flatout2-portmaster/BUILD.md).
 #
 #   tools/recomp/lift.sh [game dir]     (default: "assets/FlatOut2")
+#   FO2_DLL_CATALOG=full               use the original DLL catalog as an oracle
 #
 # The game dir must hold the GOG/Zoom FlatOut2.exe (MD5 1f8cae2b47276ca134750ba438aa35ca) and d3dx9_30.dll.
 # Output goes to build/ (gitignored: everything there is derived from the game binary):
@@ -17,6 +18,12 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 game=${1:-"$root/assets/FlatOut2"}
 port=$root/external/flatout2-portmaster
 py="$root/.venv/bin/python -I"
+dll_catalog_mode=${FO2_DLL_CATALOG:-cached}
+case $dll_catalog_mode in
+    cached|full) ;;
+    *) echo "FO2_DLL_CATALOG must be cached or full" >&2; exit 1 ;;
+esac
+source "$root/tools/recomp/dll_catalog_mode.sh"
 
 # Upstream's scripts read their config/ next to them (hooks.txt: the instructions that call recomp_hook first).
 # They run from a copy in build/lift-port/, whose config/hooks.txt also gets our own hook sites
@@ -109,17 +116,26 @@ if [[ ! -f $work/lift.done ]]; then
     echo "$config_sum" > "$work/lift.config"
 fi
 
-echo "== d3dx9_30.dll: relocate to 0x00A00000, seeds, catalog, reachable filter, lift"
+echo "== d3dx9_30.dll: relocate to 0x00A00000, $dll_catalog_mode catalog, reachable filter, lift"
 # the analysis copy keeps the DLL's file name (reachable_filter matches the exe's imports by it), so the
 # original lives as d3dx9_30.orig.dll and the copy only exists once relocated
 dll=$dwork/d3dx9_30.dll
+invalidate_dll_catalog_on_mode_change "$dwork" "$gen" "$dll_catalog_mode"
 if [[ ! -f $dwork/lift.done ]]; then
-    [[ -f $dwork/reloc_seeds.json ]] || $py "$scripts/prepare_module.py" "$dwork/d3dx9_30.orig.dll" 0x00A00000 "$dll" "$dwork/reloc_seeds.json"
-    catalog_passes "$dll" "$dwork"
-    # catalog_module.ps1 skips this, though NOTES.md says the full catalog gives ~5 GB of C that Clang refuses:
-    # most of it is .rdata merged into .text decoded as code. Keep what the exe can reach.
-    $py "$scripts/reachable_filter.py" "$exe" "$dll" "$dwork/catalog.json" "$dwork/catalog_reachable.json"
+    rm -f -- "$dwork/catalog.mode"
+    if [[ ! -f $dll || ! -f $dwork/reloc_seeds.json ]]; then
+        $py "$scripts/prepare_module.py" "$dwork/d3dx9_30.orig.dll" 0x00A00000 "$dll" "$dwork/reloc_seeds.json"
+    fi
+    if [[ $dll_catalog_mode == full ]]; then
+        catalog_passes "$dll" "$dwork"
+        # Much of .text is really data. Lift only what the EXE can reach.
+        $py "$scripts/reachable_filter.py" "$exe" "$dll" "$dwork/catalog.json" "$dwork/catalog_reachable.json"
+    else
+        $py -B "$root/tools/recomp/dll_catalog.py" "$exe" "$dll" "$dwork" --portmaster "$lport"
+    fi
+    rm -f -- "$gen"/d3dx_* "$gen/lw.done"
     $py "$scripts/run_lift.py" lift "$dll" "$dwork/catalog_reachable.json" "$gen" --prefix d3dx_ | lift_summary
+    printf '%s\n' "$dll_catalog_mode" > "$dwork/catalog.mode"
     touch "$dwork/lift.done"
 fi
 

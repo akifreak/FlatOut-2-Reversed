@@ -17,6 +17,7 @@ tools/recomp/dxvk/*.h
 tools/recomp/win64/win64_compat.c
 tools/recomp/win64/win64_compat.h
 tools/recomp/win64/compat/**/*.h
+tools/recomp/dll_catalog.py
 tools/recomp/lift_patches.py
 tools/recomp/lift-patches.txt
 tools/recomp/data/make_recomp_archive.py

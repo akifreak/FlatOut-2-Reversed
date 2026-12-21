@@ -39,3 +39,18 @@ The usual lift key, completion record and step markers let a retry resume and
 let a later full build with the same lift inputs reuse the completed lift.
 The lift key now covers the scheduler, step mapping and order, output layout
 and completeness check. Updating to this key causes one fresh lift per work folder.
+
+## Round 3: cached DLL catalog
+
+The builder and `tools/recomp/lift.sh` use the cached catalog after relocating the
+DLL. It runs pcrecomp's existing discovery passes and Portmaster's reachable
+filter, with decoded instruction data shared across passes. Kits ship
+`tools/recomp/dll_catalog.py`; the builder hashes its contents and the algorithm
+name in the lift key.
+
+`FO2_DLL_CATALOG=full tools/recomp/lift.sh` selects the original passes as an
+oracle. The script prints the route, and switching routes clears the previous
+DLL catalogs, merged and jump-table seeds and completion markers. It keeps the
+relocated DLL and its relocation seeds, refreshes the generated DLL units and
+reapplies the local x87 window. `build/lift_d3dx/catalog.mode` records the route
+after a successful DLL lift.

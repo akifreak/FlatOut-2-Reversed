@@ -87,8 +87,11 @@ def patches(source, directory):
                         "--no-backup-if-mismatch", "-p1", "-i", str(patch)], cwd=source, check=True)
 
 
-def sources(kit, work, allowed, dry_run):
+def sources(kit, work, allowed):
     selected(ROOT, "", kit, allowed)
+    for required in ("tools/release/fo2build.py", "tools/recomp/dll_catalog.py"):
+        if not (kit / required).is_file():
+            raise ValueError(f"{required} is required for a kit")
     for name in ("flatout2-portmaster", "pcrecomp", "imgui", "dxvk"):
         relative = f"external/{name}"
         repo = ROOT / relative
@@ -116,8 +119,6 @@ def sources(kit, work, allowed, dry_run):
             if any(matches(relative.split("/"), pattern) for pattern in allowed):
                 check_path(relative, allowed)
                 copy_file(path, kit / relative)
-    if not dry_run and not (kit / "tools/release/fo2build.py").is_file():
-        raise ValueError("the player-side builder from WP E2 is required for a release kit")
 
 
 def dependencies(stage, platform, kit, allowed):
@@ -191,7 +192,7 @@ def make_kit(platform, out, stage):
     with tempfile.TemporaryDirectory(prefix=".kit-", dir=out) as directory:
         work = Path(directory)
         kit = work / "kit"
-        sources(kit, work / "source", allowed, dry_run)
+        sources(kit, work / "source", allowed)
         if stage:
             dependencies(stage, platform, kit, allowed)
         write_notices(kit, stage)
