@@ -187,8 +187,46 @@ static void ldlt_case_factor(int n, const float left[16], const float right[16])
     check_adapter("ldlt factor", n, sub_005B21D0, __wrap_sub_005B21D0, LDLT_BASE, LDLT_SIZE);
 }
 
+/* 0x00575420 removes row r from the factor of n2 clamped rows. It calls the
+ * lifted sub_005B1A00 (the rank one update) and the memmove stand-in
+ * sub_005FFC40, and the object of the LCP solver is the one of the helpers in
+ * compare_lcp.inc, now with a consistent matrix, factor and permutation. Every
+ * pair (n2, r) with r < n2 up to 8 rows comes round: r = n2 - 1 returns early,
+ * r = 0 builds its vector from the permutation, r above 0 solves against the
+ * row of L, in blocks of four from r = 4 and n2 = 4. */
+static void ldlt_case_remove(int n, const float left[16], const float right[16])
+{
+    uint32_t state = 0xaebfc0d + (uint32_t)n * 2654435761u;
+    int pair = n % 36, n2 = 1;
+    while (pair >= n2) {
+        pair -= n2;
+        ++n2;
+    }
+    const int r = pair;
+    reset_guest(left, right);
+    const int rows = n2 + (int)(ldlt_random(&state) % (unsigned)(9 - n2));
+    lcp_build(n, &state, rows < 6 ? rows : 6, n2 < 6 ? n2 : 6, 0);
+    MEM32(LCP_OBJECT + 0x04) = (uint32_t)n2;
+    MEM32(LCP_OBJECT + 0x0c) = (uint32_t)rows;
+    for (int i = 0; i < 8; ++i)
+        MEM32(LCP_C + 4 * i) = (uint32_t)i;
+    for (int i = n2 - 1; i > 0; --i) {
+        const uint32_t j = ldlt_random(&state) % (uint32_t)(i + 1);
+        const uint32_t t = MEM32(LCP_C + 4 * i);
+        MEM32(LCP_C + 4 * i) = MEM32(LCP_C + 4 * j);
+        MEM32(LCP_C + 4 * j) = t;
+    }
+    lcp_consistent(&state, rows, n2);
+    ldlt_registers();
+    g_esp = STACK;
+    MEM32(STACK + 4) = LCP_OBJECT;
+    MEM32(STACK + 8) = (uint32_t)r;
+    check_adapter("ldlt remove", n, sub_00575420, __wrap_sub_00575420, LCP_OBJECT, LCP_SIZE);
+}
+
 static void compare_ldlt(int n, const float left[16], const float right[16])
 {
+    ldlt_case_remove(n, left, right);
     ldlt_case_factor(n, left, right);
     ldlt_case_solve_l1(n, left, right);
     ldlt_case_solve_l1t(n, left, right);

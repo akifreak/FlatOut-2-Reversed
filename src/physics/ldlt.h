@@ -3,6 +3,8 @@
 
 #include <stdint.h>
 
+#include "physics/lcp.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -58,6 +60,40 @@ typedef struct {
  * after two columns, so the result is wrong for n > 6; the game's matrices
  * have six rows. The C function reproduces that. */
 void fo2_ldlt_factor(float *a, float *d, int32_t n, Fo2LdltTrace *trace);
+
+/* The object of the LCP solver (see lcp.h) has two more fields that the
+ * removal of a row uses: a vector for the new column, and the scratch of the
+ * game's 0x005B1A00. */
+enum {
+    FO2_LDLT_VECTOR = 0x48,  /* float *: the vector a of n floats */
+    FO2_LDLT_WORK = 0x4c     /* float *: two rows of 8 floats of scratch for 0x005B1A00 */
+};
+
+/* The routines the removal calls: 0x005B1A00 (ODE's dLDLTAddTL: add a rank one
+ * term a a^T to the factorization of the lower right block of l, n rows) and
+ * a move of memory (0x005FFC40). Both stay lifted. */
+typedef struct {
+    void (*add_term)(void *context, uint32_t l, uint32_t d, uint32_t a, int32_t n, uint32_t work);
+    void (*move)(void *context, uint32_t to, uint32_t from, uint32_t bytes);
+    void *context;
+} Fo2LdltHooks;
+
+/* What the removal leaves in the frame of the game besides the results. */
+typedef struct {
+    uint32_t last_dot; /* the last sum of a row of L against t, as a float */
+} Fo2LdltRemoveTrace;
+
+/* 0x00575420 (ODE's dLDLTRemove): remove row and column r from the
+ * factorization of the clamped set. Row r of L, entry r of d and the column r
+ * of L leave and the rest moves up. The new factorization of the lower right
+ * block (rows r + 1 and up) is not the old one cut out: the removed row
+ * changes it by a rank one term, which 0x005B1A00 adds. The entries of A come
+ * through the permutation C: A(C[i], C[j]) is the entry in the lower triangle
+ * at (max, min). The last row is not touched at all (the removal then only
+ * shortens the set). The game takes the object and r on the stack, callee
+ * pops. */
+void fo2_ldlt_remove_row(unsigned char *base, uint32_t lcp, int32_t r, const Fo2LdltHooks *hooks,
+                         Fo2LdltRemoveTrace *trace);
 
 #ifdef __cplusplus
 }

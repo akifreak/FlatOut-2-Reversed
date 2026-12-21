@@ -54,6 +54,11 @@ void sub_00575420(void)
     abort();
 }
 
+void sub_005B1A00(void)
+{
+    abort();
+}
+
 void sub_005FFC40(void)
 {
     abort();

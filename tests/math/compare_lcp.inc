@@ -18,6 +18,8 @@ enum {
     LCP_FINDEX = LCP_OBJECT + 0x480,
     LCP_C = LCP_OBJECT + 0x4a0,
     LCP_STATE = LCP_OBJECT + 0x4c0,
+    LCP_VECTOR = LCP_OBJECT + 0x4e0, /* 8 floats: the vector of the row removal */
+    LCP_WORK = LCP_OBJECT + 0x500,   /* 16 floats: the scratch of 0x005B1A00 */
     LCP_SIZE = 0x600
 };
 
@@ -88,6 +90,62 @@ static void lcp_build(int n, uint32_t *state, int rows, int clamped, int bounded
         const uint32_t t = MEM32(LCP_C + 4 * i);
         MEM32(LCP_C + 4 * i) = MEM32(LCP_C + 4 * j);
         MEM32(LCP_C + 4 * j) = t;
+    }
+}
+
+/* The state the row removal (0x00575420) reads: a symmetric positive definite
+ * matrix A (the lower triangle is the matrix, the upper one other numbers),
+ * the factor L and the reciprocal diagonal d of the clamped rows in the order
+ * of C (A(C[i], C[j]) in the lower triangle at the larger index), the two work
+ * vectors. Entries that the removal does not read stay random. */
+static void lcp_consistent(uint32_t *state, int rows, int clamped)
+{
+    double m[8][8], dd[8], a[8][8], ap[8][8], l[8][8], dp[8];
+    for (int i = 0; i < rows; ++i) {
+        dd[i] = 0.5 + (double)(lcp_random(state) % 64) / 16.0;
+        for (int j = 0; j < rows; ++j)
+            m[i][j] = j < i ? (double)((int32_t)(lcp_random(state) % 1025) - 512) / 1024.0 : (j == i);
+    }
+    for (int i = 0; i < rows; ++i) {
+        for (int j = 0; j < rows; ++j) {
+            double sum = 0;
+            for (int k = 0; k < rows; ++k)
+                sum += m[i][k] * dd[k] * m[j][k];
+            a[i][j] = sum;
+            const float stored = j <= i ? (float)sum : lcp_value(state);
+            memcpy(memory + LCP_A + 32 * i + 4 * j, &stored, 4);
+        }
+    }
+    int c[8];
+    for (int i = 0; i < clamped; ++i)
+        c[i] = (int)MEM32(LCP_C + 4 * i);
+    for (int i = 0; i < clamped; ++i)
+        for (int j = 0; j < clamped; ++j)
+            ap[i][j] = a[c[i]][c[j]];
+    for (int j = 0; j < clamped; ++j) {
+        dp[j] = ap[j][j];
+        for (int k = 0; k < j; ++k)
+            dp[j] -= l[j][k] * l[j][k] * dp[k];
+        for (int i = j + 1; i < clamped; ++i) {
+            double sum = ap[i][j];
+            for (int k = 0; k < j; ++k)
+                sum -= l[i][k] * l[j][k] * dp[k];
+            l[i][j] = sum / dp[j];
+        }
+    }
+    for (int i = 0; i < clamped; ++i) {
+        for (int j = 0; j < i; ++j) {
+            const float stored = (float)l[i][j];
+            memcpy(memory + LCP_L + 32 * i + 4 * j, &stored, 4);
+        }
+        const float reciprocal = (float)(1.0 / dp[i]);
+        memcpy(memory + LCP_D + 4 * i, &reciprocal, 4);
+    }
+    MEM32(LCP_OBJECT + 0x48) = LCP_VECTOR;
+    MEM32(LCP_OBJECT + 0x4c) = LCP_WORK;
+    for (int i = 0; i < 8 + 16; ++i) {
+        const float v = lcp_value(state);
+        memcpy(memory + LCP_VECTOR + 4 * i, &v, 4);
     }
 }
 
@@ -181,6 +239,7 @@ static void compare_lcp_move_to_n(int n, const float left[16], const float right
     lcp_start(n, left, right, &state, &clamped, &index);
     const unsigned rows = MEM32(LCP_OBJECT + 0x0c);
     index = clamped && lcp_random(&state) % 8 ? lcp_random(&state) % clamped : index % rows;
+    lcp_consistent(&state, (int)rows, (int)clamped);
     g_esi = LCP_OBJECT;
     MEM32(STACK + 4) = index;
     check_adapter("lcp move to n", n, sub_00573EB0, __wrap_sub_00573EB0, LCP_OBJECT, LCP_SIZE);

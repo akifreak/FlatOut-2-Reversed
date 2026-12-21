@@ -184,3 +184,151 @@ void __wrap_sub_005B21D0(void)
     g_ebp = ebp;
     g_esp = entry + 4;
 }
+
+/* The row removal calls two lifted routines: the rank one update of the factor
+ * (0x005B1A00, cdecl, five arguments) and the CRT's move of memory
+ * (0x005FFC40). Both are called with the registers the game holds there,
+ * since the callees save some of them on the stack. */
+extern void sub_005B1A00(void);
+extern void sub_005FFC40(void);
+
+typedef struct {
+    uint32_t entry, lcp, r, ebx_at_update, edi_at_update, esi_end, edi_end;
+    unsigned moves;
+} RemoveCall;
+
+static void remove_add_term(void *context, uint32_t l, uint32_t d, uint32_t a, int32_t n, uint32_t work)
+{
+    RemoveCall *call = context;
+    const uint32_t sp = call->entry - 0x34;
+    MEM32(sp - 4) = work;
+    MEM32(sp - 8) = (uint32_t)n;
+    MEM32(sp - 12) = a;
+    MEM32(sp - 16) = d;
+    MEM32(sp - 20) = l;
+    MEM32(sp - 24) = RECOMP_RETADDR;
+    g_esp = sp - 24;
+    g_esi = call->lcp;
+    g_ebp = call->entry - 4;
+    g_ebx = call->ebx_at_update;
+    g_edi = call->edi_at_update;
+    sub_005B1A00();
+    g_ecx = call->r;
+    g_flag_k = FK_ADD;
+    g_flag_a = sp - 20;
+    g_flag_b = 0x14;
+    g_flag_cf = 0;
+    g_esp = sp;
+}
+
+static void remove_move(void *context, uint32_t to, uint32_t from, uint32_t bytes)
+{
+    RemoveCall *call = context;
+    const uint32_t sp = call->entry - 0x34, lcp = call->lcp;
+    const uint32_t d = MEM32(lcp + FO2_LCP_D), l = MEM32(lcp + FO2_LCP_L);
+    MEM32(sp - 4) = bytes;
+    MEM32(sp - 8) = from;
+    MEM32(sp - 12) = to;
+    MEM32(sp - 16) = RECOMP_RETADDR;
+    g_esp = sp - 16;
+    g_esi = lcp;
+    g_ebp = call->entry - 4;
+    g_ebx = from;
+    g_edi = to;
+    g_edx = bytes;
+    if (to == d + 4u * call->r) {
+        /* the last move, of d: the registers the loops of the block left */
+        g_eax = to;
+        g_ecx = from;
+        g_edx = call->r;
+        g_ebx = bytes;
+        g_esi = call->esi_end;
+        g_edi = call->edi_end;
+    } else {
+        g_eax = call->moves ? call->r - call->moves : l;
+        if (!call->moves)
+            g_ecx = call->r;
+        ++call->moves;
+    }
+    sub_005FFC40();
+    g_flag_k = FK_ADD;
+    g_flag_a = sp - 12;
+    g_flag_b = 12;
+    g_flag_cf = 0;
+    g_esp = sp;
+}
+
+/* 0x00575420 takes the object and r on the stack and pops them (ret 8). Its
+ * frame is 0x24 bytes of locals below the saved ebp. */
+void __wrap_sub_00575420(void)
+{
+    const uint32_t entry = g_esp, lcp = MEM32(entry + 4);
+    const int32_t r = (int32_t)MEM32(entry + 8);
+    const uint32_t ebx = g_ebx, esi = g_esi, edi = g_edi, ebp = g_ebp;
+    const int32_t n = (int32_t)MEM32(lcp + FO2_LCP_NC);
+    MEM32(entry - 4) = ebp;
+    MEM32(entry - 8) = (uint32_t)n;
+    MEM32(entry - 0x18) = (uint32_t)(n - 1);
+    MEM32(entry - 0x2c) = esi;
+    if (r == n - 1) {
+        g_eax = (uint32_t)r;
+        g_ecx = (uint32_t)(n - 1);
+        g_edx = (uint32_t)n;
+        flags_cmp((uint32_t)r, (uint32_t)(n - 1));
+        g_esp = entry + 12;
+        return;
+    }
+    MEM32(entry - 0x30) = ebx;
+    MEM32(entry - 0x34) = edi;
+    const uint32_t a = MEM32(lcp + FO2_LCP_A), l = MEM32(lcp + FO2_LCP_L);
+    const uint32_t c = MEM32(lcp + FO2_LCP_C), work = MEM32(lcp + FO2_LDLT_WORK);
+    RemoveCall call = {entry, lcp, (uint32_t)r, 0, 0, 0, 0, 0};
+    if (r == 0) {
+        const uint32_t first = MEM32(c), last = MEM32(c + 4u * (uint32_t)(n - 1));
+        if (n < 4 || n % 4) {
+            const uint32_t low = first < last ? first : last, high = first < last ? last : first;
+            call.ebx_at_update = first;
+            call.edi_at_update = low + 8 * high;
+        } else {
+            call.ebx_at_update = a;
+            call.edi_at_update = (uint32_t)n;
+        }
+    } else {
+        call.ebx_at_update = 4u * (uint32_t)r;
+        call.edi_at_update = work;
+    }
+    /* the registers after the moves inside the block: its rows are 0x20 apart */
+    const uint32_t m = (uint32_t)(n - r - 1);
+    call.esi_end = l + 36u * (uint32_t)r + 36u * m;
+    call.edi_end = call.esi_end - 32;
+    Fo2LdltRemoveTrace trace = {0};
+    const Fo2LdltHooks hooks = {remove_add_term, remove_move, &call};
+    fo2_ldlt_remove_row((unsigned char *)ADDR(0), lcp, r, &hooks, &trace);
+
+    /* The locals that are left: some are counters that run down to zero. */
+    if (r == 0) {
+        if (n >= 4) {
+            MEM32(entry - 0xc) = c + 12 + 16u * (uint32_t)(n / 4);
+            MEM32(entry - 0x14) = 0;
+            MEM32(entry - 0x1c) = 4u * (uint32_t)(n / 4);
+        }
+    } else {
+        MEM32(entry - 0x1c) = l + 32u * (uint32_t)n;
+        MEM32(entry - 0xc) = (uint32_t)(n - r);
+        MEM32(entry - 0x10) = trace.last_dot;
+        MEM32(entry - 0x14) = 4u * (uint32_t)n;
+        MEM32(entry - 0x24) = work;
+    }
+    MEM32(entry - 0x20) = 0;
+    if (r > 0)
+        MEM32(entry - 0x28) = 4u * (uint32_t)r;  /* r = 0 skips the rows above */
+    g_flag_k = FK_ADD;
+    g_flag_a = entry - 0x40;
+    g_flag_b = 12;
+    g_flag_cf = 0;
+    g_ebx = ebx;
+    g_esi = esi;
+    g_edi = edi;
+    g_ebp = ebp;
+    g_esp = entry + 12;
+}

@@ -201,3 +201,97 @@ void fo2_ldlt_factor(float *a, float *d, int32_t n, Fo2LdltTrace *trace)
         d[i] = (float)(1.0 / ((double)r[i] - z));
     }
 }
+
+static uint32_t word(const unsigned char *base, uint32_t address)
+{
+    uint32_t value;
+    memcpy(&value, base + address, sizeof value);
+    return value;
+}
+
+static float real(const unsigned char *base, uint32_t address)
+{
+    float value;
+    memcpy(&value, base + address, sizeof value);
+    return value;
+}
+
+static void set_real(unsigned char *base, uint32_t address, float value)
+{
+    memcpy(base + address, &value, sizeof value);
+}
+
+/* The entry of A for the indices i and j: the lower triangle, rows of 8. */
+static uint32_t entry(uint32_t a, int32_t i, int32_t j)
+{
+    const int32_t low = i < j ? i : j, high = i < j ? j : i;
+    return a + 4u * (uint32_t)(low + S * high);
+}
+
+/* 0x00575420 */
+void fo2_ldlt_remove_row(unsigned char *base, uint32_t lcp, int32_t r, const Fo2LdltHooks *hooks,
+                         Fo2LdltRemoveTrace *trace)
+{
+    const int32_t n = (int32_t)word(base, lcp + FO2_LCP_NC);
+    if (r == n - 1)
+        return;
+    const uint32_t matrix = word(base, lcp + FO2_LCP_A), l = word(base, lcp + FO2_LCP_L),
+                   d = word(base, lcp + FO2_LCP_D), c = word(base, lcp + FO2_LCP_C),
+                   a = word(base, lcp + FO2_LDLT_VECTOR), work = word(base, lcp + FO2_LDLT_WORK);
+    const uint32_t row = 4u * S;  /* bytes between the rows of L */
+    const int32_t first = r;      /* the lower right block starts here */
+    if (r == 0) {
+        /* The new column is -A(C[i], C[0]), and the term starts at 1. */
+        for (int32_t i = 0; i < n; ++i)
+            set_real(base, a + 4u * (uint32_t)i,
+                     -real(base, entry(matrix, (int32_t)word(base, c + 4u * (uint32_t)i),
+                                       (int32_t)word(base, c))));
+        set_real(base, a, (float)((double)real(base, a) + 1.0));
+        hooks->add_term(hooks->context, l, d, a, n, work);
+    } else {
+        /* t = L[r] / d for the first r entries (d holds reciprocals, so this
+         * is a product with D). */
+        for (int32_t i = 0; i < r; ++i)
+            set_real(base, work + 4u * (uint32_t)i,
+                     (float)((double)real(base, l + row * (uint32_t)r + 4u * (uint32_t)i) /
+                             (double)real(base, d + 4u * (uint32_t)i)));
+        const int32_t rest = n - r;
+        for (int32_t i = 0; i < rest; ++i) {
+            /* the dot product of row r + i with t: an odd count starts with the
+             * first product alone, the others add two at a time */
+            const uint32_t line = l + row * (uint32_t)(r + i);
+            double sum = 0.0;
+            int32_t k = 0;
+            if (r & 1) {
+                sum = (double)real(base, line) * (double)real(base, work);
+                k = 1;
+            }
+            for (; k < r; k += 2) {
+                sum += (double)real(base, line + 4u * (uint32_t)k) * (double)real(base, work + 4u * (uint32_t)k);
+                sum += (double)real(base, line + 4u * (uint32_t)(k + 1)) *
+                       (double)real(base, work + 4u * (uint32_t)(k + 1));
+            }
+            const float dot = (float)sum;
+            const int32_t index = (int32_t)word(base, c + 4u * (uint32_t)(r + i));
+            set_real(base, a + 4u * (uint32_t)i,
+                     (float)((double)dot - (double)real(base, entry(matrix, index, (int32_t)word(base, c + 4u * (uint32_t)r)))));
+            if (trace)
+                memcpy(&trace->last_dot, &dot, sizeof dot);
+        }
+        set_real(base, a, (float)((double)real(base, a) + 1.0));
+        hooks->add_term(hooks->context, l + row * (uint32_t)first + 4u * (uint32_t)first,
+                        d + 4u * (uint32_t)first, a, rest, work);
+    }
+    /* Cut row and column r out of L: the columns right of r in the rows above
+     * move left by one, the rows below move up, and the block moves diagonally. */
+    const uint32_t tail = 4u * (uint32_t)(n - r - 1);
+    for (int32_t i = 0; i < r; ++i)
+        hooks->move(hooks->context, l + row * (uint32_t)i + 4u * (uint32_t)r,
+                    l + row * (uint32_t)i + 4u * (uint32_t)(r + 1), tail);
+    for (int32_t i = r; i < n - 1; ++i)
+        memmove(base + l + row * (uint32_t)i, base + l + row * (uint32_t)(i + 1), 4u * (uint32_t)r);
+    for (int32_t i = r; i < n - 1; ++i)
+        memmove(base + l + row * (uint32_t)i + 4u * (uint32_t)r,
+                base + l + row * (uint32_t)(i + 1) + 4u * (uint32_t)(r + 1), tail);
+    hooks->move(hooks->context, d + 4u * (uint32_t)r, d + 4u * (uint32_t)(r + 1), tail);
+}
