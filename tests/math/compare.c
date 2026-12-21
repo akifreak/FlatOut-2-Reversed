@@ -94,9 +94,6 @@ static void joint_fill_stub(void)
 
 void sub_00574A50(void) { const uint32_t rows = MEM32(g_esp + 8), a = MEM32(g_esp + 16), x = MEM32(g_esp + 20), b = MEM32(g_esp + 24); for (uint32_t i = 0; i < 11; ++i) MEM32(0x1211a0 + 4 * i) = MEM32(g_esp + 4 + 4 * i); for (uint32_t i = 0; i < rows; ++i) { float bv, av, xv; memcpy(&bv, memory + b + 4 * i, 4); memcpy(&av, memory + a + 36 * i, 4); xv = bv * 0.5f + av * 0.125f; memcpy(memory + x + 4 * i, &xv, 4); } g_eax = rows; g_esp += 48; }
 
-/* The removal of a row from the factor of the LCP solver and the move of memory are lifted
- * game code. The stand-ins leave a mark in the arrays, and return values the registers show. */
-void sub_00575420(void) { const uint32_t lcp = MEM32(g_esp + 4), position = MEM32(g_esp + 8); MEM32(MEM32(lcp + 0x34) + 4 * position) ^= 0x5a5a5a5au; MEM32(MEM32(lcp + 0x30) + 0x20 * position) += position; g_eax = position; g_ecx = lcp + 3; g_edx = position * 7; g_esp += 12; }
 /* The CRT's memmove jumps through tables in the code section, which the harness does not load. */
 void sub_005FFC40(void) { const uint32_t to = MEM32(g_esp + 4), from = MEM32(g_esp + 8), size = MEM32(g_esp + 12); memmove(memory + to, memory + from, size); g_eax = to; g_ecx = size + 1; g_edx = from; g_esp += 4; }
 
@@ -265,6 +262,7 @@ static void check_product(const char *name, int n, void (*lift)(void), void (*ad
 #include "compare_geometry.inc"
 #include "compare_lcp.inc"
 #include "compare_lcpcore.inc"
+#include "compare_ldlt.inc"
 #include "compare_mesh.inc"
 #include "compare_motor.inc"
 #include "compare_overlap.inc"
@@ -375,6 +373,7 @@ int main(void)
         compare_geometry(n, left, right);
         compare_lcp(n, left, right);
         compare_lcpcore(n, left, right);
+        compare_ldlt(n, left, right);
         compare_mesh_depth(n, left, right);
         compare_mesh_contact(n, left, right);
         compare_motor(n, left, right);

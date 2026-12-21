@@ -131,7 +131,7 @@ def main():
                             "-I", guest, *objects,
                             *sorted((ROOT / "tools/recomp").glob("*_guest.c")),
                             HERE / "compare.c", "-lm", "-o", exe], check=True)
-            subprocess.run([exe], input=guest_data(), check=True)
+            subprocess.run([exe], input=guest_data(), check=True, timeout=1800)
 
 
 if __name__ == "__main__":
