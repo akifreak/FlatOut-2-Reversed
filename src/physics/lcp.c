@@ -1,5 +1,6 @@
 #include "physics/lcp.h"
 
+#include <stdbool.h>
 #include <string.h>
 
 enum { ROW = 32 };  /* bytes between the rows of A and L */
@@ -147,9 +148,8 @@ void fo2_lcp_add_to_c(unsigned char *base, uint32_t lcp, int32_t i, const Fo2Lcp
 
 /* The row of A for index i in the order of the unknowns: the first nub
  * entries, then the entries picked by C. */
-static void gather_row(unsigned char *base, uint32_t lcp, int32_t i, int32_t nc)
+static void gather_row_of(unsigned char *base, uint32_t lcp, uint32_t row, int32_t nc)
 {
-    const uint32_t row = word(base, lcp + FO2_LCP_A) + ROW * (uint32_t)i;
     const uint32_t dell = word(base, lcp + FO2_LCP_DELL), c = word(base, lcp + FO2_LCP_C);
     const int32_t nub = (int32_t)word(base, lcp + FO2_LCP_NUB);
     for (int32_t j = 0; j < nub; ++j)
@@ -157,6 +157,11 @@ static void gather_row(unsigned char *base, uint32_t lcp, int32_t i, int32_t nc)
     for (int32_t j = nub; j < nc; ++j)
         set_word(base, dell + 4u * (uint32_t)j,
                  word(base, row + 4u * word(base, c + 4u * (uint32_t)j)));
+}
+
+static void gather_row(unsigned char *base, uint32_t lcp, int32_t i, int32_t nc)
+{
+    gather_row_of(base, lcp, word(base, lcp + FO2_LCP_A) + ROW * (uint32_t)i, nc);
 }
 
 /* 0x00573F50 */
@@ -230,4 +235,130 @@ void fo2_lcp_move_to_n(unsigned char *base, uint32_t lcp, int32_t i, const Fo2Lc
     hooks->swap(hooks->context, lcp, i, nc - 1);
     set_word(base, lcp + FO2_LCP_NC, word(base, lcp + FO2_LCP_NC) - 1);
     set_word(base, lcp + FO2_LCP_NN, word(base, lcp + FO2_LCP_NN) + 1);
+}
+
+/* The sign of a float in memory, flipped or not. */
+static uint32_t signed_word(uint32_t bits, bool negate)
+{
+    return negate ? bits ^ 0x80000000u : bits;
+}
+
+/* 0x00574030's sum of nc products of two float arrays, as the game forms it: pairs of
+ * products added after the running sum, the first product alone when the count
+ * is odd, a zero start when it is even. The result is rounded to float. */
+float fo2_lcp_dot(const unsigned char *base, uint32_t first, uint32_t second, int32_t nc)
+{
+    double sum = 0.0;
+    int32_t k = 0;
+    if (nc & 1) {
+        sum = (double)real(base, first) * real(base, second);
+        k = 1;
+    }
+    for (; k < nc; k += 2) {
+        const double p = (double)real(base, first + 4u * (uint32_t)k) * real(base, second + 4u * (uint32_t)k);
+        const double r = (double)real(base, first + 4u * (uint32_t)k + 4) *
+                         real(base, second + 4u * (uint32_t)k + 4);
+        sum = (sum + p) + r;
+    }
+    return (float)sum;
+}
+
+/* The slack of the bounded indices and of i itself for a step whose unknowns
+ * are in q, for the general size of C. */
+static void slack_of_step(unsigned char *base, uint32_t lcp, int32_t i, int32_t nc, bool positive)
+{
+    const uint32_t a = word(base, lcp + FO2_LCP_A), q = word(base, lcp + FO2_LCP_Q),
+                   out = word(base, lcp + FO2_LCP_OUT);
+    const int32_t nn = (int32_t)word(base, lcp + FO2_LCP_NN);
+    const uint32_t row = a + ROW * (uint32_t)i;
+    for (int32_t j = 0; j < nn; ++j) {
+        const uint32_t own = at(a, nc + j, 0);
+        const double sum = fo2_lcp_dot(base, own, q, nc);
+        const double entry = real(base, row + 4u * (uint32_t)(nc + j));
+        set_real(base, out + 4u * (uint32_t)(nc + j), (float)(positive ? sum + entry : sum - entry));
+    }
+    const double sum = fo2_lcp_dot(base, row, q, nc);
+    const double diag = real(base, diagonal(a, i));
+    set_real(base, out + 4u * (uint32_t)i, (float)(positive ? sum + diag : sum - diag));
+}
+
+void fo2_lcp_direction(unsigned char *base, uint32_t lcp, uint32_t x, int32_t i, int32_t dir,
+                       const Fo2LcpStepHooks *hooks)
+{
+    const int32_t nc = (int32_t)word(base, lcp + FO2_LCP_NC);
+    const int32_t nn = (int32_t)word(base, lcp + FO2_LCP_NN);
+    const uint32_t a = word(base, lcp + FO2_LCP_A), out = word(base, lcp + FO2_LCP_OUT),
+                   q = word(base, lcp + FO2_LCP_Q), c = word(base, lcp + FO2_LCP_C);
+    const uint32_t row = a + ROW * (uint32_t)i;
+    const bool positive = dir > 0;
+    if (nc == 0) {
+        /* Nothing is clamped: the slack is the row of i itself, signed. */
+        for (int32_t j = 0; j < nn; ++j)
+            set_word(base, out + 4u * (uint32_t)j, signed_word(word(base, row + 4u * (uint32_t)j), !positive));
+        set_word(base, out + 4u * (uint32_t)i, signed_word(word(base, diagonal(a, i)), !positive));
+        return;
+    }
+    const uint32_t dell = word(base, lcp + FO2_LCP_DELL), ell = word(base, lcp + FO2_LCP_ELL),
+                   d = word(base, lcp + FO2_LCP_D), tmp = word(base, lcp + FO2_LCP_TMP),
+                   l = word(base, lcp + FO2_LCP_L);
+    if (nc == 1) {
+        const uint32_t at_c = word(base, c);
+        set_word(base, dell, word(base, row + 4u * at_c));
+        const double scaled = (double)real(base, row + 4u * at_c) * real(base, d);
+        set_real(base, ell, (float)scaled);
+        set_real(base, x + 4u * at_c, (float)(positive ? -scaled : scaled));
+        const double q0 = real(base, q);
+        for (int32_t j = 0; j < nn; ++j) {
+            const double sum = (double)real(base, at(a, 1 + j, 0)) * q0;
+            const double entry = real(base, row + 4u * (uint32_t)(1 + j));
+            set_real(base, out + 4u * (uint32_t)(1 + j), (float)(positive ? sum + entry : sum - entry));
+        }
+        const double sum = (double)real(base, row) * q0, diag = real(base, diagonal(a, i));
+        set_real(base, out + 4u * (uint32_t)i, (float)(positive ? sum + diag : sum - diag));
+        return;
+    }
+    if (nc == 2) {
+        const uint32_t c0 = word(base, c), c1 = word(base, c + 4);
+        set_word(base, dell, word(base, row + 4u * c0));
+        const double second = real(base, row + 4u * c1);
+        const double l10 = real(base, l + ROW);
+        set_real(base, dell + 4, (float)(second - (double)real(base, dell) * l10));
+        const double e0 = (double)real(base, dell) * real(base, d);
+        set_real(base, ell, (float)e0);
+        set_real(base, tmp, (float)e0);
+        const double e1 = (double)real(base, d + 4) * real(base, dell + 4);
+        set_real(base, ell + 4, (float)e1);
+        set_real(base, tmp + 4, (float)e1);
+        /* The game subtracts the product from the same value, not from e0. */
+        set_real(base, tmp + 4, (float)(e1 - e1 * l10));
+        set_word(base, x + 4u * c0, signed_word(word(base, tmp), positive));
+        set_word(base, x + 4u * c1, signed_word(word(base, tmp + 4), positive));
+        const double q0 = real(base, q), q1 = real(base, q + 4);
+        for (int32_t j = 0; j < nn; ++j) {
+            const uint32_t own = at(a, 1 + j, 0);
+            const double entry = real(base, row + 4u * (uint32_t)(2 + j));
+            const double r = positive ? (double)real(base, own) * q0 + entry
+                                      : ((double)real(base, own + 4) * q1 + (double)real(base, own) * q0) - entry;
+            set_real(base, out + 4u * (uint32_t)(2 + j), (float)r);
+        }
+        const double x0 = (double)real(base, row) * q0, x1 = (double)real(base, row + 4) * q1,
+                     diag = real(base, diagonal(a, i));
+        set_real(base, out + 4u * (uint32_t)i, (float)(positive ? x0 + (x1 + diag) : (x1 + x0) - diag));
+        return;
+    }
+    /* The general case: the row of i in the order of C, solved with L, scaled
+     * by d, then solved with L^T. */
+    gather_row_of(base, lcp, row, nc);
+    hooks->solve_l1(hooks->context, l, dell, nc);
+    for (int32_t j = 0; j < nc; ++j) {
+        const uint32_t at_j = 4u * (uint32_t)j;
+        const float scaled = (float)((double)real(base, d + at_j) * real(base, dell + at_j));
+        set_real(base, ell + at_j, scaled);
+        set_real(base, tmp + at_j, scaled);
+    }
+    hooks->solve_l1t(hooks->context, l, tmp, nc);
+    for (int32_t j = 0; j < nc; ++j)
+        set_word(base, x + 4u * word(base, c + 4u * (uint32_t)j),
+                 signed_word(word(base, tmp + 4u * (uint32_t)j), positive));
+    slack_of_step(base, lcp, i, nc, positive);
 }

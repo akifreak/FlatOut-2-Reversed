@@ -30,6 +30,9 @@ enum {
     FO2_LCP_P = 0x28,      /* int *: the permutation */
     FO2_LCP_L = 0x30,      /* float *: the unit lower factor, 8 floats per row */
     FO2_LCP_D = 0x34,      /* float *: the reciprocals of the diagonal of D */
+    FO2_LCP_TMP = 0x2c,    /* float *: scratch for L^-T times ell */
+    FO2_LCP_Q = 0x38,      /* float *: the step's unknowns in the order of C */
+    FO2_LCP_OUT = 0x3c,    /* float *: the step's change of the slack, one entry per index */
     FO2_LCP_DELL = 0x40,   /* float *: a row of A in the order of C, then L^-1 times it */
     FO2_LCP_ELL = 0x44,    /* float *: Dell scaled by d */
     FO2_LCP_FINDEX = 0x54, /* int *: the friction indices */
@@ -81,6 +84,33 @@ void fo2_lcp_move_to_c(unsigned char *base, uint32_t lcp, int32_t i, const Fo2Lc
  * nC shrinks. In any case i is swapped with the last position of C and the
  * index moves to N. */
 void fo2_lcp_move_to_n(unsigned char *base, uint32_t lcp, int32_t i, const Fo2LcpHooks *hooks);
+
+/* The two substitutions of the factor that 0x00574030 calls: b = L^-1 b
+ * (0x005B1EA0, the arguments on the stack) and b = L^-T b (0x005B1F40, the
+ * matrix in ecx, the other two on the stack). */
+typedef struct {
+    void (*solve_l1)(void *context, uint32_t l, uint32_t b, int32_t n);
+    void (*solve_l1t)(void *context, uint32_t l, uint32_t b, int32_t n);
+    void *context;
+} Fo2LcpStepHooks;
+
+/* 0x00574030: the direction of one step of the pivoting for index i, in the
+ * direction dir (positive or not). With C the clamped indices, the unknowns
+ * a[C[k]] (k < nC) are the solution of the factored system for the row i of A,
+ * negated for a positive dir. The change of the slack goes to the OUT array:
+ * for the bounded indices nC + j it is the product of their row of A with the
+ * unknowns q, plus or minus the entry of the row of i, and for i itself the
+ * sum of its row up to nC with q, plus or minus its diagonal entry.
+ * Sizes 0 to 2 of C are separate special cases; the one of 2 starts its sums
+ * at row 1 of A instead of row nC, as the game does (see NOTES.md). */
+void fo2_lcp_direction(unsigned char *base, uint32_t lcp, uint32_t a, int32_t i, int32_t dir,
+                       const Fo2LcpStepHooks *hooks);
+
+/* The sum of n products of two float arrays at the guest addresses first
+ * and second, in the order and with the roundings 0x00574030 uses (the
+ * first product alone for an odd n, the rest in pairs, the result rounded
+ * to float). */
+float fo2_lcp_dot(const unsigned char *base, uint32_t first, uint32_t second, int32_t n);
 
 #ifdef __cplusplus
 }

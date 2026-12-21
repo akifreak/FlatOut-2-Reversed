@@ -5,6 +5,7 @@
 #include "recomp_types.h"
 #include "physics/lcp.h"
 #include <stdbool.h>
+#include <string.h>
 
 extern void __wrap_sub_005739C0(void);
 
@@ -383,4 +384,229 @@ void __wrap_sub_00573EB0(void)
     g_esi = lcp;
     g_ebp = ebp;
     g_esp = entry + 8;
+}
+
+/* 0x00574030, the direction of one step: the object in eax, the array of
+ * unknowns, the index and the direction on the stack (ret 0xc). Its frame has
+ * 0x38 bytes of locals, which hold offsets between arrays and counters, and
+ * its three arguments' slots serve as counters too. The two substitutions are
+ * lifted game code, called as the game calls them. */
+extern void __wrap_sub_00574030(void);
+extern void sub_005B1F40(void);
+
+typedef struct {
+    uint32_t sp, esi, ebx, ebp, edi, edx, ecx, after_scale;
+} StepCall;
+
+static void hook_step_solve(void *context, uint32_t l, uint32_t b, int32_t n, bool transposed)
+{
+    const StepCall *call = context;
+    MEM32(call->sp - 4) = (uint32_t)n;
+    MEM32(call->sp - 8) = b;
+    g_ebx = call->ebx;
+    g_ebp = call->ebp;
+    g_esi = call->esi;
+    g_edi = call->edi;
+    g_edx = call->edx;
+    if (transposed) {
+        MEM32(call->sp - 12) = RECOMP_RETADDR;
+        g_esp = call->sp - 12;
+        g_ecx = l;
+        sub_005B1F40();
+    } else {
+        MEM32(call->sp - 12) = l;
+        MEM32(call->sp - 16) = RECOMP_RETADDR;
+        g_esp = call->sp - 16;
+        g_eax = l;
+        g_ecx = call->ecx;
+        sub_005B1EA0();
+    }
+    g_esp = call->sp;
+}
+
+static void step_solve_l1(void *context, uint32_t l, uint32_t b, int32_t n)
+{
+    hook_step_solve(context, l, b, n, false);
+}
+
+static void step_solve_l1t(void *context, uint32_t l, uint32_t b, int32_t n)
+{
+    StepCall *call = context;
+    /* Between the calls the game keeps the offset between two arrays in ebx
+     * (the scaling loop's last remainder) or the first array's address. */
+    call->ebx = call->after_scale;
+    hook_step_solve(call, l, b, n, true);
+}
+
+static uint32_t float_bits(float value)
+{
+    uint32_t bits;
+    memcpy(&bits, &value, 4);
+    return bits;
+}
+
+static void flags_set(unsigned kind, uint32_t a, uint32_t b, uint32_t cf)
+{
+    g_flag_k = kind;
+    g_flag_a = a;
+    g_flag_b = b;
+    g_flag_cf = cf;
+}
+
+void __wrap_sub_00574030(void)
+{
+    const uint32_t entry = g_esp, lcp = g_eax;
+    const uint32_t x = MEM32(entry + 4), i = MEM32(entry + 8);
+    const int32_t dir = (int32_t)MEM32(entry + 12);
+    const uint32_t ebp = g_ebp, ebx = g_ebx, esi = g_esi, edi = g_edi;
+    const uint32_t nc = MEM32(lcp + FO2_LCP_NC), nn = MEM32(lcp + FO2_LCP_NN),
+                   nub = MEM32(lcp + FO2_LCP_NUB);
+    const uint32_t a = MEM32(lcp + FO2_LCP_A), out = MEM32(lcp + FO2_LCP_OUT),
+                   q = MEM32(lcp + FO2_LCP_Q), c = MEM32(lcp + FO2_LCP_C),
+                   dell = MEM32(lcp + FO2_LCP_DELL), ell = MEM32(lcp + FO2_LCP_ELL),
+                   d = MEM32(lcp + FO2_LCP_D), tmp = MEM32(lcp + FO2_LCP_TMP);
+    const uint32_t frame = entry - 4;
+#define LOCAL(k) MEM32(frame - (k))
+#define ARG(k) MEM32(frame + (k))
+    const uint32_t row = i << 5, ai = a + row, slot = ai + 4 * nc;
+    const bool positive = dir > 0;
+    MEM32(frame) = ebp;
+    MEM32(entry - 0x40) = ebx;
+    MEM32(entry - 0x44) = esi;
+    MEM32(entry - 0x48) = edi;
+    LOCAL(8) = row;
+    LOCAL(0x38) = a;
+    uint32_t eax, ecx, edx;
+    StepCall call = {entry - 0x48, lcp, 0, frame, nc, 0, ai, dell};
+    const Fo2LcpStepHooks hooks = {step_solve_l1, step_solve_l1t, &call};
+    const uint32_t groups = nn >= 4 ? (nn - 4) / 4 + 1 : 0;
+    if (nc == 0) {
+        LOCAL(4) = out;
+        fo2_lcp_direction(guest_base(), lcp, x, (int32_t)i, dir, &hooks);
+        eax = 9 * i;
+        ecx = MEM32(a + 36 * i) ^ (positive ? 0 : 0x80000000u);
+        edx = i;
+        if (positive) {
+            if ((int32_t)nn > 0)
+                flags_set(FK_DEC, 1, 1, 0);
+            else
+                flags_set(FK_TEST, nn, nn, 0);
+        } else {
+            flags_set(FK_TEST, ecx, ecx, 0);
+        }
+    } else if (nc == 1 || nc == 2) {
+        const uint32_t pair_out = out + 4 * nc;
+        LOCAL(4) = out;
+        LOCAL(0x1c) = slot;
+        if (nc == 2)
+            LOCAL(0x20) = pair_out;
+        fo2_lcp_direction(guest_base(), lcp, x, (int32_t)i, dir, &hooks);
+        const bool remainder = 4 * groups < nn;
+        if (nc == 1 && positive) {
+            LOCAL(0x24) = nn;
+            ARG(0x10) = 0;
+            if (nn >= 4) {
+                LOCAL(0x20) = slot - pair_out;
+                LOCAL(0x18) = 0;
+                ARG(8) = slot + 0xc + 0x10 * groups;
+                ARG(0x10) = 4 * groups;
+            }
+        } else if (nc == 1) {
+            ARG(8) = 0;
+            ARG(0x10) = nn;
+            if (nn >= 4) {
+                LOCAL(0x20) = slot - pair_out;
+                LOCAL(0x24) = 0;
+                ARG(8) = 4 * groups;
+            }
+        } else if (positive) {
+            ARG(8) = 0;
+            LOCAL(0x14) = nn;
+            if (nn >= 4) {
+                LOCAL(0x18) = 0;
+                ARG(0x10) = slot + 0xc + 0x10 * groups;
+                ARG(8) = 4 * groups;
+                LOCAL(0x24) = slot - pair_out;
+            }
+        } else {
+            ARG(8) = 0;
+            LOCAL(0x18) = nn;
+            if (nn >= 4) {
+                ARG(0x10) = 0;
+                ARG(8) = 4 * groups;
+                LOCAL(0x24) = slot - pair_out;
+            }
+        }
+        if (remainder)
+            flags_set(FK_DEC, 1, 1, 0);
+        else
+            flags_set(FK_CMP, 4 * groups, nn, 0);
+        eax = out;
+        ecx = i;
+        edx = (nc == 2 && positive) ? row : 9 * i;
+    } else {
+        LOCAL(4) = nc;
+        LOCAL(0x14) = ell;
+        LOCAL(0xc) = d;
+        LOCAL(0x18) = nn;
+        LOCAL(0x38) = dell;
+        const uint32_t pivot = nc >= 4 ? 4 * ((nc - 4) / 4 + 1) : 0;
+        call.ebx = dell;
+        call.edx = nub >= nc ? nub : 0;
+        LOCAL(0x24) = c;
+        if (nub > 0) {
+            LOCAL(0x1c) = ai - dell;
+            LOCAL(0x20) = 0;
+        }
+        if (nub < nc) {
+            LOCAL(0x1c) = dell + 4 * nub;
+            LOCAL(0x10) = c - dell;
+            LOCAL(0x20) = 0;
+        }
+        LOCAL(0x10) = 0;
+        if (nc >= 4) {
+            LOCAL(0x28) = d - dell;
+            LOCAL(0x1c) = ell - dell;
+            LOCAL(0x20) = tmp - dell;
+            LOCAL(0x2c) = d - ell;
+            LOCAL(0x30) = tmp - ell;
+            LOCAL(0x34) = d - tmp;
+            LOCAL(0x10) = pivot;
+        }
+        if (pivot < nc) {
+            LOCAL(0x1c) = ell - dell;
+            LOCAL(0x20) = tmp - dell;
+            call.after_scale = tmp - dell;
+        }
+        fo2_lcp_direction(guest_base(), lcp, x, (int32_t)i, dir, &hooks);
+        LOCAL(0x1c) = slot;
+        LOCAL(0x20) = out + 4 * nc;
+        LOCAL(0x24) = 0;
+        ARG(0x10) = tmp - c;
+        if (nn > 0) {
+            LOCAL(0x20) = 0;
+            LOCAL(0x34) = a + 32 * (nc + nn - 1);
+            /* the last bounded index's sum is left in the slot */
+            const float last = fo2_lcp_dot(guest_base(), a + 32 * (nc + nn - 1), q, (int32_t)nc);
+            LOCAL(0x24) = float_bits(last);
+        }
+        const float own = fo2_lcp_dot(guest_base(), ai, q, (int32_t)nc);
+        ARG(8) = float_bits(own);
+        LOCAL(0x38) = ai;
+        ARG(0x10) = q;
+        eax = i;
+        ecx = a;
+        edx = out;
+        flags_set(FK_CMP, 2, 2, 0);
+    }
+    g_eax = eax;
+    g_ecx = ecx;
+    g_edx = edx;
+    g_ebx = ebx;
+    g_esi = esi;
+    g_edi = edi;
+    g_ebp = ebp;
+    g_esp = entry + 16;
+#undef LOCAL
+#undef ARG
 }
