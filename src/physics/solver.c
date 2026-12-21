@@ -2,6 +2,8 @@
 
 #include <string.h>
 
+#include "math/basis.h"
+
 _Static_assert(sizeof(Fo2ConstraintRow) == 32, "constraint rows must be 32 bytes");
 
 /* 0x00572CE0. The call at 0x005738C9 supplies body offsets +0x100
@@ -212,4 +214,18 @@ float fo2_apply_constraint_impulse(Fo2RigidBody *body, Fo2ConstraintRow *applied
     for (int k = 0; k < 3; ++k)
         body->torque[k] = (float)((double)body->torque[k] + applied->angular[k]);
     return linear.block_x;
+}
+
+void fo2_scale_basis_rows(float out[16], const float basis[16], const float diagonal[3])
+{
+    for (int row = 0; row < 3; ++row)
+        for (int column = 0; column < 3; ++column)
+            out[row * 4 + column] = diagonal[row] * basis[row * 4 + column];
+}
+
+void fo2_world_inertia(float out[16], const float basis[16], const float diagonal[3])
+{
+    float scaled[16] = {0};
+    fo2_scale_basis_rows(scaled, basis, diagonal);
+    fo2_multiply_basis_transpose_left(out, basis, scaled);
 }

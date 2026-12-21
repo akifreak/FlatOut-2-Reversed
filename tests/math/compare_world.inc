@@ -71,8 +71,11 @@ static void build_world(int n, const float left[16], const float right[16])
     memset(memory + STACK - 600, 0x5a, 600);
 }
 
+static void compare_inertia(int n, const float left[16], const float right[16]);
+
 static void compare_world(int n, const float left[16], const float right[16])
 {
+    compare_inertia(n, left, right);
     enum { BODY = GRID + 0x1000, NODES = GRID + 0x1600, SIZE = 0x1800 };
     build_world(n, left, right);
     g_eax = GRID;
@@ -105,4 +108,29 @@ static void compare_world(int n, const float left[16], const float right[16])
     g_eax = BODY;
     g_edi = GRID;
     check_adapter("release body", n, sub_00565DC0, __wrap_sub_00565DC0, GRID, SIZE);
+}
+
+/* The inertia of a body in world space, from its basis and two diagonals. */
+static void compare_inertia(int n, const float left[16], const float right[16])
+{
+    float expected[16];
+    reset_guest(left, right);
+    g_eax = RIGHT;
+    g_esi = LEFT;
+    g_edi = RIGHT + 16;
+    g_ecx = OUT;
+    g_ebx = 0x13572468;
+    g_ebp = 0x76543210;
+    g_edx = 0x0badf00d;
+    memset(memory + OUT, 0x5a, 0x80);
+    memset(memory + STACK - 200, 0x5a, 200);
+    MEM32(STACK + 4) = OUT + 0x40;
+    check_adapter("world inertia", n, sub_00572C10, __wrap_sub_00572C10, LEFT, OUT + 0x80 - LEFT);
+    fo2_world_inertia(expected, left, right);
+    for (int row = 0; row < 3; ++row)
+        if (memcmp(memory + OUT + row * 16, expected + row * 4, 12)) abort();
+    fo2_world_inertia(expected, left, right + 4);
+    for (int row = 0; row < 3; ++row)
+        if (memcmp(memory + OUT + 0x40 + row * 16, expected + row * 4, 12)) abort();
+    ++comparisons;
 }

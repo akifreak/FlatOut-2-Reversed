@@ -253,3 +253,31 @@ void __wrap_sub_00572850(void)
     g_flag_cf = g_flag_a < g_flag_b;
     g_esp = e + 4;
 }
+
+extern void __wrap_sub_0052AC80(void);
+
+/* 0x00572C10 takes the inertia diagonal in eax, the basis in esi, the diagonal
+ * of the inverse in edi and the first destination in ecx. The second is its
+ * argument. Each product reads the scaled rows that the routine leaves
+ * in its aligned frame. */
+void __wrap_sub_00572C10(void)
+{
+    const uint32_t top = g_esp, ebp = g_ebp;
+    const uint32_t frame = ((top - 4) & ~15u) - 0x40;
+    const uint32_t diagonal = g_eax, basis = g_esi, inverse = g_edi, second = MEM32(top + 4);
+    const uint32_t first = g_ecx;
+    MEM32(top - 4) = ebp;
+    g_ebp = top - 4;
+    for (unsigned pass = 0; pass < 2; ++pass) {
+        fo2_scale_basis_rows((float *)ADDR(frame), (const float *)ADDR(basis),
+                             (const float *)ADDR(pass ? inverse : diagonal));
+        g_ecx = pass ? second : first;
+        MEM32(frame - 4) = frame;
+        MEM32(frame - 8) = basis;
+        MEM32(frame - 12) = RECOMP_RETADDR;
+        g_esp = frame - 12;
+        __wrap_sub_0052AC80();
+    }
+    g_ebp = ebp;
+    g_esp = top + 4;
+}

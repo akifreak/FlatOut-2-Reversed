@@ -1,9 +1,9 @@
 # Readable game code
 
-This directory holds 108 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
+This directory holds 109 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
 [math/](math/), the rigid-body physics under [physics/](physics/), the wheel, its tire and the car model under
 [vehicle/](vehicle/) and the camera paths under [camera/](camera/). For the same inputs, every function returns a bit-exact copy of
-the result of the generated code in `build/gen/`. The tests check this. All 108 functions
+the result of the generated code in `build/gen/`. The tests check this. All 109 functions
 replace their generated twin in the game.
 The generated code serves as the reference
 and can be overwritten by any new run of `lift.sh`.
@@ -68,7 +68,7 @@ names its address in the comment above it.
 | [triangles.c](physics/triangles.c) | 8 | `0x0056CE10`–`0x0056D490` | Unpack the packed triangles of a collision mesh |
 | [sweep.c](physics/sweep.c) | 18 | `0x0056D6D0`–`0x0056F1F0` | Sorted endpoints and overlapping box pairs |
 | [world.c](physics/world.c) | 5 | `0x00565C40`–`0x00565E30` | When a body enters the sweep, moves in it or leaves the world |
-| [solver.c](physics/solver.c) | 8 | `0x005720A0`–`0x00572E60` | The solver's system of equations and its helper calculations |
+| [solver.c](physics/solver.c) | 9 | `0x005720A0`–`0x00572E60` | The solver's system of equations and its helper calculations |
 | [wheel.c](vehicle/wheel.c) | 4 | `0x0044D940`–`0x0044DFA0` | Wheel: setup, reset, rotation, gravity |
 | [tire.c](vehicle/tire.c) | 2 | `0x0044E0F0`–`0x0044F080` | Tire forces from slip and load, the wheel's spin |
 | [nodes.c](vehicle/nodes.c) | 1 | `0x0043D200` | Move the car model's nodes after the physics step |
@@ -81,7 +81,7 @@ from the handling files. Fields whose meaning is still unclear are named
 
 ## Linked into the game
 
-Linux and Windows link in the 108 functions from
+Linux and Windows link in the 109 functions from
 [readable_targets.sh](../tools/recomp/readable_targets.sh). The adapters in
 [rotation_guest.c](../tools/recomp/rotation_guest.c),
 [matrix_guest.c](../tools/recomp/matrix_guest.c),
@@ -179,6 +179,7 @@ keep using the complete files from `build/gen/`.
 | `0x005720A0`, `0x00572250` | `fo2_set_constraint_matrix`, `fo2_add_constraint_matrix` |
 | `0x00572420`, `0x005725B0` | `fo2_constraint_rhs`, `fo2_constraint_rhs_pair` |
 | `0x00572850` | `fo2_apply_constraint_impulse` |
+| `0x00572C10` | `fo2_scale_basis_rows`, `fo2_world_inertia` |
 | `0x00572CE0` | `fo2_subtract_gyroscopic_torque` |
 | `0x00572DA0`, `0x00572E60` | `fo2_apply_inverse_mass`, `fo2_apply_scaled_inverse_mass` |
 
@@ -378,6 +379,14 @@ pushes each node onto the free list through its previous pointer. This preserves
 original forward order ahead of the old free nodes. The same routine serves four direct
 call sites, including the physics cleanup at `0x00565BE9`.
 
+## The inertia in world space
+
+A body's inertia is a diagonal in its own frame. `0x00572C10` turns it into world space as Bᵀ·diag(d)·B
+for the rotation basis B of the body, once for the inertia and once for its inverse. It scales the rows of B
+by the diagonal into a block in its aligned frame, then has the basis product at `0x0052AC80` finish the
+multiplication. The scaled rows are float products of the diagonal and the basis, so the C code does the same. The adapter
+passes that block to the real product, so the result matches in every byte the routine touches.
+
 ## The joints' system of equations
 
 For `0x00572FB0`, start with
@@ -568,7 +577,7 @@ macros. The constants and tables from the EXE serve as the game's memory.
 [compare.c](../tests/math/compare.c) and the `compare_*.inc` files pass the
 inputs through the original registers and the stack and compare the results
 bitwise: 10,000 reproducible input sets, 1,210,008 comparisons in total. On top of that
-come 1,278,460 checks of the 108 adapters for registers, flags, stack and x87 state.
+come 1,288,460 checks of the 109 adapters for registers, flags, stack and x87 state.
 
 The tests compare finite inputs against the local recomp, not against the
 original Windows EXE at runtime. A linked-in function must therefore

@@ -58,6 +58,16 @@ float fo2_apply_constraint_impulse(Fo2RigidBody *body, Fo2ConstraintRow *applied
                                   const Fo2ConstraintRow *rows, const float *lambda, float scale,
                                   int count);
 
+/* 0x00572C10: a body's inertia in world space is Bᵀ·diag(d)·B for the body's
+ * rotation basis B (rows 16 bytes apart). The routine scales the rows of B by
+ * the diagonal, for the inertia and again for its inverse, and has the basis
+ * product of 0x0052AC80 finish each. This is the scaling alone: it fills only
+ * the three floats of each row and leaves the rest of out untouched. */
+void fo2_scale_basis_rows(float out[16], const float basis[16], const float diagonal[3]);
+
+/* Both steps in one: out = Bᵀ·diag(d)·B. */
+void fo2_world_inertia(float out[16], const float basis[16], const float diagonal[3]);
+
 #ifdef __cplusplus
 }
 #endif
