@@ -27,6 +27,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -299,17 +300,28 @@ class Context:
             sink.write(f"\n$ {' '.join(map(str, argv))}\n".encode())
             try:
                 process = subprocess.Popen([str(a) for a in argv], cwd=cwd, env=self.env(), stdin=subprocess.DEVNULL,
-                                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                           start_new_session=(os.name == "posix"))
             except OSError as error:
                 raise BuildError(f"cannot start {argv[0]}: {error}") from error
-            for raw in process.stdout:
-                sink.write(raw)
-                text = raw.decode("utf-8", "replace").rstrip("\r\n")
-                if capture:
-                    lines.append(text)
-                if on_line:
-                    on_line(text)
-            code = process.wait()
+            try:
+                for raw in process.stdout:
+                    sink.write(raw)
+                    text = raw.decode("utf-8", "replace").rstrip("\r\n")
+                    if capture:
+                        lines.append(text)
+                    if on_line:
+                        on_line(text)
+                code = process.wait()
+            except BaseException:
+                # an interrupt (or a signal turned into one): no orphaned tool keeps writing into the work folder
+                stop_tree(process, signal.SIGTERM)
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    stop_tree(process, getattr(signal, "SIGKILL", signal.SIGTERM))
+                    process.wait()
+                raise
         if code:
             raise BuildError(f"{Path(str(argv[0])).name} failed (exit code {code}); see {logfile}\n"
                              + tail(logfile))
@@ -318,6 +330,17 @@ class Context:
     def py(self, script, *args, log, capture=False):
         """One of the lift scripts, isolated (-I: no PYTHON* variables, no user site, no script directory)."""
         return self.run([self.python, "-I", "-B", script, *args], log, capture=capture)
+
+
+def stop_tree(process, number):
+    """Signal the tool and the processes it started (a POSIX session of its own; on Windows the tool alone)."""
+    try:
+        if os.name == "posix":
+            os.killpg(process.pid, number)
+        else:
+            process.terminate()
+    except (ProcessLookupError, PermissionError):
+        pass
 
 
 def tail(path, count=12):
@@ -741,6 +764,8 @@ class NinjaProgress:
         match = self.LINE.match(line)
         if not match:
             return
+        if "Re-checking globbed" in line:
+            return
         done, total = int(match.group(1)), max(1, int(match.group(2)))
         percent = self.low + (self.high - self.low) * done // total
         if percent != self.last:
@@ -1023,8 +1048,16 @@ def run(argv, progress=None):
     return 0
 
 
+def _terminate(signum, frame):
+    raise KeyboardInterrupt
+
+
 def main(argv=None, progress=None):
     progress = progress or Progress()
+    try:
+        signal.signal(signal.SIGTERM, _terminate)   # a launcher's stop request ends the tools too
+    except (ValueError, OSError):
+        pass                                        # not in the main thread
     try:
         return run(sys.argv[1:] if argv is None else argv, progress)
     except BuildError as error:
