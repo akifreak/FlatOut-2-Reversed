@@ -1,9 +1,15 @@
 # The launcher (design, round 3)
 
-Status: design note plus a first library. `launcher/` is a CMake project of its own (not part of the root project, its
-presets, CI or the release kit). It contains the progress-line parser (`fo2/progress.h`) and its unit test; there is no
-window, no download and no detection code yet. Nothing is downloaded while publication is blocked
-(`docs/release.md`, "Open licence questions").
+Status: design note, the parser (`fo2/progress.h`), a UI-free runner and a first window. `launcher/` is a CMake project
+of its own (not part of the root project, its presets, CI or the release kit): `fo2/runner.h` (child process, reader
+thread, state machine idle/checking/building/cancelling/done/failed, cancel then forced kill), `fo2/paths.h` (default
+folders, settings, interpreter and builder lookup, argv construction) and `src/gui_main.cpp` (SDL3 + Dear ImGui window:
+game folder with `--check-game` verdict, work/install folders, Build/Cancel, stage list, progress bar, heartbeat, log
+view, result, Play). Tests: `progress_test`, `runner_test` (a fake builder, `tests/fake_builder.py`, started through the
+same code path) and a headless window smoke run (`fo2_launcher --frames N --driver offscreen`). The code is portable
+(SDL and std only); the Windows build compiles and links with llvm-mingw but has never been run. There is no download
+and no detection code yet. Nothing is downloaded while publication is blocked (`docs/release.md`, "Open licence
+questions").
 
 The launcher's job: a player downloads one small program, picks their own FlatOut 2, and gets a game that is built on
 their PC from a game-free kit, kept up to date. It is C++ with SDL3 and Dear ImGui: a single exe on Windows, an AppImage
@@ -184,6 +190,6 @@ needs a key policy decision from the project owner and is out of scope here.
 ## Deferred
 
 Channels beyond nightly/stable, the launcher's self-update, the HD texture pack step, the launcher in CI and in the
-kit (allowlist, AppImage, Windows single exe), Steam and GOG detection in code, kit download in code, the window.
+kit (allowlist, AppImage, Windows single exe), Steam and GOG detection in code, kit download in code, the channel and update screens, a non-ASCII font.
 The builder is Python for now; stage 5 replaces it with C++, and the launcher would then call it as a library or
 keep the same line protocol.
