@@ -140,6 +140,7 @@ windows_tools() {
     for file in "$scratch"/wheel-files/capstone/*.py; do put "$file" "tools/python/capstone/${file##*/}"; done
     put "$scratch/wheel-files/capstone/lib/capstone.dll" tools/python/capstone/lib/capstone.dll
     for file in pefile.py peutils.py; do put "$scratch/wheel-files/$file" "tools/python/$file"; done
+    for file in "$scratch"/wheel-files/ordlookup/*.py; do put "$file" "tools/python/ordlookup/${file##*/}"; done
     for package in capstone pefile; do
         cat "$scratch"/wheel-files/"$package"-*.dist-info/{LICENSE*,licenses/LICENSE*} \
             2>/dev/null > "$notices/$package.txt" || test -s "$notices/$package.txt"

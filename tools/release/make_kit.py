@@ -32,6 +32,8 @@ PLATFORMS = {
         "tools/cmake/bin/cmake.exe", "tools/ninja/ninja.exe",
         "tools/llvm-mingw/bin/clang.exe", "tools/python/python.exe",
         "tools/python/capstone/lib/capstone.dll", "tools/python/pefile.py",
+        "tools/python/ordlookup/__init__.py", "tools/python/ordlookup/oleaut32.py",
+        "tools/python/ordlookup/ws2_32.py", "tools/python/ordlookup/wsock32.py",
     },
 }
 COMMON_DEPS = {"deps/ffmpeg/include/libavcodec/avcodec.h",

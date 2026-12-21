@@ -39,6 +39,12 @@ class CheckKitTests(unittest.TestCase):
         path = self.zip(("CMakeLists.txt", b"source"), (PAD_ICONS, icons.read_bytes()))
         self.assertEqual(check_archive(path), ["CMakeLists.txt", "manifest.json", PAD_ICONS])
 
+    def test_pefile_ordinal_tables(self):
+        names = [f"tools/python/ordlookup/{name}.py"
+                 for name in ("__init__", "oleaut32", "ws2_32", "wsock32")]
+        self.assertEqual(check_archive(self.zip(*((name, b"source") for name in names))),
+                         ["manifest.json", *names])
+
     def test_off_allowlist(self):
         for name in ("extra.txt", "build/gen/recomp_0000.c", "build/lift/FlatOut2.exe",
                      "assets/data.bfs", "src/physics/recomp_dispatch.c",
