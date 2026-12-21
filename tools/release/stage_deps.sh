@@ -258,7 +258,10 @@ bfstool() {
     # Cargo can resolve and build the vendored package in scratch without
     # creating a lockfile or target directory in the project checkout.
     local source="$scratch/bfstool"
-    mkdir "$source"
+    local log="$stage/logs/bfstool.log"
+    local built=release/bfstool-cli destination=release/bfstool-cli
+    local status
+    mkdir -p "$source" "$stage/logs"
     cp "$root"/tools/bfstool/{Cargo.toml,build.rs} "$source/"
     cp -a "$root/tools/bfstool/src" "$source/"
     local args=(--manifest-path "$source/Cargo.toml" --release --bin bfstool-cli)
@@ -266,13 +269,22 @@ bfstool() {
         export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
         export WINDRES=x86_64-w64-mingw32-windres
         export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS="-C link-arg=-static"
-        cargo build "${args[@]}" --target x86_64-pc-windows-gnu
-        put "$source/target/x86_64-pc-windows-gnu/release/bfstool-cli.exe" \
-            tools/bfstool/target/windows/release/bfstool-cli.exe
-    else
-        cargo build "${args[@]}"
-        put "$source/target/release/bfstool-cli" tools/bfstool/target/release/bfstool-cli
+        args+=(--target x86_64-pc-windows-gnu)
+        built=x86_64-pc-windows-gnu/release/bfstool-cli.exe
+        destination=windows/release/bfstool-cli.exe
     fi
+    printf 'bfstool (%s):' "$platform"
+    printf ' %q' cargo build "${args[@]}"
+    printf '\n'
+    if CARGO_TERM_COLOR=never cargo build "${args[@]}" > "$log" 2>&1; then
+        cat "$log"
+    else
+        status=$?
+        tail -n 60 "$log" >&2
+        printf 'bfstool (%s): cargo build failed (exit %s); see %s\n' "$platform" "$status" "$log" >&2
+        return "$status"
+    fi
+    put "$source/target/$built" "tools/bfstool/target/$destination"
     # Record exact resolved crate versions for the licence audit.
     cp "$source/Cargo.lock" "$notices/bfstool-dependency-versions.txt"
 }

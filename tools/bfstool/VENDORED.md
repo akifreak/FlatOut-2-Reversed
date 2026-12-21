@@ -26,6 +26,7 @@ runtime's own archive (`tools/recomp/data/make_recomp_archive.py`) needs one.
 | `bfs2004b` writer | `src/formats/bfs2004b/writer.rs`, `src/formats/bfs2004b.rs` |
 | Preserve root-level filenames when reading a `bfs2004b` archive | `src/formats/bfs2004b.rs` |
 | `extract --only <name>`: extract chosen files only | `src/bin/cli/extract.rs` |
+| Link the Windows resource archive through rustc on MinGW | `build.rs` |
 
 ## Upstreaming
 

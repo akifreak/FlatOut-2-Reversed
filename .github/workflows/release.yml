@@ -55,7 +55,39 @@ jobs:
       - name: Test the kit checker
         run: python -m unittest -v
       - name: Build and collect the platform dependencies
-        run: bash tools/release/stage_deps.sh "$PLATFORM" "$RUNNER_TEMP/kit-stage" kit-assets
+        id: stage
+        run: |
+          bash tools/release/stage_deps.sh "$PLATFORM" "$RUNNER_TEMP/kit-stage" kit-assets 2>&1 \
+            | tee "$RUNNER_TEMP/kit-deps.log"
+      - name: Summarise dependency staging failure
+        if: failure() && steps.stage.outcome == 'failure'
+        run: |
+          log="$RUNNER_TEMP/kit-deps.log"
+          cargo_log="$RUNNER_TEMP/kit-stage/logs/bfstool.log"
+          tail -n 80 "$log"
+          if [[ -f $cargo_log ]] && grep -q '^error' "$cargo_log"; then
+            detail=$(grep -im1 -E 'unrecognized (command-line|option)|cannot find -l|undefined reference|fatal error:|panicked at' "$cargo_log" || :)
+            detail=${detail:-$(grep -m1 '^error' "$cargo_log")}
+            summary="bfstool cargo build: $detail"
+          else
+            summary=$(grep '^Dependency staging failed' "$log" | tail -n 1 || :)
+            summary=${summary:-Dependency staging failed; see the kit dependency log.}
+          fi
+          summary=${summary//"$RUNNER_TEMP"/'<runner-temp>'}
+          summary=${summary//"$GITHUB_WORKSPACE"/'<checkout>'}
+          summary=${summary//"$HOME"/'<home>'}
+          summary=${summary//$'\r'/}
+          summary=${summary:0:900}
+          printf '::error::%s: %s\n' "$PLATFORM" "${summary//%/%25}"
+      - name: Upload dependency staging logs
+        if: always() && steps.stage.outcome != 'skipped' && steps.stage.outcome != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: kit-dependency-logs-${{ matrix.platform }}
+          retention-days: 3
+          path: |
+            ${{ runner.temp }}/kit-deps.log
+            ${{ runner.temp }}/kit-stage/logs/*.log
       - name: Assemble and verify the release archive
         run: python tools/release/make_kit.py "$PLATFORM" --stage "$RUNNER_TEMP/kit-stage" --out kit-assets
       - name: Compile the standalone sources from the Linux kit
