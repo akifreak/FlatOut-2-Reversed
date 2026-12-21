@@ -18,11 +18,11 @@ layout but omits the CI-built dependencies; it cannot build the game.
 | `tools/recomp/data/make_recomp_archive.py`, `tools/recomp/data/fo2recomp/fo2recomp.bfs` | Archive-generation script and the checked-in CC0 pad-icon archive. |
 | `tools/release/fo2build.py` | Player-side entry point, supplied by WP E2. |
 | `external/flatout2-portmaster/{scripts,config}/` | Portmaster Python lift drivers, including `scripts/lw/` and the two header generators. `config/hooks.txt` and `config/skippable.txt` already include the project's additions. |
-| `external/flatout2-portmaster/runtime/` | Runtime source after applying the runtime patches in CI. The two generated headers and unused GLES/SDL2 SDK files are omitted. Stage this tree at `build/src/runtime` in the player's workspace. |
+| `external/flatout2-portmaster/{runtime,third_party}/` | Runtime source after applying the runtime patches in CI, including the two virtual-keyboard headers and stb. The two generated headers and unused GLES/SDL2 SDK files are omitted. Stage these trees at `build/src/{runtime,third_party}` in the player's workspace. |
 | `external/pcrecomp/` | The Python x86 lifter modules and guest ABI headers, with all pcrecomp patches applied in CI. Set `PCRECOMP` to this directory when invoking the portmaster scripts. |
 | `external/imgui/` | Dear ImGui core and its D3D9 backend from the pinned submodule. |
-| `deps/sdl3/include/SDL3/`, `deps/ffmpeg/include/{libavcodec,libavutil}/` | Headers matching the CI-built shared libraries. |
-| `tools/cmake/`, `tools/ninja/` | Upstream CMake distribution in its normal layout and Ninja executable and notice. |
+| `deps/sdl3/include/SDL3/`, `deps/ffmpeg/include/{libavcodec,libavutil}/`, `deps/vulkan/include/` | SDL and FFmpeg headers matching the CI-built libraries, and the Vulkan C headers from DXVK's Vulkan-Headers pin. |
+| `tools/cmake/`, `tools/ninja/` | Upstream CMake CLI and shared modules in their normal layout, and the Ninja executable. |
 | `tools/bfstool/target/release/bfstool-cli` (Linux), `tools/bfstool/target/windows/release/bfstool-cli.exe` (Windows) | Binary built from the vendored Rust crate, at the exact path the archive script expects. |
 
 Platform-specific paths:
@@ -31,7 +31,7 @@ Platform-specific paths:
 |---|---|
 | `deps/sdl3/lib/libSDL3.so` and `libSDL3.so.0` | `deps/sdl3/lib/libSDL3.dll.a` and `deps/sdl3/bin/SDL3.dll` |
 | `deps/ffmpeg/lib/libavcodec.so.62` and `libavutil.so.60` | `deps/ffmpeg/bin/avcodec-62.dll` and `avutil-60.dll` |
-| `deps/dxvk/include/dxvk/` and `deps/dxvk/lib/libdxvk_d3d9.so` | `deps/dxvk/bin/d3d9.dll` and `dxgi.dll` |
+| `deps/dxvk/include/dxvk/` and `deps/dxvk/lib/libdxvk_d3d9.so` and `libdxvk_d3d9.so.0` | `deps/dxvk/bin/d3d9.dll` and `dxgi.dll` |
 | `tools/cmake/bin/cmake`, `tools/ninja/ninja` | `tools/cmake/bin/cmake.exe`, `tools/ninja/ninja.exe` |
 | System Clang/Clang++, Python with capstone and pefile, and Vulkan driver; Ubuntu 24.04 glibc baseline | `tools/llvm-mingw/bin/` (native Windows toolchain, including sysroot), `tools/python/python.exe` (embeddable CPython with capstone, its DLL, and pefile beside it) |
 
@@ -106,7 +106,16 @@ manifests, licence notices and the exact FFmpeg source tarball with both
 platforms' configure settings are release assets. Once published a nightly
 is left unchanged until the 14-day pruning job removes it.
 
+The Portmaster Vorbis lookup header is byte-identical to
+[`lib/lookup_data.h` in libvorbis 1.2.0](https://github.com/xiph/vorbis/blob/v1.2.0/lib/lookup_data.h).
+The notices include that tag's `COPYING` alongside the header's attribution.
+
 ## Open licence questions
+
+Publication status: blocked
+
+The workflow builds the kit artifacts for review. Change the status to
+`Publication status: cleared` only after closing the questions below.
 
 - `tools/recomp/lift-patches.txt` credits Chloe's FlatOut2AILimitAdjuster
   (MPL-2.0) for its address map. Addresses independently checked against the
@@ -117,6 +126,7 @@ is left unchanged until the 14-day pruning job removes it.
   input as editable text.
 - Audit the bundled binary dependency notices, including transitive Rust
   crates in bfstool, DXVK's nested submodules and the exact llvm-mingw
-  component notices. See each staged distribution's notices and the
-  portmaster SDK and Vorbis notices; missing or uncertain coverage blocks
-  publication.
+  component notices. `LICENSES.txt` includes the notices found in their
+  distributions and the resolved Rust dependency versions.
+- Confirm that the DejaVu licence accompanying Ubuntu's `fonts-dejavu-core`
+  covers the virtual keyboard atlas included by the Portmaster source.

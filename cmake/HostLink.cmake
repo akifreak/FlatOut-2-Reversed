@@ -26,6 +26,6 @@ if(WIN32)
 else()
     set_target_properties(fo2_game PROPERTIES OUTPUT_NAME fo2.x86_64)
     target_link_options(fo2_game PRIVATE -rdynamic -no-pie)
-    target_link_libraries(fo2_game PRIVATE PkgConfig::SDL3
-        "${build}/dxvk/linux-install/lib/libdxvk_d3d9.so" pthread dl m)
+    target_link_libraries(fo2_game PRIVATE ${sdl3_link}
+        "${dxvk}/lib/libdxvk_d3d9.so" pthread dl m)
 endif()
