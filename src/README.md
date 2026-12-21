@@ -1,9 +1,9 @@
 # Readable game code
 
-This directory holds 121 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
+This directory holds 126 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
 [math/](math/), the rigid-body physics under [physics/](physics/), the wheel, its tire and the car model under
 [vehicle/](vehicle/) and the camera paths under [camera/](camera/). For the same inputs, every function returns a bit-exact copy of
-the result of the generated code in `build/gen/`. The tests check this. All 121 functions
+the result of the generated code in `build/gen/`. The tests check this. All 126 functions
 replace their generated twin in the game.
 The generated code serves as the reference
 and can be overwritten by any new run of `lift.sh`.
@@ -69,6 +69,7 @@ names its address in the comment above it.
 | [sweep.c](physics/sweep.c) | 18 | `0x0056D6D0`–`0x0056F1F0` | Sorted endpoints and overlapping box pairs |
 | [world.c](physics/world.c) | 15 | `0x00565A10`–`0x00566220` | The world's construction and destruction, the queue of bodies, a body entering the sweep, moving in it or leaving |
 | [solver.c](physics/solver.c) | 11 | `0x005720A0`–`0x00573780` | The solver's system of equations and its helper calculations |
+| [lcp.c](physics/lcp.c) | 5 | `0x005739C0`–`0x00573F50` | Swap, add and remove indices in the sets of the LCP solver |
 | [wheel.c](vehicle/wheel.c) | 4 | `0x0044D940`–`0x0044DFA0` | Wheel: setup, reset, rotation, gravity |
 | [tire.c](vehicle/tire.c) | 2 | `0x0044E0F0`–`0x0044F080` | Tire forces from slip and load, the wheel's spin |
 | [nodes.c](vehicle/nodes.c) | 1 | `0x0043D200` | Move the car model's nodes after the physics step |
@@ -81,13 +82,14 @@ from the handling files. Fields whose meaning is still unclear are named
 
 ## Linked into the game
 
-Linux and Windows link in the 121 functions from
+Linux and Windows link in the 126 functions from
 [readable_targets.sh](../tools/recomp/readable_targets.sh). The adapters in
 [rotation_guest.c](../tools/recomp/rotation_guest.c),
 [matrix_guest.c](../tools/recomp/matrix_guest.c),
 [physics_guest.c](../tools/recomp/physics_guest.c),
 [pose_guest.c](../tools/recomp/pose_guest.c),
 [solver_guest.c](../tools/recomp/solver_guest.c),
+[lcp_guest.c](../tools/recomp/lcp_guest.c),
 [sweep_guest.c](../tools/recomp/sweep_guest.c),
 [contacts_guest.c](../tools/recomp/contacts_guest.c),
 [triangle_guest.c](../tools/recomp/triangle_guest.c),
@@ -191,6 +193,9 @@ keep using the complete files from `build/gen/`.
 | `0x00572CE0` | `fo2_subtract_gyroscopic_torque` |
 | `0x00572DA0`, `0x00572E60` | `fo2_apply_inverse_mass`, `fo2_apply_scaled_inverse_mass` |
 | `0x00572FB0` | `fo2_joint_solve` |
+| `0x005739C0` | `fo2_lcp_swap` |
+| `0x00573B80`, `0x00573C90` | `fo2_lcp_add_to_c`, `fo2_lcp_move_to_c` |
+| `0x00573EB0`, `0x00573F50` | `fo2_lcp_move_to_n`, `fo2_lcp_solve_row` |
 | `0x00573780` | `fo2_solver_step` |
 
 ## The track triangles
@@ -405,6 +410,43 @@ The free is the CRT's `0x006023ED`.
 The harness's allocator stub hands out one fixed block, so all four vectors of the construction get the same block: the comparison with the lift
 proves registers, stack and memory but cannot tell which block went to which vector. The unit test in `test_world.c` has an allocator that counts and checks the assignment.
 `0x006023ED` is a stub in `compare.c` that folds the freed pointers into the word `0x121380`.
+
+## The helpers of the LCP solver
+
+
+`0x00574A50` is the LCP solver that `fo2_joint_solve` calls with the system of a joint (it stays lifted). It is a
+port of ODE 0.5's `dLCP`: an object with the matrix A (rows of 8 floats, so 9 floats between two diagonal entries),
+the unknowns, the bounds and one permutation of the indices. The first `nC` indices are clamped (set C), the next `nN`
+are at a bound (set N). The clamped rows are factored as L D L^T, with `d` holding the reciprocals of D. The five
+routines at `0x005739C0`–`0x00573F50` are the bookkeeping of that object, and all take it in different places:
+the object is on the stack in 0x005739C0 and 0x00573B80, in `esi` in 0x00573C90 and 0x00573EB0, in `ecx` in 0x00573F50.
+
+| Address | C function | What it does |
+| --- | --- | --- |
+| `0x005739C0` | `fo2_lcp_swap` | Swaps two indices in the whole problem: A (one row, one column, two diagonal entries), x, b, w, lo, hi, findex, p and the state bytes. |
+| `0x00573B80` | `fo2_lcp_add_to_c` | Moves index i into C after the row was prepared: row nC of L is ell, d[nC] = 1 / (A[i][i] - ell . Dell). |
+| `0x00573C90` | `fo2_lcp_move_to_c` | The same for an index of N, with the preparation inside; nN shrinks. |
+| `0x00573EB0` | `fo2_lcp_move_to_n` | Removes index i from C (the row leaves the factor through the lifted `0x00575420`) and moves it to N. |
+| `0x00573F50` | `fo2_lcp_solve_row` | Gathers the row of A for index i in the order of C into Dell, solves with L (lifted `0x005B1EA0`) and sets ell = Dell * d. |
+
+### What is odd
+
+- **The swap has a special case below 3.** When both indices are under 3, the game swaps the entries of a fixed
+  3x3 corner and ignores the rows from 3 on. The general case swaps the row of the first index against the row of
+  the second up to the first's diagonal, the column of the first against the row of the second between them, the two
+  diagonal entries, and the columns of both below the second.
+- **The sums are in double.** x87 keeps the sum of `Dell[j] * ell[j]` in a register; the one-term and two-term cases
+  have their own code but compute the same thing as the loop. In `0x00573C90` the sum does not use the rounded
+  float `ell[j]` but the double product `d[j] * Dell[j]`, unlike `0x00573B80`, whose sum multiplies the rounded
+  `ell`. `1 / (A[i][i] - sum)` is one double division rounded once to float.
+- **The stack slot of an argument is a variable.** `0x005739C0` uses the slot of its argument as a counter and as
+  the temporary of its swaps, and in one branch it overwrites the saved `ecx` with a pointer, so `ecx` leaves the
+  function changed. The adapter leaves the same values.
+- **The FPU never leaks.** The lift keeps these functions' x87 stacks local (the `NFS_LW` scheme), so the shared
+  window sees nothing of them; the adapters only have to reproduce flags and registers.
+- **Lifted callees.** The solve (`0x005B1EA0`), the row removal (`0x00575420`) and the move of memory (`0x005FFC40`)
+  stay lifted. The C functions reach them, and the swap, through hooks, so that the adapter can set the registers
+  and the stack the game has at each call (they show in the callees' saved registers).
 
 ## The constraint of a joint
 
@@ -654,7 +696,7 @@ macros. The constants and tables from the EXE serve as the game's memory.
 [compare.c](../tests/math/compare.c) and the `compare_*.inc` files pass the
 inputs through the original registers and the stack and compare the results
 bitwise: 10,000 reproducible input sets, 1,220,008 comparisons in total. On top of that
-come 1,408,460 checks of the 121 adapters for registers, flags, stack and x87 state.
+come 1,458,460 checks of the 126 adapters for registers, flags, stack and x87 state.
 
 The tests compare finite inputs against the local recomp, not against the
 original Windows EXE at runtime. A linked-in function must therefore

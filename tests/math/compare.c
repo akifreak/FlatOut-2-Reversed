@@ -96,6 +96,7 @@ void sub_00574A50(void) { const uint32_t rows = MEM32(g_esp + 8), a = MEM32(g_es
 /* The removal of a row from the factor of the LCP solver and the move of memory are lifted
  * game code. The stand-ins leave a mark in the arrays, and return values the registers show. */
 void sub_00575420(void) { const uint32_t lcp = MEM32(g_esp + 4), position = MEM32(g_esp + 8); MEM32(MEM32(lcp + 0x34) + 4 * position) ^= 0x5a5a5a5au; MEM32(MEM32(lcp + 0x30) + 0x20 * position) += position; g_eax = position; g_ecx = lcp + 3; g_edx = position * 7; g_esp += 12; }
+/* The CRT's memmove jumps through tables in the code section, which the harness does not load. */
 void sub_005FFC40(void) { const uint32_t to = MEM32(g_esp + 4), from = MEM32(g_esp + 8), size = MEM32(g_esp + 12); memmove(memory + to, memory + from, size); g_eax = to; g_ecx = size + 1; g_edx = from; g_esp += 4; }
 
 /* The queue of bodies grows through realloc; hand out a fixed block. */
@@ -114,14 +115,6 @@ void sub_006023ED(void) {
     g_eax = block ^ 0x5555;
     g_ecx = 0x1c;
     g_edx = 0x2d;
-    g_esp += 4;
-}
-
-/* The CRT's memmove jumps through tables in the code section, which the harness
- * does not load. It returns the destination. */
-void sub_005FFC40(void) {
-    memmove(memory + MEM32(g_esp + 4), memory + MEM32(g_esp + 8), MEM32(g_esp + 12));
-    g_eax = MEM32(g_esp + 4);
     g_esp += 4;
 }
 

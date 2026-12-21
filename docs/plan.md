@@ -103,7 +103,7 @@ Done after Phase 1 on purpose: the GLES backend is retired by then, so its SDL c
 
 ### Readable source, step by step (alongside the phases)
 
-2026-12-20 — [121 game functions in C11](../src/README.md): the 3D math, the rigid-body physics (bodies, joints,
+2026-12-20 — [126 game functions in C11](../src/README.md): the 3D math, the rigid-body physics (bodies, joints,
 the hinge and its limit motor, constraint rows, box overlap, sweep and prune, the unpacking of the
 collision mesh's triangles, the ray's test against the mesh grid's box, a box of grid cells or a triangle against a rotated box, box pairs, contact generation, clipping and culling, the joint solver's system and impulse), the wheel and its tire (the slip, the
 friction curves and the forces the tire puts on the car, then the wheel's spin), the update that moves a car
@@ -111,7 +111,7 @@ model's nodes after the physics step (the wheels, the axles, a spinning part), a
 ground (position, heading, travel and steering direction, smoothed acceleration) and the camera paths (the
 Catmull-Rom curves that move a camera's position, target and field of view along keyframes). The last two are
 the first pieces of the per-object transforms and camera data that the rebuild's upscalers need. `python3
-tests/math/check.py --lift` compares each with its lifted twin, bit for bit. All 121 run in the game through
+tests/math/check.py --lift` compares each with its lifted twin, bit for bit. All 126 run in the game through
 `--wrap` adapters (`tools/recomp/readable_targets.sh`). The comparison found a
 lifter bug (pcrecomp patch 0017, `recomp-build.md`; a second, NaN in `fcomi` conditions, is patch 0018) that had changed the hinge stops and the AI's look at the
 other cars. Since then the work went on through the rest of the physics range (0x562000-0x576000): the sweep and prune boxes, the world's handling of bodies, the scan for touching bodies, the solver's step and the constraint of a joint. About 43 KB of that range are still lifted, among them the LCP solver, the mesh collision, the narrowphase at `0x005692B0` and the world step at `0x0056C850`, which is the goal of this track.
@@ -221,4 +221,4 @@ produces. That data has to be recoverable from the game code:
   tests check both transitions. Frame pacing with immediate present and the runtime limiter still needs
   testing on more setups.
 - Phase 4 (more players): done beyond the plan, 24 cars in a race and 24 players on a LAN (`recomp-build.md`, patches 0019 and 0032).
-- Readable source: 121 functions (2.5 % of the code by size). The physics range 0x562000-0x576000 is the current track; see the section above.
+- Readable source: 126 functions (2.5 % of the code by size). The physics range 0x562000-0x576000 is the current track; see the section above.

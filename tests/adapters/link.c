@@ -74,11 +74,6 @@ void sub_006035E0(void)
     abort();
 }
 
-void sub_005FFC40(void)
-{
-    abort();
-}
-
 void sub_006023ED(void)
 {
     abort();
