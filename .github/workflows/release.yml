@@ -125,18 +125,24 @@ jobs:
         with:
           persist-credentials: false
           submodules: false
-      - name: Require completed licence review
+      - name: Check the licence review
+        id: gate
         if: steps.nightly.outputs.existing == 'false'
         run: |
-          grep -Fx 'Publication status: cleared' docs/release.md
+          if grep -Fx 'Publication status: cleared' docs/release.md; then
+            echo "cleared=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "cleared=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Publication is blocked: docs/release.md is not cleared. The kits were built and checked, nothing is published."
+          fi
       - uses: actions/download-artifact@v4
-        if: steps.nightly.outputs.existing == 'false'
+        if: steps.nightly.outputs.existing == 'false' && steps.gate.outputs.cleared == 'true'
         with:
           pattern: kit-*
           merge-multiple: true
           path: kit-assets
       - name: Verify and publish the nightly
-        if: steps.nightly.outputs.existing == 'false'
+        if: steps.nightly.outputs.existing == 'false' && steps.gate.outputs.cleared == 'true'
         env:
           TAG: ${{ steps.nightly.outputs.tag }}
         working-directory: kit-assets
