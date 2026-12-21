@@ -177,6 +177,8 @@ static void compare_bytes(const char *name, int n, const char *region,
     }
 }
 
+static void mesh_compare_depth_cpu(const char *name, int n, const RecompCpu *expected);
+
 /* Replay an entry from the same CPU, stack, object and free-list state.
  * Leave the verified result in memory for the standalone C comparison. */
 static void check_adapter(const char *name, int n, void (*lift)(void), void (*adapter)(void),
@@ -203,7 +205,10 @@ static void check_adapter(const char *name, int n, void (*lift)(void), void (*ad
     memcpy(memory + object, before, size);
     memcpy(stack, saved, sizeof saved);
     adapter();
-    compare_bytes(name, n, "CPU", &expected, &g_cpu, sizeof expected);
+    if (lift == sub_00570910)
+        mesh_compare_depth_cpu(name, n, &expected);
+    else
+        compare_bytes(name, n, "CPU", &expected, &g_cpu, sizeof expected);
     compare_bytes(name, n, "free list", expected_pool, memory + FREE_HEAD, sizeof expected_pool);
     compare_bytes(name, n, "stack", expected_stack, stack, sizeof saved);
     compare_bytes(name, n, "object", after, memory + object, size);
@@ -257,6 +262,7 @@ static void check_product(const char *name, int n, void (*lift)(void), void (*ad
 #include "compare_dynamics.inc"
 #include "compare_geometry.inc"
 #include "compare_lcp.inc"
+#include "compare_mesh.inc"
 #include "compare_motor.inc"
 #include "compare_overlap.inc"
 #include "compare_player.inc"
@@ -364,6 +370,7 @@ int main(void)
         compare_dynamics(n, left, right);
         compare_geometry(n, left, right);
         compare_lcp(n, left, right);
+        compare_mesh_depth(n, left, right);
         compare_motor(n, left, right);
         compare_overlap(n, left, right);
         compare_player(n, left, right);
