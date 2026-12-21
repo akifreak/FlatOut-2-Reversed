@@ -25,3 +25,16 @@
 - Verify the bfstool repair on Ubuntu before applying the workflow self-test commit.
   Native Windows artifact extraction and execution still need CI. Before publication
   is cleared, add `win-dry-run` to `publish`'s dependencies.
+
+# Round 3, package L (launcher)
+
+- `docs/launcher.md` is the design; `launcher/` builds on its own (`cmake -S launcher -B build/launcher`). The parser
+  (`fo2/progress.h`) assumes: a line is `[fo2build] <stage> <percent|-> <message>` with a lower-case stage (letters, digits,
+  `-`), percent `-` or 0..100, an empty message allowed, LF or CRLF endings, a last line without newline, arbitrary read
+  sizes. `failed` and `done` are classified by stage name; a heartbeat is a `-` line ending in `(running, N s)`. A line
+  that does not match is `Kind::Other`, never an error. Success is decided by the exit code, not by the lines.
+- Gaps found in the builder while writing the design (nothing changed here): (1) Linux tools run in their own session,
+  so after a SIGKILL of the builder they survive and no group kill reaches them; (2) only SIGTERM is handled, a Windows
+  console control event (SDL's soft stop) is untested and Ctrl+Break would not run the cleanup; (3) SDL3 cannot start a
+  child in a new process group on Linux, so the launcher cannot give the builder a group of its own without a wrapper.
+- Prose for `src/README.md`: none.
