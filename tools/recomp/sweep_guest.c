@@ -639,6 +639,143 @@ void __wrap_sub_0056E8F0(void)
     g_esp = top + 8;
 }
 
+/* The frame of 0x0056E590 has its calls at fixed depths below the entry. */
+typedef struct {
+    uint32_t top, grid, box;
+} Placement;
+
+static void marker_call(const Placement *p, uint32_t axis, uint32_t position)
+{
+    MEM32(p->top - 0x20) = position;
+    MEM32(p->top - 0x24) = RECOMP_RETADDR;
+    g_esp = p->top - 0x24;
+    g_eax = axis;
+    g_edx = p->grid;
+    __wrap_sub_0056E4E0();
+}
+
+static void insert_call(const Placement *p, uint32_t axis)
+{
+    MEM32(p->top - 0x1c) = axis;
+    MEM32(p->top - 0x20) = p->grid;
+    MEM32(p->top - 0x24) = RECOMP_RETADDR;
+    g_esp = p->top - 0x24;
+    __wrap_sub_0056EFB0();
+}
+
+/* Replay the registers of one examined endpoint, then the pair call. */
+static void scan_registers(const Placement *p, const Fo2Scan *scan, uint32_t node, uint32_t own_upper)
+{
+    g_eax = own_upper;
+    if (scan->kind == FO2_SCAN_SELF)
+        return;
+    g_ecx = scan->tag;
+    if (scan->kind == FO2_SCAN_MARKER)
+        return;
+    g_ecx = scan->other;
+    g_eax = scan->gap_x;
+    g_edx = scan->half_x;
+    g_ebp = scan->apart;
+    if (scan->kind == FO2_SCAN_APART)
+        return;
+    g_eax = MEM32(p->box + 0x68);
+    if (scan->kind == FO2_SCAN_GROUP)
+        return;
+    g_eax = scan->mask;
+    g_edx = scan->second;
+    g_ebp = scan->category;
+    MEM32(p->top - 8) = scan->mask;
+    if (scan->kind == FO2_SCAN_NO_MASK)
+        return;
+    MEM32(p->top - 0x1c) = scan->other;
+    MEM32(p->top - 0x20) = p->box;
+    MEM32(p->top - 0x24) = RECOMP_RETADDR;
+    g_esp = p->top - 0x24;
+    g_eax = p->grid;
+    g_edi = node;
+    __wrap_sub_0056F090();
+}
+
+static void scan_axis(const Placement *p, uint32_t axis, uint32_t own_upper, uint32_t first)
+{
+    const uint32_t box = p->box;
+    const int32_t limit = (int32_t)(MEM32(own_upper) + 0x2000u);
+    MEM32(p->top + 4) = (uint32_t)limit;
+    uint32_t node = first;
+    while (node) {
+        if ((int32_t)MEM32(node) > limit)
+            break;
+        const Fo2Scan scan = fo2_sweep_scan_node(pair_storage(p->grid), box, own_upper, node);
+        g_edi = node;
+        scan_registers(p, &scan, node, own_upper);
+        node = MEM32(node + 8);
+        g_edi = node;
+        if (node) {
+            if (axis)
+                g_eax = (uint32_t)limit;
+            else
+                g_ebp = (uint32_t)limit;
+        }
+    }
+}
+
+/* Bounds in eax and the box in esi. The sweep's grid is the argument. */
+void __wrap_sub_0056E590(void)
+{
+    const uint32_t top = g_esp, bounds = g_eax, box = g_esi, grid = MEM32(top + 4);
+    const uint32_t ebx = g_ebx, ebp = g_ebp, edi = g_edi;
+    const Placement p = {top, grid, box};
+    MEM32(top - 0x10) = ebx;
+    MEM32(top - 0x14) = ebp;
+    MEM32(top - 0x18) = edi;
+    const float *in = (const float *)ADDR(bounds);
+    Fo2EndpointStep steps[4];
+    fo2_sweep_place_box(pair_storage(grid), box, in, round_position, steps);
+    const uint64_t last = (uint64_t)(int64_t)round_position(in[5] * 1024.0);
+    const uint32_t cx = MEM32(box + 0x40), hx = MEM32(box + 0x44), cz = MEM32(box + 0x50),
+                   hz = MEM32(box + 0x54);
+    MEM64(top - 8) = last;
+    MEM32(top - 0xc) = hz;
+    MEM32(top - 8) = cx - hx;
+    MEM32(top + 4) = cz;
+    MEM32(top - 0x1c) = 0;
+
+    g_ebx = grid;
+    g_ebp = cz - hz;
+    g_edi = box + 0x20;
+    g_ecx = cx - hx;
+    marker_call(&p, 0, cx - hx);
+    g_ecx = box;
+    insert_call(&p, 0);
+    g_ebp = box + 0x10;
+    g_ecx = box + 0x10;
+    g_eax = box;
+    insert_call(&p, 0);
+    g_edx = MEM32(box + 0x20);
+    marker_call(&p, 1, g_edx);
+    g_ecx = box + 0x20;
+    insert_call(&p, 1);
+    g_ecx = box + 0x30;
+    g_eax = box + 0x20;
+    insert_call(&p, 1);
+
+    g_ebp = MEM32(box + 0x10) + 0x2000u;
+    g_edi = MEM32(box + 8);
+    scan_axis(&p, 0, box + 0x10, g_edi);
+    g_eax = MEM32(box + 0x30) + 0x2000u;
+    g_edi = MEM32(box + 0x28);
+    scan_axis(&p, 1, box + 0x30, g_edi);
+
+    g_ebx = ebx;
+    g_ebp = ebp;
+    g_edi = edi;
+    g_flag_k = FK_ADD;
+    g_flag_a = top - 0xc;
+    g_flag_b = 0xc;
+    g_flag_cf = 0;
+    g_esp = top + 8;
+}
+
 void __wrap_sub_0056F1F0(void)
 {
     const uint32_t sp = g_esp;

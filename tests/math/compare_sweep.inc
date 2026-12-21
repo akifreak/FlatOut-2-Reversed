@@ -107,8 +107,8 @@ static void build_sweep_scene(int n, uint32_t box[5], uint32_t *state)
 {
     build_pairs(n, box);
     *state = 0x1234567u + (uint32_t)n * 7919u;
-    for (unsigned i = 0; i < 9; ++i)
-        MEM32(BLOCK + 32 * i) = i < 8 ? BLOCK + 32 * (i + 1) : 0;
+    for (unsigned i = 0; i < 8; ++i)
+        MEM32(BLOCK + 32 * i) = i < 7 ? BLOCK + 32 * (i + 1) : 0;
     MEM32(GRID + 0x858) = BLOCK;
     uint32_t order[2][12];
     unsigned count[2] = {0, 0};
@@ -229,12 +229,68 @@ static void compare_sweep_bounds(int n, const float left[16], const float right[
     }
 }
 
+/* Insert a box into a sweep that holds four others. The lifted game builds
+ * that sweep, with its markers and pairs, so that the scan has work to do. */
+static void compare_sweep_place(int n, const float left[16], const float right[16])
+{
+    enum { BOXES5 = GRID + 0x900 };
+    uint32_t box[5], state = 0x2468ace + (uint32_t)n * 977u;
+    float bounds[5][6];
+    memset(memory + GRID, 0, BLOCK_END - GRID);
+    reset_guest(left, right);
+    g_eax = GRID;
+    g_esi = 0x1234abcd;
+    g_edi = 0xabcdef01;
+    sub_0056E180();
+    MEM32(GRID + 0x858) = BLOCK;
+    MEM32(GRID + 0x85c) = 28;
+    MEM32(GRID + 0x860) = 4;
+    MEM32(GRID + 0x86c) = 1;
+    for (unsigned i = 0; i < 8; ++i)
+        MEM32(BLOCK + 32 * i) = i < 7 ? BLOCK + 32 * (i + 1) : 0;
+    for (unsigned i = 0; i < 5; ++i) {
+        box[i] = BOXES5 + 0x80 * i;
+        MEM32(box[i] + 0x60) = 1u << scene_random(&state) % 3;
+        MEM32(box[i] + 0x64) = scene_random(&state) % 8;
+        MEM32(box[i] + 0x68) = scene_random(&state) % 3;
+        for (unsigned k = 0; k < 3; ++k) {
+            bounds[i][k] = (float)((int32_t)(scene_random(&state) % 41) - 20) / 1024.0f;
+            bounds[i][3 + k] = (float)(scene_random(&state) % 6) / 1024.0f;
+        }
+    }
+    const unsigned target = (unsigned)n % 5;
+    for (unsigned i = 0; i < 5; ++i) {
+        if (i == target) continue;
+        reset_guest(left, right);
+        memcpy(memory + LEFT, bounds[i], sizeof bounds[i]);
+        g_eax = LEFT;
+        g_esi = box[i];
+        MEM32(STACK + 4) = GRID;
+        sub_0056E590();
+    }
+    reset_guest(left, right);
+    memcpy(memory + LEFT, bounds[target], sizeof bounds[target]);
+    g_fpu_cw = (n % 4) << 10;
+    g_eax = LEFT;
+    g_esi = box[target];
+    g_ebx = 0x13572468;
+    g_ebp = 0x76543210;
+    g_edi = 0x9abcdef0;
+    g_ecx = 0x0c0ffee0;
+    g_edx = 0x0badf00d;
+    memset(memory + STACK - 200, 0x5a, 200);
+    MEM32(STACK + 4) = GRID;
+    check_adapter("place sweep box", n, sub_0056E590, __wrap_sub_0056E590,
+                  GRID, BLOCK_END - GRID);
+}
+
 static void compare_sweep_pairs(int n, const float left[16], const float right[16])
 {
     uint32_t box[5];
     compare_sweep_add_pair(n, left, right);
     compare_sweep_moves(n, left, right);
     compare_sweep_bounds(n, left, right);
+    compare_sweep_place(n, left, right);
     build_pairs(n, box);
 
     reset_guest(left, right);

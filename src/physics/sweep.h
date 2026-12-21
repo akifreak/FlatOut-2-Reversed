@@ -127,6 +127,32 @@ typedef struct {
 void fo2_sweep_set_bounds(Fo2PairStorage storage, uint32_t box, const float bounds[6],
                           Fo2SweepRound round_value, Fo2EndpointStep steps[4]);
 
+/* 0x0056E590: a new box. Its bounds and endpoints are filled in, in the order
+ * lower X, upper X, lower Z, upper Z. The caller links each into its list. */
+void fo2_sweep_place_box(Fo2PairStorage storage, uint32_t box, const float bounds[6],
+                         Fo2SweepRound round_value, Fo2EndpointStep steps[4]);
+
+/* What the scan after an insert makes of one endpoint behind the box's lower
+ * one. The extra fields are what the game leaves in registers. */
+typedef enum {
+    FO2_SCAN_SELF,     /* the box's own upper endpoint */
+    FO2_SCAN_MARKER,   /* a search marker, which belongs to no box */
+    FO2_SCAN_APART,    /* the boxes do not overlap in X and Z */
+    FO2_SCAN_GROUP,    /* both in the same nonzero group */
+    FO2_SCAN_NO_MASK,  /* neither's category meets the other's mask */
+    FO2_SCAN_PAIR
+} Fo2ScanKind;
+
+typedef struct {
+    Fo2ScanKind kind;
+    uint32_t other, tag;
+    uint32_t gap_x, apart, half_x;   /* gap_x: |dx| - both half extents - 1 */
+    uint32_t mask, second, category; /* second: the other box's mask & this category */
+} Fo2Scan;
+
+Fo2Scan fo2_sweep_scan_node(Fo2PairStorage storage, uint32_t box, uint32_t own_upper,
+                            uint32_t node);
+
 typedef struct Fo2SweepNode {
     int32_t position;
     struct Fo2SweepNode *prev, *next;

@@ -195,8 +195,37 @@ static void check_set_bounds(void)
     assert(steps[3].upper && steps[3].position == -192 && steps[3].endpoint == 0x30);
 }
 
+static void check_scan(void)
+{
+    static _Alignas(16) unsigned char arena[0x400];
+    Fo2PairStorage storage = {arena, NULL};
+    enum { A = 0x100, B = 0x200, NODE = 0x300 };
+    Fo2SweepProxy *a = (Fo2SweepProxy *)(arena + A), *b = (Fo2SweepProxy *)(arena + B);
+    Fo2SweepEndpoint *node = (Fo2SweepEndpoint *)(arena + NODE);
+    a->category = 1; a->collides_with = 2;
+    b->category = 2; b->collides_with = 0;
+    for (int i = 0; i < 3; ++i) {
+        a->bounds[i][1] = b->bounds[i][1] = 4;
+        b->bounds[i][0] = 10;   /* gap 10 - 8 = 2 on every axis */
+    }
+    assert(fo2_sweep_scan_node(storage, A, A + 0x10, A + 0x10).kind == FO2_SCAN_SELF);
+    node->tagged_box = 0;
+    assert(fo2_sweep_scan_node(storage, A, A + 0x10, NODE).kind == FO2_SCAN_MARKER);
+    node->tagged_box = B | 2;
+    assert(fo2_sweep_scan_node(storage, A, A + 0x10, NODE).kind == FO2_SCAN_APART);
+    b->bounds[0][0] = b->bounds[2][0] = 7;   /* gap -1 */
+    assert(fo2_sweep_scan_node(storage, A, A + 0x10, NODE).kind == FO2_SCAN_PAIR);
+    assert(fo2_sweep_scan_node(storage, A, A + 0x10, NODE).mask == 2);
+    a->group = b->group = 3;
+    assert(fo2_sweep_scan_node(storage, A, A + 0x10, NODE).kind == FO2_SCAN_GROUP);
+    a->group = 0;
+    b->category = 4;
+    assert(fo2_sweep_scan_node(storage, A, A + 0x10, NODE).kind == FO2_SCAN_NO_MASK);
+}
+
 int main(void)
 {
+    check_scan();
     check_set_bounds();
     check_moves();
     check_bounds();

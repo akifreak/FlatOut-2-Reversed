@@ -515,6 +515,64 @@ void fo2_sweep_set_bounds(Fo2PairStorage storage, uint32_t box, const float boun
     }
 }
 
+void fo2_sweep_place_box(Fo2PairStorage storage, uint32_t box, const float bounds[6],
+                         Fo2SweepRound round_value, Fo2EndpointStep steps[4])
+{
+    Fo2SweepProxy *placed = proxy(storage, box);
+    for (int i = 0; i < 3; ++i)
+        placed->bounds[i][0] = (int32_t)(int64_t)round_value(bounds[i] * 1024.0);
+    for (int i = 0; i < 3; ++i)
+        placed->bounds[i][1] = (int32_t)(int64_t)round_value(bounds[3 + i] * 1024.0);
+    for (unsigned axis = 0; axis < 2; ++axis) {
+        const int index = axis ? 2 : 0;
+        const int32_t center = placed->bounds[index][0], half = placed->bounds[index][1];
+        placed->endpoints[axis][0].position = (int32_t)((uint32_t)center - half);
+        placed->endpoints[axis][0].tagged_box = box | 1u;
+        placed->endpoints[axis][1].position = (int32_t)((uint32_t)half + center);
+        placed->endpoints[axis][1].tagged_box = box | 2u;
+        steps[axis * 2] = (Fo2EndpointStep){axis * 0x20u, false, axis,
+                                            placed->endpoints[axis][0].position};
+        steps[axis * 2 + 1] = (Fo2EndpointStep){axis * 0x20u + 0x10u, true, axis,
+                                                placed->endpoints[axis][1].position};
+    }
+}
+
+static uint32_t absolute(uint32_t value)
+{
+    return (int32_t)value < 0 ? 0u - value : value;
+}
+
+Fo2Scan fo2_sweep_scan_node(Fo2PairStorage storage, uint32_t box, uint32_t own_upper,
+                            uint32_t node)
+{
+    Fo2Scan scan = {.kind = FO2_SCAN_SELF};
+    if (node == own_upper)
+        return scan;
+    scan.tag = endpoint_at(storage, node)->tagged_box;
+    scan.kind = FO2_SCAN_MARKER;
+    if (!(scan.tag & 3))
+        return scan;
+    scan.other = scan.tag & ~3u;
+    const Fo2SweepProxy *self = proxy(storage, box), *other = proxy(storage, scan.other);
+    const uint32_t gap_z = absolute((uint32_t)self->bounds[2][0] - (uint32_t)other->bounds[2][0]) -
+                           (uint32_t)other->bounds[2][1] - (uint32_t)self->bounds[2][1];
+    scan.gap_x = absolute((uint32_t)self->bounds[0][0] - (uint32_t)other->bounds[0][0]) -
+                 (uint32_t)other->bounds[0][1] - (uint32_t)self->bounds[0][1] - 1u;
+    scan.half_x = (uint32_t)self->bounds[0][1];
+    scan.apart = (gap_z - 1u) & scan.gap_x;
+    scan.kind = FO2_SCAN_APART;
+    if ((int32_t)scan.apart >= 0)
+        return scan;
+    scan.kind = FO2_SCAN_GROUP;
+    if (self->group && self->group == other->group)
+        return scan;
+    scan.category = self->category;
+    scan.second = other->collides_with & self->category;
+    scan.mask = (other->category & self->collides_with) | scan.second;
+    scan.kind = scan.mask ? FO2_SCAN_PAIR : FO2_SCAN_NO_MASK;
+    return scan;
+}
+
 /* Pair teardown in 0x0056E7F0. The retiring box needs no intermediate
  * repairs. Walk its old chain, unlinking only the surviving partners. */
 void fo2_sweep_clear_pairs(Fo2PairStorage storage, uint32_t address)
