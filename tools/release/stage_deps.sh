@@ -155,7 +155,8 @@ dxvk() {
     done
     cat "$upstream/include/vulkan/LICENSE.md" "$upstream/include/vulkan/LICENSES/"*.txt \
         > "$notices/Vulkan-Headers.txt"
-    for component in include/native/directx include/spirv subprojects/libdisplay-info subprojects/dxbc-spirv; do
+    for component in include/native/directx include/spirv subprojects/libdisplay-info subprojects/dxbc-spirv \
+            subprojects/dxbc-spirv/submodules/spirv_headers; do
         local label=${component##*/}
         while IFS= read -r -d '' file; do
             printf '\n===== %s =====\n\n' "${file#"$upstream/$component/"}"

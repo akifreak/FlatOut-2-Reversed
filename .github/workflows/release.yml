@@ -37,8 +37,9 @@ jobs:
       - name: Fetch the kit's source inputs
         run: |
           git submodule update --init -- external/pcrecomp external/flatout2-portmaster external/dxvk external/imgui
-          git -C external/dxvk submodule update --init -- include/native/directx include/vulkan include/spirv \
-            subprojects/libdisplay-info subprojects/dxbc-spirv
+           git -C external/dxvk submodule update --init -- include/native/directx include/vulkan include/spirv \
+             subprojects/libdisplay-info subprojects/dxbc-spirv
+           git -C external/dxvk/subprojects/dxbc-spirv submodule update --init -- submodules/spirv_headers
       - name: Install build tools
         run: |
           sudo apt-get update
