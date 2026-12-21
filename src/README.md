@@ -72,6 +72,7 @@ names its address in the comment above it.
 | [solver.c](physics/solver.c) | 11 | `0x005720A0`–`0x00573780` | The solver's system of equations and its helper calculations |
 | [lcp.c](physics/lcp.c) | 6 | `0x005739C0`–`0x00574030` | Swap, add, remove indices, and the direction of a step, in the sets of the LCP solver |
 | [ldlt.c](physics/ldlt.c) | 5 | `0x005B1EA0`–`0x005B21D0`, `0x00575420` | The LDLT factor of the LCP solver: the three solves, the factorization, the removal of a row |
+| [mesh_collide.c](physics/mesh_collide.c) | 1 | `0x00570040` | The query of a collision mesh for the contacts of a box |
 | [mesh.c](physics/mesh.c) | 3 | `0x00570910`–`0x0056F7D0` | Signed triangle–box overlap depth, contact generation for track triangles, and the reduction of a contact list |
 | [wheel.c](vehicle/wheel.c) | 4 | `0x0044D940`–`0x0044DFA0` | Wheel: setup, reset, rotation, gravity |
 | [tire.c](vehicle/tire.c) | 2 | `0x0044E0F0`–`0x0044F080` | Tire forces from slip and load, the wheel's spin |
@@ -96,6 +97,7 @@ Linux and Windows link in the 137 functions from
 [ldlt_guest.c](../tools/recomp/ldlt_guest.c),
 [mesh_guest.c](../tools/recomp/mesh_guest.c),
 [collide_guest.c](../tools/recomp/collide_guest.c),
+[mesh_collide_guest.c](../tools/recomp/mesh_collide_guest.c),
 [sweep_guest.c](../tools/recomp/sweep_guest.c),
 [contacts_guest.c](../tools/recomp/contacts_guest.c),
 [triangle_guest.c](../tools/recomp/triangle_guest.c),
@@ -165,6 +167,7 @@ keep using the complete files from `build/gen/`.
 | `0x00570910` | `fo2_triangle_box_depth` |
 | `0x00571080` | `fo2_mesh_box_contact` |
 | `0x0056F7D0` | `fo2_mesh_reduce_contacts` |
+| `0x00570040` | `fo2_mesh_query` |
 | `0x0056F750`, `0x0056F770`, `0x0056F7A0` | `fo2_group_push`, `fo2_group_release`, `fo2_group_adopt` |
 | `0x00565C40`, `0x00565E30` | `fo2_body_enter_sweep`, `fo2_body_leave_motion`, `fo2_body_enqueue` |
 | `0x00565D50` | `fo2_body_join_flags`, `fo2_world_link_body` |
@@ -688,6 +691,20 @@ Reduces a mesh contact list to at most five contacts. Done and bit-exact against
   avoid them).
 - **For P3 (stable declarations in mesh.h):** `Fo2MeshContact`, `Fo2MeshPlaneBasis` and
   `fo2_mesh_reduce_contacts` are new and stay. Existing declarations are untouched.
+
+### The query of a collision mesh (`0x00570040`)
+
+`0x00570040` (`fo2_mesh_query`, [mesh_collide.c](physics/mesh_collide.c)) collects the contacts between a rigid box and
+a collision mesh. The box's world bounds (`0x0056D6D0`) become a range of cells, which must meet the grid's range on
+every axis. A tree of 8-byte nodes covers the cells: an inner node splits one axis (children at the offset in bits 8..
+of its first word, relative to the root; the halves at +4 and +6 are the near child's last and the far child's first
+cell), a leaf holds a block pair for the triangle unpacker (`0x0056D3D0`), and a node without bit 2 is empty. A leaf is
+kept if `0x00562BB0` says its cells touch the box. The kept leaves unpack (at most 256 triangles); each triangle whose
+tag is enabled in the caller's table (bit 0 of the byte at +0x0C of 20-byte records) is moved into world units
+(int16 x unit) and handed to `0x00571080`, which writes at most one 0x38-byte contact. The loop stops at 32 contacts.
+More than three go to `0x0056F7D0`, which picks the ones to keep. The argument slot of the contact pointer is advanced
+as the contacts are written. The callees take guest addresses of the intermediate results, so `Fo2MeshQueryFrame` lives
+in guest memory.
 
 ## The constraint of a joint
 
