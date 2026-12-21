@@ -1,3 +1,5 @@
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not
+# distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/ (tools/release/licences/MPL-2.0.txt).
 # Source patches on the lifted C (tools/recomp/lift_patches.py, run by lift.sh after the lift).
 # Format: see lift_patches.py. VAs are FlatOut2.exe (GOG/Zoom v2.1.0.9 = retail 1.2 code).
 #

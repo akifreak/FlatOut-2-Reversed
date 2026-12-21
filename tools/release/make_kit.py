@@ -45,6 +45,8 @@ NOTICES = {
     "Portmaster third-party and NFSU2 attribution": "external/flatout2-portmaster/THIRD_PARTY_NOTICES.md",
     "Vorbis lookup data (header copyright 1994–2007 Xiph.Org; libvorbis 1.2.0 COPYING)":
         "tools/release/licences/vorbis.txt",
+    "Mozilla Public License 2.0 (tools/recomp/lift-patches.txt, address map after FlatOut2AILimitAdjuster)":
+        "tools/release/licences/MPL-2.0.txt",
     "pcrecomp": "external/pcrecomp/LICENSE",
     "bfstool (MIT option)": "tools/bfstool/LICENSE-MIT",
     "bfstool (Apache-2.0 option)": "tools/bfstool/LICENSE-APACHE",
@@ -159,7 +161,9 @@ def write_notices(kit, stage):
                      "The VP3-only FFmpeg libraries are shared and replaceable. Exact source and build "
                      "configuration accompany the nightly.\n"
                      "The lift-patch address map credits Chloe's FlatOut2AILimitAdjuster (MPL-2.0):\n"
-                     "https://github.com/gaycoderprincess/FlatOut2AILimitAdjuster\n")
+                     "https://github.com/gaycoderprincess/FlatOut2AILimitAdjuster\n"
+                     "tools/recomp/lift-patches.txt is treated as covered by MPL-2.0 and ships in this kit as "
+                     "editable text; its source is that file itself, also in the repository's tools/recomp/.\n")
         if not stage:
             output.write("\nLocal dry run: CI dependencies and their distribution notices are absent.\n")
         for name, path in notices.items():

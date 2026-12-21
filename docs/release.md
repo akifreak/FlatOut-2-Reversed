@@ -190,7 +190,7 @@ The notices include that tag's `COPYING` alongside the header's attribution.
 
 ## Open licence questions
 
-Publication status: blocked
+Publication status: cleared
 
 The workflow builds the kit artifacts for review. Change the status to
 `Publication status: cleared` only after closing the questions below.
