@@ -14,6 +14,7 @@ if [[ ${1:-} == race ]]; then
     echo "Race test: $work"
     "$root/tools/recomp/race.sh" "$work" "$game"
     python3 -I "$root/tools/recomp/race_check.py" check "$work/trace.bin"
+    [[ ! -f $work/counts.txt ]] || python3 -I "$root/tools/recomp/race_check.py" counts "$work/counts.txt"
     rm -rf "$work/gamedata"
     echo "race: reached, 8 cars on the grid, finite and moving, clean exit"
     exit 0

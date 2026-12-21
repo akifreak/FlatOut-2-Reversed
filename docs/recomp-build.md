@@ -1488,5 +1488,14 @@ does nothing (the CRT is in the exe, not imported), which is why patch 0036 has 
 virtual clock driven by the game thread's own reads, key taps applied at game-thread times, and no other thread that
 the game waits for with a poll; not done. Until then the bit for bit proof is `tests/math/check.py --lift`
 (about 1.2 million comparisons and 1.4 million adapter checks), and the race test catches what that cannot: a crash,
-a NaN, cars that stop or fly off, a hang in a real race. Not done either: counting how often each linked function
-runs in the race (the "ran N times in a test race" numbers in `src/README.md` came from ad hoc runs).
+a NaN, cars that stop or fly off, a hang in a real race. **Call counts per function.** `tools/recomp/build-counts.sh` builds `build/cmake/host-counts/fo2-counts.x86_64` next
+to the normal game with `FO2_CALL_COUNTS=ON` (`cmake/CallCounts.cmake`, Linux only): the adapters are compiled with
+`__wrap_sub_X` renamed, and a generated file defines `__wrap_sub_X` as a counter that hands the call on. No adapter
+source is touched and the normal build is unchanged. Run `FO2_EXE=build/cmake/host-counts/fo2-counts.x86_64
+tools/recomp/smoke.sh race`: the executable writes `counts.txt` into the run's directory every second (the game ends
+with `_Exit`, which runs no destructors), and `race_check.py counts` prints the table and lists the functions that were
+not called. What is counted are the calls the lifted game makes into a readable function. A function that the game
+reaches only through another adapter's replay of a call (an adapter calling another adapter) is not counted on its
+own and shows as not called. In the race of 2026-12-21: 63 of 128 readable functions, the most called
+`0x0056D490` (triangle unpacking, 8,660), `0x0052A920` (matrix product, 8,440), `0x0052AD00` (4,517), then the
+camera path, the sweep batch, the scan for touching bodies and the solver step with 4,220 each (one per physics step).

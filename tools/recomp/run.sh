@@ -34,6 +34,7 @@ if [[ ${FO2_WINE:-} == 1 ]]; then
     launch=(wine)
 fi
 [[ -f $bin ]] || { echo "no $bin: run tools/recomp/build.sh" >&2; exit 1; }
+bin=$(realpath -- "$bin")   # FO2_EXE may be relative; the game runs in another directory
 
 [[ -d $game ]] || { echo "Missing game directory: $game" >&2; exit 1; }
 game=$(realpath -- "$game")

@@ -9,7 +9,7 @@ if(NOT guest_objects)
 endif()
 set_source_files_properties(${guest_objects} PROPERTIES EXTERNAL_OBJECT TRUE)
 add_executable(fo2_game $<TARGET_OBJECTS:fo2_readable> $<TARGET_OBJECTS:fo2_adapters>
-               ${runtime_objects} ${guest_objects})
+               ${runtime_objects} ${guest_objects} ${fo2_call_count_sources})
 set_target_properties(fo2_game PROPERTIES LINKER_LANGUAGE CXX)
 foreach(symbol IN LISTS fo2_adapters_registered)
     target_link_options(fo2_game PRIVATE "-Wl,--wrap=${symbol}")

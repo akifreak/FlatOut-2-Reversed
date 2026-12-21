@@ -10,6 +10,7 @@ option(FO2_LINK_HOST "Link a local executable using precompiled guest objects" O
 option(FO2_BUILD_RUNTIME "Compile the prepared runtime for the host linker" OFF)
 option(FO2_BUILD_TESTS "Build the tests" ON)
 option(FO2_TEST_LIFT "Compare against the local lift on Linux" OFF)
+option(FO2_CALL_COUNTS "Count the calls the game makes into each readable function (Linux, race test)" OFF)
 if(FO2_TEST_LIFT AND NOT FO2_BUILD_TESTS)
     message(FATAL_ERROR "FO2_TEST_LIFT requires FO2_BUILD_TESTS")
 endif()
@@ -46,6 +47,9 @@ add_library(fo2_adapters OBJECT ${fo2_adapter_sources})
 target_link_libraries(fo2_adapters PUBLIC fo2_readable)
 target_include_directories(fo2_adapters SYSTEM PUBLIC tools/recomp/include)
 target_compile_definitions(fo2_adapters PUBLIC RECOMP_TLS=__thread RECOMP_TLS_STRUCT RECOMP_X87_WINDOW)
+if(FO2_CALL_COUNTS)
+    include(cmake/CallCounts.cmake)
+endif()
 target_compile_options(fo2_adapters PRIVATE ${fo2_flags} ${fo2_warnings} ${fo2_sanitize}
                        -fno-strict-aliasing -fwrapv)
 

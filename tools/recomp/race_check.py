@@ -4,6 +4,7 @@
   race_check.py check   <trace> [--min-steps N] [--min-cars N]
   race_check.py compare <a> <b>        steps keyed by number, bit for bit; prints how far they agree
   race_check.py info    <trace>
+  race_check.py counts  <counts.txt>   the calls the game made into each readable function (build-counts.sh)
 
 A trace starts with "FO2T" and the version 1; a record is "STEP", the step number, the body count, then 32 words per
 body: transform (16 floats), orientation (4), velocity (3), angular velocity (3), state, group, force (3), mass.
@@ -75,6 +76,25 @@ def compare(path_a, path_b):
     return None, shared, len(a), len(b)
 
 
+def counts(path):
+    """Read a counts file (FO2_CALL_COUNTS): "<address> <count>" lines and a final "end <n>". Returns (rows, problems)."""
+    rows, end = [], None
+    for line in open(path):
+        parts = line.split()
+        if len(parts) == 2 and parts[0] == "end":
+            end = int(parts[1])
+        elif len(parts) == 2:
+            rows.append((parts[0], int(parts[1])))
+    problems = []
+    if end is None:
+        problems.append("the counts file is incomplete (no end line)")
+    elif end != len(rows):
+        problems.append(f"the end line says {end} functions, the file has {len(rows)}")
+    if not any(count for _, count in rows):
+        problems.append("no function was called at all")
+    return rows, problems
+
+
 def main(argv):
     if len(argv) >= 3 and argv[1] == "check":
         options = {"--min-steps": 2500, "--min-cars": 8}
@@ -94,6 +114,19 @@ def main(argv):
             return 0
         print(f"first difference at step {first_diff} of {shared} shared ({na} and {nb} steps in all)")
         return 1
+    if len(argv) == 3 and argv[1] == "counts":
+        rows, problems = counts(argv[2])
+        called = sorted((c, a) for a, c in rows if c)
+        for count, address in reversed(called):
+            print(f"  0x{address} {count:>10,}")
+        zeros = [a for a, c in rows if not c]
+        print(f"{len(called)} of {len(rows)} readable functions were called by the game in this race")
+        if zeros:
+            print("not called (not a failure; some are reached only through another readable function, others not in a race):")
+            print("  " + " ".join(f"0x{a}" for a in zeros))
+        for problem in problems:
+            print("FAIL:", problem)
+        return 1 if problems else 0
     if len(argv) == 3 and argv[1] == "info":
         steps = load(argv[2])
         print(f"{len(steps)} steps, bodies {min(c for _, c, _ in steps)}..{max(c for _, c, _ in steps)}")
