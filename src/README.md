@@ -1,9 +1,9 @@
 # Readable game code
 
-This directory holds 116 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
+This directory holds 121 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
 [math/](math/), the rigid-body physics under [physics/](physics/), the wheel, its tire and the car model under
 [vehicle/](vehicle/) and the camera paths under [camera/](camera/). For the same inputs, every function returns a bit-exact copy of
-the result of the generated code in `build/gen/`. The tests check this. All 116 functions
+the result of the generated code in `build/gen/`. The tests check this. All 121 functions
 replace their generated twin in the game.
 The generated code serves as the reference
 and can be overwritten by any new run of `lift.sh`.
@@ -67,7 +67,7 @@ names its address in the comment above it.
 | [ray.c](physics/ray.c) | 1 | `0x0056AAD0` | Does a ray hit the box around a range of grid cells? |
 | [triangles.c](physics/triangles.c) | 8 | `0x0056CE10`–`0x0056D490` | Unpack the packed triangles of a collision mesh |
 | [sweep.c](physics/sweep.c) | 18 | `0x0056D6D0`–`0x0056F1F0` | Sorted endpoints and overlapping box pairs |
-| [world.c](physics/world.c) | 10 | `0x00565C40`–`0x00565E30` | When a body enters the sweep, moves in it or leaves the world |
+| [world.c](physics/world.c) | 15 | `0x00565A10`–`0x00566220` | The world's construction and destruction, the queue of bodies, a body entering the sweep, moving in it or leaving |
 | [solver.c](physics/solver.c) | 11 | `0x005720A0`–`0x00573780` | The solver's system of equations and its helper calculations |
 | [wheel.c](vehicle/wheel.c) | 4 | `0x0044D940`–`0x0044DFA0` | Wheel: setup, reset, rotation, gravity |
 | [tire.c](vehicle/tire.c) | 2 | `0x0044E0F0`–`0x0044F080` | Tire forces from slip and load, the wheel's spin |
@@ -81,7 +81,7 @@ from the handling files. Fields whose meaning is still unclear are named
 
 ## Linked into the game
 
-Linux and Windows link in the 116 functions from
+Linux and Windows link in the 121 functions from
 [readable_targets.sh](../tools/recomp/readable_targets.sh). The adapters in
 [rotation_guest.c](../tools/recomp/rotation_guest.c),
 [matrix_guest.c](../tools/recomp/matrix_guest.c),
@@ -147,6 +147,11 @@ keep using the complete files from `build/gen/`.
 | `0x00565530` | `fo2_measure_hinge` |
 | `0x005657C0` | `fo2_hinge_align_rows` and the adapters for anchor, plane and motor |
 | `0x00565C20` | `fo2_next_body_group` |
+| `0x00566220` | `fo2_vector_reserve_records` |
+| `0x00565EA0` | `fo2_world_run_queue` |
+| `0x00565CB0` | `fo2_world_remove_body` |
+| `0x00565A10` | `fo2_world_create` |
+| `0x00565B90` | `fo2_world_destroy` |
 | `0x00565F10` | `fo2_world_scan_contacts` |
 | `0x0056F2B0` | `fo2_pair_mode` |
 | `0x0056F750`, `0x0056F770`, `0x0056F7A0` | `fo2_group_push`, `fo2_group_release`, `fo2_group_adopt` |
@@ -369,6 +374,37 @@ empty pool), links the node at the end of the circular list at `+0x8DC` and stor
 clears the state bits `0x1`, `0x40` and `0x20000`, returns the node at `+0x160` to the pool of list nodes
 and decrements the count. The three adapters use lifted routines only for the growth of the vector, and the
 comparison covers a full vector.
+
+## The queue of bodies
+
+The world keeps a vector of body pointers at `+0x8D0` (begin, end, end of the allocation). A body with something at
+`+0x150` waits there with the state bit `0x1000` until the world runs the queue. `0x00565EA0` runs it: it reads the end once, and
+for every body calls the function stored at `+0x150` of the body with two arguments, the time step of the world (`+0x20724`) and the word at
+`+0x144` of the body. The callee leaves the cleaning of the arguments to the caller. After the call the body loses the bit `0x1000`;
+when all have run, the end of the queue moves back to the beginning. `0x00565CB0` takes a body out of the world: only a body
+in the sweep (bit `0x200`) does anything. It releases the body (`0x00565DC0`), removes the body's box at `+0x40` from the sweep
+(`0x0056E7F0`) and clears the bit `0x200`. A queued body also loses the bit `0x1000` and its slot: the queue is searched linearly,
+the slots behind the one found move forward by the CRT's memmove (`0x005FFC40`) and the end moves back by one slot. A body that the search does not find still
+moves the end back by one slot, and the last slot then is lost. `0x00566220` is the vector's growth for records of 36 bytes (nine words): when the capacity in bytes
+is smaller than count × 36, the block is reallocated by `0x006035E0` (old block, new size), and begin, end and the end of the allocation are set for the used part and the new size.
+The routine is used by the constructor of the world for a vector at `+0x20754`, with a count of 0x18.
+
+## Constructing and destroying the world
+
+`0x00565A10` constructs the world (the sweep's grid, then the rest): after the sweep's initialisation (`0x0056E180`) it takes four blocks of
+`0x1000` bytes from the allocator `0x006035E0` (old block 0, size `0x1000`) in this order: the queue of bodies (`+0x8D0`), and, after
+the empty circular list of bodies at `+0x8DC`, three vectors at `+0x8EC`, `+0x8F8` and `+0x904` (the last holds the contacts; the first two are
+not understood yet). Each vector is three words: begin, end (both the block) and the end of the allocation. `0x400` objects of `0x44` bytes from `+0xF720` get the
+word `0x0067BC0C`, which looks like a vtable. The vector of records at `+0x20754` is emptied and gets room for `0x18` records (`0x00566220`). The rest
+are constants: `1.0f` at `+0x910`, the floats `0x3727C5AC` (`+0x20738`), `0x3DCCCCCD` (`+0x2073C`), `0.25f` (`+0x20740`), `1.25f` (`+0x20744`) and zeros.
+`0x00565B90` destroys it: the block of the records is freed (its address is copied to `+0x20758` first), the `0x400` objects get the word
+`0x0066A064` of the base class (counting down from `+0x20720`), the blocks of `+0x904`, `+0x8F8`, `+0x8EC` are freed, the circular list is cleared (`0x005661F0`),
+the queue's block is freed and the sweep's pool at `+0x858` is released (`0x0054D440`, which frees a chain of blocks and keeps its last one).
+The free is the CRT's `0x006023ED`.
+
+The harness's allocator stub hands out one fixed block, so all four vectors of the construction get the same block: the comparison with the lift
+proves registers, stack and memory but cannot tell which block went to which vector. The unit test in `test_world.c` has an allocator that counts and checks the assignment.
+`0x006023ED` is a stub in `compare.c` that folds the freed pointers into the word `0x121380`.
 
 ## The constraint of a joint
 
@@ -617,8 +653,8 @@ addresses into a temporary directory and compiles them with the recomp's x87
 macros. The constants and tables from the EXE serve as the game's memory.
 [compare.c](../tests/math/compare.c) and the `compare_*.inc` files pass the
 inputs through the original registers and the stack and compare the results
-bitwise: 10,000 reproducible input sets, 1,210,008 comparisons in total. On top of that
-come 1,358,460 checks of the 116 adapters for registers, flags, stack and x87 state.
+bitwise: 10,000 reproducible input sets, 1,220,008 comparisons in total. On top of that
+come 1,408,460 checks of the 121 adapters for registers, flags, stack and x87 state.
 
 The tests compare finite inputs against the local recomp, not against the
 original Windows EXE at runtime. A linked-in function must therefore
