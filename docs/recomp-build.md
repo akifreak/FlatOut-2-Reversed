@@ -1461,3 +1461,32 @@ The bridge now uses the same back buffer size as the main window loop. The recta
 `tools/recomp/dxvk/presentation.h` has standalone tests for 4:3, 16:10, 16:9 and 32:9 displays, odd
 pixel counts, minimized windows and very small client areas. A nonzero client area always gets at
 least one destination pixel in each dimension.
+
+## The automated race test (patch 0036, 2026-12-21)
+
+`tools/recomp/smoke.sh race [game dir]` plays a race without hands, so that a change to the readable source can be
+judged by something other than the unit comparisons. `tools/recomp/race.sh <dir>` does one run in headless Gamescope:
+`NFSU2_KEY_SCRIPT` types through the profile and gender screens, the main menu, Single Player (one step to the right:
+Single Race) and then presses Enter every 200 frames through race type, track, car and start. `FO2_AI=7`, no videos,
+no texture pack, dummy audio, a new profile in the run directory each time; the player does not drive. The Forest track
+is reached after about 3,000 frames and the run quits at 7,000 (`FO2_RACE_FRAMES`). It takes about 80 s.
+
+Patch 0036 adds `FO2_PHYSICS_TRACE=<file>`: in the hook at `0x0056C850` (the physics step, its argument is the world) the
+runtime writes one record per step with the raw bits of every body in the world's list (transform, orientation, velocity,
+angular velocity, state, group, force, mass; format in the patch and in `tools/recomp/race_check.py`). `race_check.py
+check` fails on fewer than 2,500 steps, fewer than 8 bodies, a NaN or infinity, or cars that did not leave the grid.
+Typical result on the current build: 4,237 steps, at most 38 bodies (the cars and their loose parts), no non-finite word.
+`FO2_EXE` in `run.sh` runs another executable (a reference build, or the game built from a release kit).
+
+**The game is not deterministic**, so two traces cannot be compared bit for bit, not even of the same build.
+The two runs differ from step 0: the eight cars stand on the grid in another order and at slightly different
+spots, and the number of physics steps in a run differs by a few (the game steps at a fixed 10 ms and catches up with
+the clock, `guest_kernel.inc`). The sources are the clock (`GetTickCount`, `timeGetTime`, `QueryPerformanceCounter` and
+`GetSystemTimeAsFileTime`, which the game's own statically linked `srand` / `rand` and Bugbear's code read) and the
+menus' random numbers, whose use depends on how many frames the menus took. An `srand` override in the runtime
+does nothing (the CRT is in the exe, not imported), which is why patch 0036 has none. A deterministic mode would need a
+virtual clock driven by the game thread's own reads, key taps applied at game-thread times, and no other thread that
+the game waits for with a poll; not done. Until then the bit for bit proof is `tests/math/check.py --lift`
+(about 1.2 million comparisons and 1.4 million adapter checks), and the race test catches what that cannot: a crash,
+a NaN, cars that stop or fly off, a hang in a real race. Not done either: counting how often each linked function
+runs in the race (the "ran N times in a test race" numbers in `src/README.md` came from ad hoc runs).
