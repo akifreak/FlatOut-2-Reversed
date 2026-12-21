@@ -1,9 +1,9 @@
 # Readable game code
 
-This directory holds 126 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
+This directory holds 128 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
 [math/](math/), the rigid-body physics under [physics/](physics/), the wheel, its tire and the car model under
 [vehicle/](vehicle/) and the camera paths under [camera/](camera/). For the same inputs, every function returns a bit-exact copy of
-the result of the generated code in `build/gen/`. The tests check this. All 126 functions
+the result of the generated code in `build/gen/`. The tests check this. All 128 functions
 replace their generated twin in the game.
 The generated code serves as the reference
 and can be overwritten by any new run of `lift.sh`.
@@ -70,6 +70,7 @@ names its address in the comment above it.
 | [world.c](physics/world.c) | 15 | `0x00565A10`–`0x00566220` | The world's construction and destruction, the queue of bodies, a body entering the sweep, moving in it or leaving |
 | [solver.c](physics/solver.c) | 11 | `0x005720A0`–`0x00573780` | The solver's system of equations and its helper calculations |
 | [lcp.c](physics/lcp.c) | 5 | `0x005739C0`–`0x00573F50` | Swap, add and remove indices in the sets of the LCP solver |
+| [mesh.c](physics/mesh.c) | 2 | `0x00570910`, `0x00571080` | Signed triangle–box overlap depth and contact generation for track triangles |
 | [wheel.c](vehicle/wheel.c) | 4 | `0x0044D940`–`0x0044DFA0` | Wheel: setup, reset, rotation, gravity |
 | [tire.c](vehicle/tire.c) | 2 | `0x0044E0F0`–`0x0044F080` | Tire forces from slip and load, the wheel's spin |
 | [nodes.c](vehicle/nodes.c) | 1 | `0x0043D200` | Move the car model's nodes after the physics step |
@@ -82,7 +83,7 @@ from the handling files. Fields whose meaning is still unclear are named
 
 ## Linked into the game
 
-Linux and Windows link in the 126 functions from
+Linux and Windows link in the 128 functions from
 [readable_targets.sh](../tools/recomp/readable_targets.sh). The adapters in
 [rotation_guest.c](../tools/recomp/rotation_guest.c),
 [matrix_guest.c](../tools/recomp/matrix_guest.c),
@@ -90,6 +91,7 @@ Linux and Windows link in the 126 functions from
 [pose_guest.c](../tools/recomp/pose_guest.c),
 [solver_guest.c](../tools/recomp/solver_guest.c),
 [lcp_guest.c](../tools/recomp/lcp_guest.c),
+[mesh_guest.c](../tools/recomp/mesh_guest.c),
 [sweep_guest.c](../tools/recomp/sweep_guest.c),
 [contacts_guest.c](../tools/recomp/contacts_guest.c),
 [triangle_guest.c](../tools/recomp/triangle_guest.c),
@@ -156,6 +158,8 @@ keep using the complete files from `build/gen/`.
 | `0x00565B90` | `fo2_world_destroy` |
 | `0x00565F10` | `fo2_world_scan_contacts` |
 | `0x0056F2B0` | `fo2_pair_mode` |
+| `0x00570910` | `fo2_triangle_box_depth` |
+| `0x00571080` | `fo2_mesh_box_contact` |
 | `0x0056F750`, `0x0056F770`, `0x0056F7A0` | `fo2_group_push`, `fo2_group_release`, `fo2_group_adopt` |
 | `0x00565C40`, `0x00565E30` | `fo2_body_enter_sweep`, `fo2_body_leave_motion`, `fo2_body_enqueue` |
 | `0x00565D50` | `fo2_body_join_flags`, `fo2_world_link_body` |
@@ -448,6 +452,59 @@ the object is on the stack in 0x005739C0 and 0x00573B80, in `esi` in 0x00573C90 
   stay lifted. The C functions reach them, and the swap, through hooks, so that the adapter can set the registers
   and the stack the game has at each call (they show in the callees' saved registers).
 
+## Depth of a triangle against a box
+
+`0x00570910` in [mesh.c](physics/mesh.c) takes three vertices in the box's frame,
+the lower and upper box corners, and a mask of the triangle's edges. It projects
+the triangle and the box onto the three box axes, the triangle's normal and the
+cross products of a triangle edge and a box axis. Each axis gives the smaller
+of the two overlaps between the intervals. The function returns the smallest
+signed depth in `ST(0)`. Masked edges and cross products below the squared-length
+threshold are skipped. The projection axes need not be unit vectors: the
+function divides their overlaps by their lengths before comparing depths.
+
+### What is odd
+
+The x87 keeps some projections in double while their opposite endpoints are
+already rounded to float. The rewrite preserves those stores and the order of
+the comparisons. The comparison covers all eight edge masks, including
+degenerate finite triangles, and checks the guest stack and the live x87 state.
+
+The only caller, `0x00571080`, reads the depth from `ST(0)` and overwrites `EAX`
+at `0x00571FF6` before reading it. When `EAX` holds `fnstsw ax`'s result, the
+comparison masks only the six sticky exception bits in the status word.
+In a probe the EXE returned `EAX = 0x00303920`, the lift returned `0x00303900`,
+and both returned depth `1.75`. The difference is the x87 precision exception bit
+(`0x20`); the lift does not model sticky exception flags. The adapter returns
+the lift's exception-free status. When the last edge is masked out, `EAX` holds
+the edge mask instead and the comparison checks all its bits.
+
+## One contact from a track triangle
+
+The mesh query at `0x00570040` calls `0x00571080` at `0x0057087C` for each candidate triangle it tests.
+`fo2_mesh_box_contact` transforms the triangle into the box's frame, rejects
+triangles on a plane outside the box or with all three vertices beyond a common
+face, and clips the remaining polygon against +X, +Y, +Z, −X, −Y and −Z. A face
+is skipped when no vertex is outside it. Each clipping pass walks the edges in
+order from its first vertex to the next and can emit the intersection, the next
+vertex, or both. The contact is the arithmetic mean of the surviving vertices.
+
+The game moves that point back into world space and adds the body's linear
+velocity to the cross product of its angular velocity and the offset from its
+center. If that velocity does not point into the face there is no contact.
+Otherwise the routine writes one 56-byte record with the point, unit triangle
+normal, point velocity, point in the box's frame, depth and the caller's tag
+in both tag slots. The depth is either the smallest distance from the local
+point to a box face, or the signed overlap depth from `0x00570910`, depending
+on the caller's mode argument.
+
+The polygon average uses different float stores for X, Y and Z in its unrolled
+four-vertex loop. The comparison exercises clipped and unclipped contacts,
+box and motion rejections, both depth modes, rotated and translated boxes,
+and all four incoming stack alignments. It compares all 56 bytes of the
+contact, the registers and flags, and the original stack writes, including
+the two polygon buffers and the nested depth call.
+
 ## The constraint of a joint
 
 `0x00572FB0` is a joint's share of the step, and its shape is that of ODE's joints (`getInfo1`, `getInfo2` and the solver of the system).
@@ -696,7 +753,7 @@ macros. The constants and tables from the EXE serve as the game's memory.
 [compare.c](../tests/math/compare.c) and the `compare_*.inc` files pass the
 inputs through the original registers and the stack and compare the results
 bitwise: 10,000 reproducible input sets, 1,220,008 comparisons in total. On top of that
-come 1,458,460 checks of the 126 adapters for registers, flags, stack and x87 state.
+come 1,478,460 checks of the 128 adapters for registers, flags, stack and x87 state.
 
 The tests compare finite inputs against the local recomp, not against the
 original Windows EXE at runtime. A linked-in function must therefore
