@@ -11,6 +11,8 @@
 # Env: FO2_RENDER (forces the render size; default: the game's setting), and any FO2_* / NFSU2_* variable of
 #      upstream's README.
 #      FO2_TEXTURE_PACK (default: build/upscale/pack when it has an index.txt; 0 = without).
+#      FO2_EXE: run this executable instead of build/fo2.x86_64 (or the Windows exe with FO2_WINE=1): a reference
+#      build, or the build of an unpacked release kit.
 #      FO2_WINE=1: run the Windows build (build/win64/FlatOut2/FlatOut2.exe) under Wine instead, in the same
 #      build/run/ directory (WINEPREFIX default build/wineprefix).
 set -euo pipefail
@@ -19,11 +21,11 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 game=${FO2_GAME_DIR:-$root/assets/FlatOut2}
 if [[ ${1:-} && $1 != -- ]]; then game=$1; shift; fi
 [[ ${1:-} == -- ]] && shift || true
-bin=$root/build/fo2.x86_64
+bin=${FO2_EXE:-$root/build/fo2.x86_64}
 run=${FO2_RUN_DIR:-$root/build/run}
 launch=()
 if [[ ${FO2_WINE:-} == 1 ]]; then
-    bin=$root/build/win64/FlatOut2/FlatOut2.exe
+    bin=${FO2_EXE:-$root/build/win64/FlatOut2/FlatOut2.exe}
     [[ -f $bin ]] || { echo "no $bin: run tools/recomp/build-win64.sh" >&2; exit 1; }
     export WINEPREFIX=${WINEPREFIX:-$root/build/wineprefix} WINEDEBUG=${WINEDEBUG:--all}
     # SDL3.dll is found next to the exe; Wine passes the FO2_* / NFSU2_* environment through

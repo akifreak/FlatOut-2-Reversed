@@ -1,0 +1,63 @@
+diff -ruN a/runtime/guest/fo2_msvcrt.inc b/runtime/guest/fo2_msvcrt.inc
+--- a/runtime/guest/fo2_msvcrt.inc
++++ b/runtime/guest/fo2_msvcrt.inc
+@@ -214,7 +214,8 @@
+ 
+ // --- math -----------------------------------------------------------------------------------------------
+ uint32_t randState=1;
+-void srandCall(){randState=arg(0);ret(0,0);}
++// FO2_RAND_SEED=<n> (tests): every srand(seed) of the game seeds with n instead, so two runs draw the same numbers.
++void srandCall(){static const char* fixed=std::getenv("FO2_RAND_SEED");randState=fixed&&*fixed?uint32_t(std::strtoul(fixed,nullptr,0)):arg(0);ret(0,0);}
+ void randCall(){randState=randState*214013u+2531011u;ret((randState>>16)&0x7fff,0);}
+ void atolCall(){ret(uint32_t(std::atol(guestString(arg(0)).c_str())),0);}
+ void floorCall(){retDouble(std::floor(argDouble(0)));}
+diff -ruN a/runtime/guest/guest_runtime.cpp b/runtime/guest/guest_runtime.cpp
+--- a/runtime/guest/guest_runtime.cpp
++++ b/runtime/guest/guest_runtime.cpp
+@@ -1881,9 +1881,46 @@
+     NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"NFSU2","Track visibility: far %.0f m -> %.0f m (split screen %.0f m -> %.0f m), dynamic objects %.0f m -> %.0f m",
+                     visibility,visibility*fo2ViewScale,split,split*fo2ViewScale,dynamicOld,dynamicOld*fo2DynamicLodScale);
+ }
++// FO2_PHYSICS_TRACE=<file> (smoke.sh race): at every physics step (0x56C850, whose argument is the world) one record
++// of every body in the world's list. Binary, little endian. The file starts with "FO2T" and the version 1 (u32 each).
++// A record is "STEP", the step number and the body count (u32 each), then 32 words per body, the raw bits, so two runs
++// compare with cmp: the transform (16 floats), the orientation (4), the velocity (3), the angular velocity (3), the
++// state at +0xB8, the group at +0xA8, the force (3) and the mass. Addresses are not written.
++static void fo2PhysicsTrace(uint32_t world){
++    static FILE* file=nullptr;static bool tried=false;static uint32_t step=0;
++    if(!tried){
++        tried=true;
++        if(const char* path=std::getenv("FO2_PHYSICS_TRACE");path&&*path){
++            file=std::fopen(path,"wb");
++            if(file){const uint32_t head[2]={0x54324F46u,1u};std::fwrite(head,4,2,file);}
++            else NFS_RUNTIME_LOG(ANDROID_LOG_WARN,"NFSU2","FO2_PHYSICS_TRACE: cannot write %s",path);
++        }
++    }
++    if(!file)return;
++    const uint32_t sentinel=world+0x8DCu;
++    uint32_t count=0;
++    for(uint32_t node=read32(sentinel+4);node!=sentinel&&count<4096;node=read32(node+4))++count;
++    const uint32_t head[3]={0x50455453u,step++,count};
++    std::fwrite(head,4,3,file);
++    uint32_t n=0;
++    for(uint32_t node=read32(sentinel+4);node!=sentinel&&n<count;node=read32(node+4),++n){
++        const uint32_t body=read32(node+8);
++        uint32_t words[32];
++        for(int i=0;i<16;++i)words[i]=read32(body+4u*i);
++        for(int i=0;i<4;++i)words[16+i]=read32(body+0xC0u+4u*i);
++        for(int i=0;i<3;++i)words[20+i]=read32(body+0xD0u+4u*i);
++        for(int i=0;i<3;++i)words[23+i]=read32(body+0xE0u+4u*i);
++        words[26]=read32(body+0xB8u);words[27]=read32(body+0xA8u);
++        for(int i=0;i<3;++i)words[28+i]=read32(body+0xF0u+4u*i);
++        words[31]=read32(body+0x10Cu);
++        std::fwrite(words,4,32,file);
++    }
++    std::fflush(file);
++}
+ extern "C" void recomp_hook(uint32_t va){
+     if(va==0x0056C850u){
+         lastRacePhysics.store(std::chrono::steady_clock::now().time_since_epoch().count(),std::memory_order_relaxed);physicsSteps.fetch_add(1,std::memory_order_relaxed);
++        fo2PhysicsTrace(read32(g_esp+4));
+     }
+     // 0x451386: the game has just set its video system's "on" flag (0x8DA61C, read only by the AVI player
+     // 0x4C8F00). The videos (menu backgrounds, attract demos) are decoded by the system's FFmpeg
