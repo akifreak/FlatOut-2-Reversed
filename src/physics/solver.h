@@ -2,6 +2,7 @@
 #define FO2_PHYSICS_SOLVER_H
 
 #include "physics/dynamics.h"
+#include <stdbool.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -94,6 +95,59 @@ typedef struct {
 void fo2_solver_step(unsigned char *base, uint32_t world, uint32_t bodies, int32_t body_count,
                      uint32_t joints, int32_t joint_count, uint32_t array,
                      const Fo2StepHooks *hooks);
+
+/* 0x00572FB0: the constraint of one joint between two bodies. It follows the
+ * layout of ODE's joints: the joint reports how many rows it has and how many
+ * of them are bounded by nothing (the "describe" call, a virtual method), then
+ * fills the Jacobian rows of both bodies, the right-hand side c, the softness,
+ * the bounds and the friction indices (the "fill" call, another one) from a
+ * block of eleven words: the inverse step and the error reduction of the
+ * world, the rows of the first body and of the second (linear part, angular
+ * part), c, cfm, lo, hi and findex. The routine weights the rows with the
+ * inverse mass and the inverse inertia of each body, builds the system
+ * J M^-1 J^T + cfm / h, adds the right-hand side
+ * c / h - J (v / h + M^-1 f) and hands the system to the solver at 0x00574A50,
+ * which stays lifted. The result lambda is applied to both bodies. A joint
+ * with a limit object at +0x34 breaks when the impulse exceeds the limit
+ * (bit 4 for the force, bit 8 for the torque, at +4 and +8 of the object):
+ * bit 4 of the joint's flags is cleared, bit 0 of the limit's is set, and
+ * with bit 1 the joint is unlinked from its bodies, with bit 4 they are
+ * flagged. Of a second body, the routine only notices that it exists.
+ *
+ * The routine works on a block of the stack of 0x5A0 bytes: the Jacobian
+ * rows from 0 on (6 rows of 32 bytes for each body), then c, cfm, lo, hi,
+ * findex, the velocity rows, the right-hand side and the inverse-mass rows. */
+typedef struct {
+    uint32_t scratch;   /* the block of 0x5A0 bytes */
+    uint32_t applied;   /* two rows of 32 bytes, the impulse on each body */
+    uint32_t params;    /* the block of eleven words */
+    uint32_t info;      /* the two words: rows and bounded rows */
+} Fo2JointFrame;
+
+typedef struct {
+    void (*describe)(void *context, uint32_t joint, uint32_t info);
+    void (*fill)(void *context, uint32_t joint, uint32_t params);
+    /* world + 0x870, rows, nub, A, lambda, rhs, work, lo, hi, findex, work2 */
+    void (*solve)(void *context, const uint32_t arguments[11]);
+    void (*impulse)(void *context, uint32_t body, uint32_t applied, uint32_t rows, uint32_t lambda,
+                    float scale, int32_t count, bool second);
+    void (*unlink)(void *context, uint32_t body, uint32_t link);
+    void *context;
+} Fo2JointHooks;
+
+typedef struct {
+    bool second;                    /* the joint has a second body */
+    uint32_t first_flags, second_flags;  /* the states of the bodies after the impulse */
+    uint32_t limit, limit_flags;    /* the limit object and its flags before it broke */
+    int compares[4];                /* the comparisons of the impulse with a limit, in order: -1, 0, 1 or 2 */
+    int compare_count;
+    bool broke;
+    uint32_t local;                 /* what the game leaves in its scratch float */
+} Fo2JointOutcome;
+
+Fo2JointOutcome fo2_joint_solve(unsigned char *base, uint32_t world, uint32_t joint,
+                                uint32_t bodies, uint32_t slots, Fo2JointFrame frame,
+                                const Fo2JointHooks *hooks);
 
 #ifdef __cplusplus
 }

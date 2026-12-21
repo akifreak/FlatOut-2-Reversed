@@ -21,6 +21,29 @@ void sub_006042B0(void)
     abort();
 }
 
+recomp_func_t recomp_lookup_manual(uint32_t address)
+{
+    (void)address;
+    return 0;
+}
+
+recomp_func_t recomp_lookup(uint32_t address)
+{
+    (void)address;
+    return 0;
+}
+
+recomp_func_t recomp_lookup_import(uint32_t address)
+{
+    (void)address;
+    return 0;
+}
+
+void sub_00574A50(void)
+{
+    abort();
+}
+
 void sub_00572FB0(void)
 {
     abort();

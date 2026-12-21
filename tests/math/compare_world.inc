@@ -75,6 +75,7 @@ static void compare_inertia(int n, const float left[16], const float right[16]);
 static void compare_groups(int n, const float left[16], const float right[16]);
 static void compare_scan(int n, const float left[16], const float right[16]);
 static void compare_step(int n, const float left[16], const float right[16]);
+static void compare_joint(int n, const float left[16], const float right[16]);
 
 static void compare_world(int n, const float left[16], const float right[16])
 {
@@ -82,6 +83,7 @@ static void compare_world(int n, const float left[16], const float right[16])
     compare_groups(n, left, right);
     compare_scan(n, left, right);
     compare_step(n, left, right);
+    compare_joint(n, left, right);
     enum { BODY = GRID + 0x1000, NODES = GRID + 0x1600, SIZE = 0x1800 };
     build_world(n, left, right);
     g_eax = GRID;
@@ -305,7 +307,7 @@ static void compare_scan(int n, const float left[16], const float right[16])
 static void compare_step(int n, const float left[16], const float right[16])
 {
     enum { WORLD = 0x100000, OBJECT = WORLD + 0x20720, VECTORS = OBJECT + 0x40, JOINTS = OBJECT + 0x100,
-           BODIES = OBJECT + 0x200, GEOMETRY = OBJECT + 0x800, SIZE = 0x1000 };
+           BODIES = OBJECT + 0x300, GEOMETRY = OBJECT + 0x900, VTABLE = OBJECT + 0xa00, SIZE = 0x1100 };
     memset(memory + OBJECT, 0, SIZE);
     reset_guest(left, right);
     uint32_t state = 0x7654321 + (uint32_t)n * 15485863u;
@@ -343,14 +345,25 @@ static void compare_step(int n, const float left[16], const float right[16])
     MEM32(VECTORS + 8) = JOINTS + 0x100;
     MEM32(VECTORS + 0xc) = JOINTS + 0x100 + 4 * joint_count;
     for (unsigned i = 0; i < body_count; ++i)
-        MEM32(VECTORS + 0x20 + 4 * i) = body[(i + (unsigned)n / 25) % 4 < body_count ? (i + (unsigned)n / 25) % 4 : i];
+        MEM32(VECTORS + 0x20 + 4 * i) = body[i];
     for (unsigned j = 0; j < joint_count; ++j) {
-        const uint32_t joint = JOINTS + 0x40 * j;
+        const uint32_t joint = JOINTS + 0x80 * j;
         MEM32(JOINTS + 0x100 + 4 * j) = joint;
-        MEM32(joint + 8) = scene_random(&state) % 3 ? 4 : (scene_random(&state) & 3) & ~4u;
+        MEM32(joint) = VTABLE;
+        MEM32(joint + 0x44) = scene_random(&state) % 3;
+        MEM32(joint + 0x4c) = scene_random(&state);
+        const float joint_scale = 0.5f + (float)(scene_random(&state) % 8) / 8.0f;
+        memcpy(memory + joint + 0x10, &joint_scale, 4);
+        MEM32(joint + 8) = body_count && scene_random(&state) % 3 ? 4 : (scene_random(&state) & 3) & ~4u;
         MEM32(joint + 0x18) = body[scene_random(&state) % (body_count ? body_count : 1)];
         MEM32(joint + 0x28) = scene_random(&state) % 3 ? body[scene_random(&state) % (body_count ? body_count : 1)] : 0;
     }
+    MEM32(VTABLE) = 0x00a00000u;
+    MEM32(VTABLE + 4) = 0x00a00010u;
+    const float fps = 1.0f / (0.01f + (float)(n % 7) * 0.003f), cfm = 0.001f * (float)(n % 5);
+    memcpy(memory + OBJECT + 8, &fps, 4);
+    memcpy(memory + OBJECT + 0x18, &cfm, 4);
+    MEM32(OBJECT + 0x1c) = 0x3e4ccccd;
     g_esp = STACK;
     MEM32(STACK + 4) = WORLD;
     g_edx = VECTORS;
@@ -362,4 +375,82 @@ static void compare_step(int n, const float left[16], const float right[16])
     g_fpu_cw = 0;
     memset(memory + STACK - 896, 0x5a, 896);
     check_adapter("solver step", n, sub_00573780, __wrap_sub_00573780, OBJECT, SIZE);
+}
+
+/* The constraint of one joint, with one or two bodies and a limit object
+ * that sometimes breaks the joint. */
+static void compare_joint(int n, const float left[16], const float right[16])
+{
+    enum { WORLD = 0x100000, OBJECT = WORLD + 0x20720, PAIR = OBJECT + 0x80, SLOT_PAIR = OBJECT + 0x90,
+           LIMIT = OBJECT + 0xc0, JOINT = OBJECT + 0x100, BODIES = OBJECT + 0x300, SLOTS = OBJECT + 0x600,
+           VTABLE = OBJECT + 0xa00, SIZE = 0x1100 };
+    memset(memory + OBJECT, 0, SIZE);
+    reset_guest(left, right);
+    uint32_t state = 0x13579bd + (uint32_t)n * 2654435761u;
+    uint32_t body[2];
+    for (unsigned i = 0; i < 2; ++i) {
+        const float *a = i ? right : left, *b = i ? left : right;
+        Fo2RigidBody rigid;
+        memset(&rigid, 0, sizeof rigid);
+        rigid.mass = 0.1f + fabsf(a[11]);
+        rigid.inverse_mass = 1.0f / rigid.mass;
+        for (int k = 0; k < 3; ++k) {
+            rigid.velocity[k] = a[4 + k];
+            rigid.angular_velocity[k] = a[7 + k];
+            rigid.force[k] = b[k];
+            rigid.torque[k] = b[4 + k];
+        }
+        rigid.flags = (scene_random(&state) & 1 ? 0x40000u : 0u) | (scene_random(&state) & 0xff);
+        rigid.joints.prev = rigid.joints.next = (uint32_t)(BODIES + 0x180 * i + offsetof(Fo2RigidBody, joints));
+        body[i] = BODIES + 0x180 * i;
+        memcpy(memory + body[i], &rigid, sizeof rigid);
+        for (unsigned k = 0; k < 12; ++k) {
+            const float value = (float)((int32_t)(scene_random(&state) % 2001) - 1000) / 4000.0f;
+            memcpy(memory + SLOTS + 0x40 * i + 4 * k, &value, 4);
+        }
+    }
+    const unsigned second = (unsigned)n % 2;
+    MEM32(PAIR) = body[0];
+    MEM32(PAIR + 4) = second ? body[1] : 0;
+    MEM32(SLOT_PAIR) = SLOTS;
+    MEM32(SLOT_PAIR + 4) = SLOTS + 0x40;
+    MEM32(VTABLE) = 0x00a00000u;
+    MEM32(VTABLE + 4) = 0x00a00010u;
+    MEM32(JOINT) = VTABLE;
+    MEM32(JOINT + 8) = 4u | (scene_random(&state) & 0x30);
+    const float joint_scale = 0.5f + (float)(scene_random(&state) % 8) / 8.0f;
+    memcpy(memory + JOINT + 0x10, &joint_scale, 4);
+    MEM32(JOINT + 0x44) = (unsigned)n / 2 % 7;
+    MEM32(JOINT + 0x48) = scene_random(&state) % 3;
+    MEM32(JOINT + 0x4c) = scene_random(&state);
+    if (n / 14 % 3) {
+        MEM32(JOINT + 0x34) = LIMIT;
+        MEM32(LIMIT) = (scene_random(&state) & 0x1e) | (n / 3 % 2 ? 2u : 0u);
+        for (unsigned k = 0; k < 2; ++k) {
+            const float bound = ldexpf(1.0f, (int)(scene_random(&state) % 9) - 6);
+            memcpy(memory + LIMIT + 4 + 4 * k, &bound, 4);
+        }
+    }
+    const float step = 0.01f, fps = 1.0f / (0.01f + (float)(n % 7) * 0.003f);
+    memcpy(memory + OBJECT + 4, &step, 4);
+    memcpy(memory + OBJECT + 8, &fps, 4);
+    const float cfm = 0.001f * (float)(n % 5);
+    memcpy(memory + OBJECT + 0x18, &cfm, 4);
+    MEM32(OBJECT + 0x1c) = 0x3e4ccccd;
+    MEM32(0x69d2fc) = 0;
+    g_esp = STACK;
+    MEM32(STACK + 4) = WORLD;
+    MEM32(STACK + 8) = JOINT;
+    MEM32(STACK + 12) = PAIR;
+    MEM32(STACK + 16) = SLOT_PAIR;
+    g_ebx = 0x13572468;
+    g_ebp = 0x76543210;
+    g_esi = 0x12345678;
+    g_edi = 0x9abcdef0;
+    g_ecx = 0x0c0ffee0;
+    g_edx = 0x0badf00d;
+    g_eax = 0x7788aabb;
+    g_fpu_cw = 0;
+    memset(memory + STACK - 896, 0x5a, 896);
+    check_adapter("joint constraint", n, sub_00572FB0, __wrap_sub_00572FB0, OBJECT, SIZE);
 }

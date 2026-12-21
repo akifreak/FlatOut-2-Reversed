@@ -432,3 +432,291 @@ void __wrap_sub_00573780(void)
     g_edi = edi;
     g_esp = entry + 8;
 }
+
+/* 0x00572FB0 solves the constraint of one joint. Its frame holds a block of
+ * 0x5A0 bytes behind the locals; the joint's two virtual methods, the solver
+ * of the system at 0x00574A50 and the unlinking at 0x00564A60 are called as
+ * the game does, with the same registers and stack. */
+extern void sub_00574A50(void);
+extern void __wrap_sub_00572850(void);
+extern void __wrap_sub_00564A60(void);
+
+typedef struct {
+    uint32_t scratch, joint, info;
+    uint32_t second_edx;
+} JointCall;
+
+static void call_guest_function(uint32_t address)
+{
+    g_cpu.icall_va = address;
+    recomp_func_t function = recomp_lookup_manual(address);
+    if (!function)
+        function = recomp_lookup(address);
+    if (!function)
+        function = recomp_lookup_import(address);
+    if (function)
+        function();
+    else
+        g_eax = 0;
+}
+
+static void joint_describe(void *context, uint32_t joint, uint32_t info)
+{
+    JointCall *call = context;
+    const uint32_t q = call->scratch;
+    MEM32(q - 4) = info;
+    MEM32(q - 8) = RECOMP_RETADDR;
+    g_esp = q - 8;
+    g_ecx = joint;
+    g_eax = MEM32(joint);
+    g_esi = joint;
+    g_edi = q;
+    call_guest_function(MEM32(g_eax));
+    g_esp = q;
+}
+
+static void joint_fill(void *context, uint32_t joint, uint32_t params)
+{
+    JointCall *call = context;
+    const uint32_t q = call->scratch;
+    MEM32(q - 4) = params;
+    MEM32(q - 8) = RECOMP_RETADDR;
+    g_esp = q - 8;
+    g_ecx = joint;
+    g_edx = MEM32(joint);
+    g_eax = params;
+    g_esi = MEM32(call->info);
+    g_edi = q;
+    call_guest_function(MEM32(g_edx + 4));
+    g_esp = q;
+}
+
+static void joint_solve(void *context, const uint32_t arguments[11])
+{
+    JointCall *call = context;
+    const uint32_t q = call->scratch;
+    for (unsigned i = 0; i < 11; ++i)
+        MEM32(q - 44 + 4 * i) = arguments[i];
+    MEM32(q - 48) = RECOMP_RETADDR;
+    g_esp = q - 48;
+    g_esi = MEM32(call->info);
+    g_edi = arguments[4];
+    sub_00574A50();
+    g_esp = q;
+}
+
+static void joint_impulse(void *context, uint32_t body, uint32_t applied, uint32_t rows,
+                          uint32_t lambda, float scale, int32_t count, bool second)
+{
+    JointCall *call = context;
+    const uint32_t q = call->scratch;
+    memcpy((void *)ADDR(q - 4), &scale, sizeof scale);
+    MEM32(q - 8) = lambda;
+    MEM32(q - 12) = rows;
+    MEM32(q - 16) = applied;
+    MEM32(q - 20) = body;
+    MEM32(q - 24) = RECOMP_RETADDR;
+    g_esp = q - 24;
+    g_esi = (uint32_t)count;
+    g_edi = (uint32_t)count;
+    __wrap_sub_00572850();
+    g_esp = q;
+    if (second)
+        call->second_edx = g_edx;
+}
+
+static void joint_unlink(void *context, uint32_t body, uint32_t link)
+{
+    JointCall *call = context;
+    const uint32_t q = call->scratch;
+    g_ecx = body;
+    g_edx = link;
+    g_esi = call->joint;
+    MEM32(q - 4) = RECOMP_RETADDR;
+    g_esp = q - 4;
+    __wrap_sub_00564A60();
+    g_esp = q;
+}
+
+static void flags_test(uint32_t a, uint32_t b)
+{
+    g_flag_k = FK_TEST;
+    g_flag_a = a;
+    g_flag_b = b;
+    g_flag_cf = 0;
+}
+
+static void flags_test_byte(uint32_t value, uint32_t mask)
+{
+    g_flag_k = FK_NARROW(FK_TEST, 24);
+    g_flag_a = (value & 0xff) << 24;
+    g_flag_b = mask << 24;
+    g_flag_cf = 0;
+}
+
+static void flags_add(uint32_t a, uint32_t b)
+{
+    g_flag_k = FK_ADD;
+    g_flag_a = a;
+    g_flag_b = b;
+    g_flag_cf = a + b < a;
+}
+
+/* fnstsw ax after a comparison: the condition bits and the top of the stack. */
+static void status_word(int compare)
+{
+    const uint32_t code = compare == 2 ? 0x4500u : compare < 0 ? 0x0100u : compare == 0 ? 0x4000u : 0;
+    g_eax = (g_eax & 0xffff0000u) | code | (((0u - (uint32_t)g_fp_top) & 7u) << 11);
+    flags_test_byte(g_eax >> 8, 0x41);
+}
+
+/* The joint, the bodies' addresses and the slots of their inverse inertia on
+ * the stack, behind the world. */
+void __wrap_sub_00572FB0(void)
+{
+    const uint32_t entry = g_esp, world = MEM32(entry + 4), joint = MEM32(entry + 8),
+                   bodies = MEM32(entry + 12), slots = MEM32(entry + 16);
+    const uint32_t ebx = g_ebx, ebp = g_ebp, esi = g_esi, edi = g_edi;
+    const uint32_t a = (entry - 12) & ~15u;
+    MEM32(entry - 4) = ebx;
+    MEM32(a) = ebp;
+    MEM32(a + 4) = MEM32(entry);
+    MEM32(a - 0xcc) = esi;
+    MEM32(a - 0xd0) = edi;
+    g_ebx = entry - 4;
+    g_ebp = a;
+    g_eax = 0x5a0;
+    MEM32(a - 0xd4) = RECOMP_RETADDR;
+    g_esp = a - 0xd4;
+    sub_006042B0();
+    const uint32_t q = g_esp;
+    const uint32_t jflags = MEM32(joint + 8);
+
+    JointCall call = {q, joint, a - 0x50, 0};
+    const Fo2JointFrame frame = {q, a - 0x90, a - 0xbc, a - 0x50};
+    const Fo2JointHooks hooks = {joint_describe, joint_fill, joint_solve, joint_impulse,
+                                 joint_unlink, &call};
+    const Fo2JointOutcome outcome =
+        fo2_joint_solve(guest_base(), world, joint, bodies, slots, frame, &hooks);
+    const uint32_t hook_eax = g_eax, hook_edx = g_edx;
+    const int32_t rows = (int32_t)MEM32(a - 0x50);
+    const uint32_t nub = MEM32(a - 0x4c);
+    const uint32_t first = MEM32(bodies), second = MEM32(bodies + 4);
+    const uint32_t sides = second ? 2u : 1u;
+    const uint32_t rows_size = 32u * (uint32_t)rows;
+
+    /* The locals as the routine leaves them. */
+    MEM32(a - 0x04) = MEM32(world + 0x20728);
+    MEM32(a - 0x08) = outcome.local;
+    MEM32(a - 0x0c) = q + 0x340 + rows_size * sides;
+    MEM32(a - 0x10) = (second ? second : first) + 0x100;
+    MEM32(a - 0x14) = MEM32(slots + (second ? 4 : 0));
+    MEM32(a - 0x18) = q + rows_size * sides;
+    MEM32(a - 0x1c) = q + 0x2c0 + (second ? 0x30 : 0x10);
+    MEM32(a - 0x20) = q + 0x180;
+    MEM32(a - 0x24) = outcome.limit;
+    MEM32(a - 0x28) = q + 0x340;
+    MEM32(a - 0x2c) = q + 0x240;
+    MEM32(a - 0x30) = q + 0x260;
+    MEM32(a - 0x34) = jflags;
+    MEM32(a - 0x38) = q + 0x320;
+    MEM32(a - 0x3c) = q + 0x2a0;
+    MEM32(a - 0x40) = q + 0x280;
+    MEM32(a - 0x44) = jflags & 0x10;
+    MEM32(a - 0x48) = q + 0x300;
+    MEM32(a - 0xc0) = MEM32(0x698c14);
+    MEM32(a - 0xc4) = nub;
+
+    /* The registers: the state at the impulse of the first body ... */
+    const uint32_t top = q - 0x14;
+    g_ecx = bodies;
+    g_eax = first;
+    g_edx = outcome.first_flags;
+    flags_add(top, 0x14);
+    flags_test(g_edx, 0x40000);
+    if (g_edx & 0x40000)
+        g_edx = world;
+    flags_test(second, second);
+    if (second) {
+        flags_test_byte(jflags, 0x20);
+        g_eax = outcome.second_flags;
+        flags_add(top, 0x14);
+        flags_test(g_eax, 0x40000);
+        if (g_eax & 0x40000)
+            g_ecx = world;
+        g_edx = call.second_edx;
+    }
+    /* ... and the comparison with the limits. */
+    const uint32_t limit = outcome.limit;
+    g_ecx = limit;
+    flags_test(limit, limit);
+    if (limit) {
+        const uint32_t kind = outcome.limit_flags;
+        g_edx = kind;
+        unsigned next = 0;
+        bool broke = false, finished = false;
+        flags_test_byte(kind, 4);
+        if (kind & 4) {
+            status_word(outcome.compares[next++]);
+            broke = outcome.compares[next - 1] == 1;
+            if (!broke) {
+                flags_test(second, second);
+                if (second) {
+                    status_word(outcome.compares[next++]);
+                    broke = outcome.compares[next - 1] == 1;
+                }
+            }
+        }
+        if (!broke) {
+            flags_test_byte(kind, 8);
+            if (!(kind & 8)) {
+                finished = true;
+            } else {
+                status_word(outcome.compares[next++]);
+                broke = outcome.compares[next - 1] == 1;
+                if (!broke) {
+                    flags_test(second, second);
+                    if (!second) {
+                        finished = true;
+                    } else {
+                        status_word(outcome.compares[next++]);
+                        broke = outcome.compares[next - 1] == 1;
+                        finished = !broke;
+                    }
+                }
+            }
+        }
+        if (!finished && broke) {
+            const uint32_t now = kind | 1u;
+            flags_test(now, now);
+            flags_test_byte(now, 2);
+            if (now & 2) {
+                /* The registers of the last unlinking are still in place. */
+                g_eax = hook_eax;
+                g_edx = hook_edx;
+                flags_test(second, second);
+            } else {
+                g_eax = now;
+            }
+            g_ecx = limit;
+            flags_test_byte(MEM32(limit), 0x10);
+            if (MEM32(limit) & 0x10) {
+                const uint32_t marked = outcome.first_flags | 2u;
+                g_ecx = 2;
+                g_eax = first;
+                g_edx = marked;
+                flags_test(marked, marked);
+                flags_test(second, second);
+                if (second) {
+                    const uint32_t both = outcome.second_flags | 2u;
+                    flags_test(both, both);
+                }
+            }
+        }
+    }
+    g_ebx = ebx;
+    g_ebp = ebp;
+    g_esi = esi;
+    g_edi = edi;
+    g_esp = entry + 20;
+}

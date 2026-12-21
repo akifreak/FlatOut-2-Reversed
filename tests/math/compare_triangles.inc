@@ -82,6 +82,8 @@ recomp_func_t recomp_lookup_manual(uint32_t va)
     case 0x0056D1C0: return sub_0056D1C0;
     case 0x0056D250: return sub_0056D250;
     case 0x0056D330: return sub_0056D330;
+    case 0x00a00000: return joint_describe_stub;
+    case 0x00a00010: return joint_fill_stub;
     }
     fprintf(stderr, "Unexpected indirect call to 0x%08x\n", va);
     exit(EXIT_FAILURE);

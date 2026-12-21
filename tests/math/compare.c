@@ -55,8 +55,44 @@ void sub_0060D7BC(void) { abort(); }
  * runs of a comparison identical. */
 void sub_006035CE(void) { g_eax = 0x10e00; g_esp += 4; }
 void sub_0054CC00(void) { abort(); }
-/* The joint solver is lifted game code. This stand-in records its arguments in the joint. */
-void sub_00572FB0(void) { const uint32_t joint = MEM32(g_esp + 8), bodies = MEM32(g_esp + 12), slots = MEM32(g_esp + 16); MEM32(joint + 0x30) = MEM32(bodies); MEM32(joint + 0x34) = MEM32(bodies + 4); MEM32(joint + 0x38) = MEM32(slots); MEM32(joint + 0x3c) = MEM32(slots + 4); g_eax = MEM32(g_esp + 4) + joint; g_edx = MEM32(slots + 4) ^ 0x5a5a5a5au; g_esp += 20; }
+/* The virtual methods of a joint and the solver of its system are lifted game code.
+ * Stand-ins fill rows from a seed in the joint, and solve by a formula that reads
+ * every argument. They also record the arguments in the guest memory at 0x1211a0. */
+static void joint_describe_stub(void)
+{
+    const uint32_t info = MEM32(g_esp + 4);
+    MEM32(info) = MEM32(g_ecx + 0x44);
+    MEM32(info + 4) = MEM32(g_ecx + 0x48);
+    g_eax = MEM32(g_ecx + 0x44);
+    g_esp += 8;
+}
+
+static void joint_fill_stub(void)
+{
+    const uint32_t params = MEM32(g_esp + 4), joint = g_ecx;
+    const uint32_t rows = MEM32(joint + 0x44);
+    uint32_t state = MEM32(joint + 0x4c);
+    for (uint32_t i = 0; i < rows; ++i) {
+        for (uint32_t side = 0; side < 4; ++side)
+            for (uint32_t k = 0; k < 3; ++k) {
+                state = state * 1664525u + 1013904223u;
+                const float value = (float)((int32_t)(state >> 20) - 2048) / 1024.0f;
+                memcpy(memory + MEM32(params + 8 + 4 * side) + 32 * i + 4 * k, &value, 4);
+            }
+        state = state * 1664525u + 1013904223u;
+        const float rhs = (float)((int32_t)(state >> 20) - 2048) / 256.0f;
+        memcpy(memory + MEM32(params + 0x18) + 4 * i, &rhs, 4);
+        if (state & 0x100000) {
+            const float cfm = (float)(state >> 24) / 1024.0f;
+            memcpy(memory + MEM32(params + 0x1c) + 4 * i, &cfm, 4);
+        }
+    }
+    g_eax = rows;
+    g_esp += 8;
+}
+
+void sub_00574A50(void) { const uint32_t rows = MEM32(g_esp + 8), a = MEM32(g_esp + 16), x = MEM32(g_esp + 20), b = MEM32(g_esp + 24); for (uint32_t i = 0; i < 11; ++i) MEM32(0x1211a0 + 4 * i) = MEM32(g_esp + 4 + 4 * i); for (uint32_t i = 0; i < rows; ++i) { float bv, av, xv; memcpy(&bv, memory + b + 4 * i, 4); memcpy(&av, memory + a + 36 * i, 4); xv = bv * 0.5f + av * 0.125f; memcpy(memory + x + 4 * i, &xv, 4); } g_eax = rows; g_esp += 48; }
+
 /* The queue of bodies grows through realloc; hand out a fixed block. */
 void sub_006035E0(void) {
     memcpy(memory + 0x11400, memory + MEM32(g_esp + 4), 32);
