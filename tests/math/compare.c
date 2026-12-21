@@ -55,6 +55,12 @@ void sub_0060D7BC(void) { abort(); }
  * runs of a comparison identical. */
 void sub_006035CE(void) { g_eax = 0x10e00; g_esp += 4; }
 void sub_0054CC00(void) { abort(); }
+/* The queue of bodies grows through realloc; hand out a fixed block. */
+void sub_006035E0(void) {
+    memcpy(memory + 0x11400, memory + MEM32(g_esp + 4), 32);
+    g_eax = 0x11400;
+    g_esp += 4;
+}
 
 enum { CASES = 10000 };
 static int comparisons;
@@ -199,6 +205,7 @@ static void check_product(const char *name, int n, void (*lift)(void), void (*ad
 #include "compare_ray.inc"
 #include "compare_solver.inc"
 #include "compare_sweep.inc"
+#include "compare_world.inc"
 #include "compare_tire.inc"
 #include "compare_triangles.inc"
 #include "compare_vehicle.inc"
@@ -306,6 +313,7 @@ int main(void)
         compare_triangle_box(n, left, right);
         compare_solver(n, left, right);
         compare_sweep(n, left, right);
+        compare_world(n, left, right);
         compare_tire(n, left, right);
         compare_triangles(n, left, right);
         compare_triangle_blocks(n, left, right);

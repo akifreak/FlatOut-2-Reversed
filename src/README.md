@@ -1,9 +1,9 @@
 # Readable game code
 
-This directory holds 104 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
+This directory holds 107 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
 [math/](math/), the rigid-body physics under [physics/](physics/), the wheel, its tire and the car model under
 [vehicle/](vehicle/) and the camera paths under [camera/](camera/). For the same inputs, every function returns a bit-exact copy of
-the result of the generated code in `build/gen/`. The tests check this. All 104 functions
+the result of the generated code in `build/gen/`. The tests check this. All 107 functions
 replace their generated twin in the game.
 The generated code serves as the reference
 and can be overwritten by any new run of `lift.sh`.
@@ -67,6 +67,7 @@ names its address in the comment above it.
 | [ray.c](physics/ray.c) | 1 | `0x0056AAD0` | Does a ray hit the box around a range of grid cells? |
 | [triangles.c](physics/triangles.c) | 8 | `0x0056CE10`–`0x0056D490` | Unpack the packed triangles of a collision mesh |
 | [sweep.c](physics/sweep.c) | 18 | `0x0056D6D0`–`0x0056F1F0` | Sorted endpoints and overlapping box pairs |
+| [world.c](physics/world.c) | 4 | `0x00565C40`–`0x00565E30` | When a body enters the sweep, moves in it or leaves the world |
 | [solver.c](physics/solver.c) | 8 | `0x005720A0`–`0x00572E60` | The solver's system of equations and its helper calculations |
 | [wheel.c](vehicle/wheel.c) | 4 | `0x0044D940`–`0x0044DFA0` | Wheel: setup, reset, rotation, gravity |
 | [tire.c](vehicle/tire.c) | 2 | `0x0044E0F0`–`0x0044F080` | Tire forces from slip and load, the wheel's spin |
@@ -80,7 +81,7 @@ from the handling files. Fields whose meaning is still unclear are named
 
 ## Linked into the game
 
-Linux and Windows link in the 104 functions from
+Linux and Windows link in the 107 functions from
 [readable_targets.sh](../tools/recomp/readable_targets.sh). The adapters in
 [rotation_guest.c](../tools/recomp/rotation_guest.c),
 [matrix_guest.c](../tools/recomp/matrix_guest.c),
@@ -146,6 +147,8 @@ keep using the complete files from `build/gen/`.
 | `0x00565530` | `fo2_measure_hinge` |
 | `0x005657C0` | `fo2_hinge_align_rows` and the adapters for anchor, plane and motor |
 | `0x00565C20` | `fo2_next_body_group` |
+| `0x00565C40`, `0x00565E30` | `fo2_body_enter_sweep`, `fo2_body_leave_motion`, `fo2_body_enqueue` |
+| `0x00565DC0` | `fo2_body_release_flags` |
 | `0x005661F0` | `fo2_clear_node_list` |
 | `0x00566260`, `0x00566840` | `fo2_clip_quad`, `fo2_cull_points` |
 | `0x00566C40` | `fo2_box_contacts` |
@@ -345,6 +348,18 @@ stack (the function aligns its frame to 16 bytes and calls the stack probe `0x00
 stores new bounds for every body from its transform, as above, while it keeps the old center X and Z in that block,
 and then walks the list again to move the endpoints of each body in the order `fo2_sweep_bound_steps` gives.
 Bounds are all stored before any endpoint moves, so a pair is judged against the new bounds of both boxes.
+
+## A body in the world
+
+The world object is the sweep's grid; behind it, at `+0x8D0`, sits a vector of body pointers and at `+0x8E8` a
+count. A body's word at `+0xB8` holds its state: `0x200` once it is in the sweep, `0x30` while its bounds
+are out of date, `0x1000` when it waits in the vector, and `0x1` while it takes part at all.
+`0x00565C40` inserts a body that is not in the sweep and marks it moved; `0x00565E30` updates one that is moved and
+clears the mark. Both then append the body to the vector once, when something is attached at `+0x150`, and grow
+the vector by `0x0054C7A0` when it is full. `0x00565DC0` takes a body out of the world: it resets the motion,
+clears the state bits `0x1`, `0x40` and `0x20000`, returns the node at `+0x160` to the pool of list nodes
+and decrements the count. The three adapters use lifted routines only for the growth of the vector, and the
+comparison covers a full vector.
 
 ## Body groups and list storage
 
@@ -550,7 +565,7 @@ macros. The constants and tables from the EXE serve as the game's memory.
 [compare.c](../tests/math/compare.c) and the `compare_*.inc` files pass the
 inputs through the original registers and the stack and compare the results
 bitwise: 10,000 reproducible input sets, 1,210,008 comparisons in total. On top of that
-come 1,238,460 checks of the 104 adapters for registers, flags, stack and x87 state.
+come 1,268,460 checks of the 107 adapters for registers, flags, stack and x87 state.
 
 The tests compare finite inputs against the local recomp, not against the
 original Windows EXE at runtime. A linked-in function must therefore

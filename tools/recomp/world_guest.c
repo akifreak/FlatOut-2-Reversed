@@ -1,0 +1,163 @@
+/* The world's handling of a body's place in the sweep. The world (the grid
+ * of the sweep, with a vector of queued bodies at +0x8D0) arrives in a
+ * register that differs between the three routines. */
+#include "recomp_types.h"
+#include "physics/world.h"
+
+extern void sub_0054C7A0(void);
+extern void __wrap_sub_0056E540(void);
+extern void __wrap_sub_0056E8A0(void);
+extern void __wrap_sub_005643B0(void);
+
+static void test_flag(uint32_t value)
+{
+    g_flag_k = FK_TEST;
+    g_flag_a = g_flag_b = value;
+    g_flag_cf = 0;
+}
+
+static void test_high(uint32_t value, uint32_t mask)
+{
+    g_flag_k = FK_NARROW(FK_TEST, 24);
+    g_flag_a = (uint32_t)HI8(value) << 24;
+    g_flag_b = mask << 24;
+    g_flag_cf = 0;
+}
+
+/* Append the body in esi to the vector at edi + 0x8D0, growing it through the
+ * lifted routine when it is full. The return address slot is at sp. */
+static void queue_body(uint32_t sp, uint32_t flags)
+{
+    g_ecx = MEM32(g_edi + 0x8d4);
+    g_eax = flags | FO2_BODY_QUEUED;
+    test_flag(g_eax);
+    g_flag_k = FK_ADD;
+    g_flag_a = g_edi;
+    g_flag_b = 0x8d0;
+    g_flag_cf = g_edi + 0x8d0 < g_edi;
+    g_edi += 0x8d0;
+    MEM32(g_esi + 0xb8) = g_eax;
+    g_eax = MEM32(g_edi + 8);
+    g_flag_k = FK_CMP;
+    g_flag_a = g_eax;
+    g_flag_b = g_ecx;
+    g_flag_cf = g_eax < g_ecx;
+    if (g_eax == g_ecx) {
+        MEM32(sp) = RECOMP_RETADDR;
+        g_esp = sp;
+        sub_0054C7A0();
+    }
+    g_eax = MEM32(g_edi + 4);
+    MEM32(g_eax) = g_esi;
+    g_flag_k = FK_ADD;
+    g_flag_a = g_eax;
+    g_flag_b = 4;
+    g_flag_cf = g_eax + 4 < g_eax;
+    g_eax += 4;
+    MEM32(g_edi + 4) = g_eax;
+}
+
+/* After the sweep call: queue the body when it has an attachment. */
+static void finish_body(uint32_t sp)
+{
+    g_eax = MEM32(g_esi + 0x150);
+    test_flag(g_eax);
+    if (!g_eax)
+        return;
+    uint32_t flags = g_eax = MEM32(g_esi + 0xb8);
+    test_high(g_eax, 0x10);
+    if (flags & FO2_BODY_QUEUED)
+        return;
+    queue_body(sp, flags);
+}
+
+void __wrap_sub_00565C40(void)
+{
+    const uint32_t top = g_esp, edi = g_edi, world = g_eax;
+    MEM32(top - 4) = edi;
+    g_edi = world;
+    uint32_t flags = g_eax = MEM32(g_esi + 0xb8);
+    test_high(flags, 2);
+    if (fo2_body_enter_sweep(&flags)) {
+        g_eax = flags;
+        test_flag(g_eax);
+        MEM32(g_esi + 0xb8) = flags;
+        g_eax = g_esi;
+        MEM32(top - 8) = RECOMP_RETADDR;
+        g_esp = top - 8;
+        __wrap_sub_0056E540();
+        finish_body(top - 8);
+    }
+    g_edi = edi;
+    g_esp = top + 4;
+}
+
+void __wrap_sub_00565E30(void)
+{
+    const uint32_t top = g_esp, esi = g_esi, edi = g_edi;
+    MEM32(top - 4) = esi;
+    g_esi = g_eax;
+    uint32_t flags = g_eax = MEM32(g_esi + 0xb8);
+    test_high(flags, 2);
+    MEM32(top - 8) = edi;
+    g_edi = g_ecx;
+    if (flags & FO2_BODY_IN_SWEEP) {
+        g_flag_k = FK_NARROW(FK_TEST, 24);
+        g_flag_a = (uint32_t)LO8(flags) << 24;
+        g_flag_b = 0x30u << 24;
+        if (fo2_body_leave_motion(&flags)) {
+            g_flag_k = FK_TEST;
+            g_flag_a = g_eax;
+            g_flag_b = 0xFFFFFFCFu;
+            g_eax = flags;
+            MEM32(g_esi + 0xb8) = flags;
+            MEM32(top - 12) = RECOMP_RETADDR;
+            g_esp = top - 12;
+            __wrap_sub_0056E8A0();
+            finish_body(top - 12);
+        }
+    }
+    g_edi = edi;
+    g_esi = esi;
+    g_esp = top + 4;
+}
+
+void __wrap_sub_00565DC0(void)
+{
+    const uint32_t top = g_esp, body = g_eax, esi = g_esi;
+    g_flag_k = FK_NARROW(FK_TEST, 24);
+    g_flag_a = (uint32_t)MEM8(body + 0xb8) << 24;
+    g_flag_b = 1u << 24;
+    g_flag_cf = 0;
+    if (MEM8(body + 0xb8) & FO2_BODY_ACTIVE) {
+        g_ecx = MEM32(body + 0x15c);
+        test_flag(g_ecx);
+        if (!g_ecx)
+            MEM32(body + 0x12c) = 0;
+        MEM32(top - 4) = esi;
+        MEM32(top - 8) = RECOMP_RETADDR;
+        g_esp = top - 8;
+        __wrap_sub_005643B0();
+        g_edx = MEM32(body + 0xb8);
+        g_ecx = MEM32(body + 0x160);
+        g_esi = MEM32(g_ecx + 4);
+        g_flag_k = FK_TEST;
+        g_flag_a = g_edx;
+        g_flag_b = FO2_BODY_RELEASE_MASK;
+        g_flag_cf = 0;
+        MEM32(body + 0xb8) = fo2_body_release_flags(g_edx);
+        g_edx = MEM32(g_ecx);
+        MEM32(g_edx + 4) = g_esi;
+        MEM32(g_esi) = g_edx;
+        g_edx = MEM32(0x69d2fc);
+        MEM32(g_ecx) = g_edx;
+        MEM32(0x69d2fc) = g_ecx;
+        g_flag_k = FK_DEC;
+        g_flag_a = MEM32(g_edi + 0x8e8);
+        g_flag_b = 1;
+        MEM32(g_edi + 0x8e8) = g_flag_a - 1;
+        MEM32(body + 0x160) = 0;
+        g_esi = esi;
+    }
+    g_esp = top + 4;
+}

@@ -40,6 +40,8 @@ def extract_reference(destination):
     symbols.update(("sub_0064F050", "sub_0060D818", "sub_0064F06D"))
     # The sweep's batch update allocates its list of old centers on the stack.
     symbols.add("sub_006042B0")
+    # The world grows its list of queued bodies with the lifted vector code.
+    symbols.add("sub_0054C7A0")
     if not (GEN / "nfs_lw.h").is_file():
         raise SystemExit("Missing local lift. Run tools/recomp/lift.sh first.")
     with destination.open("wb") as out:

@@ -1,0 +1,89 @@
+#include "physics/world.h"
+
+/* A sweep with one body outside it, and a list of queued bodies that is
+ * sometimes full so that its growth runs. The three routines of the world
+ * each start from the same state and are compared with their lifted twins. */
+static void build_world(int n, const float left[16], const float right[16])
+{
+    enum { BODY = GRID + 0x1000, VECTOR = GRID + 0x1400, NODES = GRID + 0x1600 };
+    uint32_t state = 0x31415 + (uint32_t)n * 7727u;
+    memset(memory + GRID, 0, GRID + 0x1800 - GRID);
+    reset_guest(left, right);
+    g_eax = GRID;
+    sub_0056E180();
+    MEM32(GRID + 0x858) = BLOCK;
+    MEM32(GRID + 0x85c) = 28;
+    MEM32(GRID + 0x860) = 4;
+    MEM32(GRID + 0x86c) = 1;
+    for (unsigned i = 0; i < 8; ++i)
+        MEM32(BLOCK + 32 * i) = i < 7 ? BLOCK + 32 * (i + 1) : 0;
+    const uint32_t kinds[] = {FO2_BODY_ACTIVE, 0x10, 0x20, FO2_BODY_IN_SWEEP, FO2_BODY_QUEUED,
+                              0x40, 0x20000, 0x8000};
+    uint32_t flags = 0;
+    for (unsigned i = 0; i < 8; ++i)
+        if (scene_random(&state) & 1) flags |= kinds[i];
+    MEM32(BODY + 0xb8) = flags;
+    MEM32(BODY + 0x150) = n % 3 ? 0x1234 : 0;
+    MEM32(BODY + 0x15c) = (unsigned)n / 3 % 2;
+    MEM32(BODY + 0x12c) = 0xfeed;
+    MEM32(BODY + 0x160) = NODES + 0x20;
+    memcpy(memory + BODY, n % 2 ? left : right, 64);
+    float geometry[6];
+    for (unsigned k = 0; k < 3; ++k) {
+        geometry[k] = (float)((int32_t)(scene_random(&state) % 41) - 20) / 1024.0f;
+        geometry[3 + k] = (float)(scene_random(&state) % 6) / 1024.0f;
+    }
+    memcpy(memory + BODY + 0x108, geometry, sizeof geometry);
+    MEM32(BODY + 0xbc) = BODY + 0x100;
+    MEM32(BODY + 0x60 + 0x40) = 1;
+    if (flags & FO2_BODY_IN_SWEEP) {
+        /* A body that claims to be in the sweep has endpoints in its lists. */
+        reset_guest(left, right);
+        g_eax = BODY;
+        g_edi = GRID;
+        g_fpu_cw = 0;
+        sub_0056E540();
+    }
+    const unsigned queued = (unsigned)n % 5;
+    MEM32(GRID + 0x8d0) = VECTOR;
+    MEM32(GRID + 0x8d4) = VECTOR + 4 * (queued < 4 ? queued : 4);
+    MEM32(GRID + 0x8d8) = VECTOR + 16;
+    for (unsigned i = 0; i < 4; ++i)
+        MEM32(VECTOR + 4 * i) = 0x40000 + i;
+    MEM32(GRID + 0x8e8) = 3;
+    MEM32(NODES) = NODES + 0x20;
+    MEM32(NODES + 4) = NODES + 0x40;
+    MEM32(NODES + 0x20) = NODES;
+    MEM32(NODES + 0x24) = NODES + 0x40;
+    MEM32(NODES + 0x40) = NODES + 0x20;
+    MEM32(NODES + 0x44) = NODES;
+    MEM32(NODES) = NODES + 0x40;
+    MEM32(NODES + 4) = NODES + 0x20;
+    reset_guest(left, right);
+    g_fpu_cw = (n % 4) << 10;
+    g_ebx = 0x13572468;
+    g_ebp = 0x76543210;
+    g_esi = 0x12345678;
+    g_edi = 0x9abcdef0;
+    g_ecx = 0x0c0ffee0;
+    g_edx = 0x0badf00d;
+    MEM32(0x69d2fc) = 0;
+    memset(memory + STACK - 600, 0x5a, 600);
+}
+
+static void compare_world(int n, const float left[16], const float right[16])
+{
+    enum { BODY = GRID + 0x1000, SIZE = 0x1800 };
+    build_world(n, left, right);
+    g_eax = GRID;
+    g_esi = BODY;
+    check_adapter("enter sweep", n, sub_00565C40, __wrap_sub_00565C40, GRID, SIZE);
+    build_world(n, left, right);
+    g_eax = BODY;
+    g_ecx = GRID;
+    check_adapter("leave motion", n, sub_00565E30, __wrap_sub_00565E30, GRID, SIZE);
+    build_world(n, left, right);
+    g_eax = BODY;
+    g_edi = GRID;
+    check_adapter("release body", n, sub_00565DC0, __wrap_sub_00565DC0, GRID, SIZE);
+}
