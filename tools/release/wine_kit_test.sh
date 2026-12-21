@@ -8,7 +8,7 @@
 #   python    the kit's tools/python/python.exe -I imports capstone and pefile FROM THE KIT and capstone
 #             disassembles a synthetic buffer (its DLL loads)
 #   builder   fo2build.py --dry-run; --check-game on an empty folder and on a folder with a wrong FlatOut2.exe
-#             (exit code 1 and the right message each); the stop-tree unit tests of the builder under the kit's Python
+#             (exit code 1 and the right message each); the cancellation tests (Job Object) with the kit's Python
 #   toolchain the kit's CMake + Ninja + llvm-mingw, selected explicitly (C, C++ and resource compiler, make
 #             program): configure, build and run a hello C and C++ project (with a resource)
 #   driver    tools/release/kit_selftest.py <kit>, when the kit carries it (package W2's portable driver)
@@ -24,6 +24,7 @@ kit=$(realpath "$kit_arg")
 [[ -f $kit/tools/python/python.exe && -f $kit/tools/release/fo2build.py ]] \
     || { echo "not a win-x64 kit: $kit" >&2; exit 2; }
 
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 base=/tmp/opencode
 mkdir -p "$base"
 scratch=$(mktemp -d "$base/wine-kit-test.XXXXXX")
@@ -98,11 +99,15 @@ for i in md.disasm(b'\x55\x89\xe5\x31\xc0\xc3', 0x1000): print(i.mnemonic, i.op_
         wine "$py" -I "$k/tools/release/fo2build.py" --game "$(win "$wrong")" --check-game
     check "$label: --check-game on a missing folder" 1 "does not exist" \
         wine "$py" -I "$k/tools/release/fo2build.py" --game "$(win "$scratch")\\nope" --check-game
-    # the builder's own tests that need the kit's Python (Job Object, process tree)
-    if [[ -f $k/tools/release/tests/test_winproc.py ]]; then
-        check "$label: process-tree tests" 0 "OK" \
-            wine "$py" -I -m unittest discover -s "$pyw\\tools\\release\\tests" -p "test_winproc.py" -t "$pyw"
-    fi
+    # the builder's cancellation and Windows helper tests, run with the kit's Python against this checkout's builder:
+    # a Job Object must end a tool's whole process tree
+    check "$label: cancellation reaches the process tree (Job Object)" 0 "OK" \
+        wine "$py" -I -c "
+import sys, unittest
+sys.path.insert(0, sys.argv[1])
+suite = unittest.defaultTestLoader.loadTestsFromName('tools.release.tests.test_cancel')
+result = unittest.TextTestRunner(verbosity=2).run(suite)
+sys.exit(not result.wasSuccessful())" "$(win "$repo")"
 
     # -- toolchain ------------------------------------------------------------------------------------------
     local mingw=$k/tools/llvm-mingw/bin

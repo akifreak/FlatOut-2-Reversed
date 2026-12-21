@@ -304,6 +304,7 @@ class Context:
                                            start_new_session=(os.name == "posix"))
             except OSError as error:
                 raise BuildError(f"cannot start {argv[0]}: {error}") from error
+            track_tree(process)
             try:
                 for raw in process.stdout:
                     sink.write(raw)
@@ -322,6 +323,9 @@ class Context:
                     stop_tree(process, getattr(signal, "SIGKILL", signal.SIGTERM))
                     process.wait()
                 raise
+            finally:
+                release_tree(process)
+                process.stdout.close()
         if code:
             raise BuildError(f"{Path(str(argv[0])).name} failed (exit code {code}); see {logfile}\n"
                              + tail(logfile))
@@ -332,15 +336,118 @@ class Context:
         return self.run([self.python, "-I", "-B", script, *args], log, capture=capture)
 
 
+class WindowsJob:
+    """A Windows Job Object that holds a tool and everything it starts, so cancelling reaches Ninja and the compilers.
+
+    KILL_ON_JOB_CLOSE also ends the tree when the builder itself is killed. A child started in the instant between
+    CreateProcess and the assignment is not in the job; the fallback `taskkill /T` walks the process tree instead."""
+
+    EXTENDED_LIMIT_INFORMATION = 9
+    KILL_ON_JOB_CLOSE = 0x2000
+
+    def __init__(self):
+        import ctypes
+        from ctypes import wintypes
+        self.ctypes = ctypes
+        self.kernel = kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.CreateJobObjectW.restype = wintypes.HANDLE
+        kernel.CreateJobObjectW.argtypes = [wintypes.LPVOID, wintypes.LPCWSTR]
+        kernel.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD]
+        kernel.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+        kernel.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
+        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        self.handle = kernel.CreateJobObjectW(None, None)
+        if not self.handle:
+            raise OSError(ctypes.get_last_error(), "CreateJobObject failed")
+        pointer = ctypes.c_void_p
+        size_t = ctypes.c_size_t
+
+        class Basic(ctypes.Structure):
+            _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64), ("PerJobUserTimeLimit", ctypes.c_int64),
+                        ("LimitFlags", wintypes.DWORD), ("MinimumWorkingSetSize", size_t),
+                        ("MaximumWorkingSetSize", size_t), ("ActiveProcessLimit", wintypes.DWORD),
+                        ("Affinity", pointer), ("PriorityClass", wintypes.DWORD), ("SchedulingClass", wintypes.DWORD)]
+
+        class Counters(ctypes.Structure):
+            _fields_ = [(name, ctypes.c_uint64) for name in ("ReadOps", "WriteOps", "OtherOps", "ReadBytes",
+                                                             "WriteBytes", "OtherBytes")]
+
+        class Extended(ctypes.Structure):
+            _fields_ = [("Basic", Basic), ("Io", Counters), ("ProcessMemoryLimit", size_t),
+                        ("JobMemoryLimit", size_t), ("PeakProcessMemoryUsed", size_t), ("PeakJobMemoryUsed", size_t)]
+
+        info = Extended()
+        info.Basic.LimitFlags = self.KILL_ON_JOB_CLOSE
+        if not kernel.SetInformationJobObject(self.handle, self.EXTENDED_LIMIT_INFORMATION, ctypes.byref(info),
+                                              ctypes.sizeof(info)):
+            error = ctypes.get_last_error()
+            self.close()
+            raise OSError(error, "SetInformationJobObject failed")
+
+    def assign(self, process):
+        """True when the process (and so its future children) is in the job."""
+        return bool(self.kernel.AssignProcessToJobObject(self.handle, int(process._handle)))
+
+    def terminate(self):
+        return bool(self.kernel.TerminateJobObject(self.handle, 1))
+
+    def close(self):
+        if self.handle:
+            self.kernel.CloseHandle(self.handle)
+            self.handle = None
+
+
+_JOBS = {}   # process ID -> WindowsJob, for the tools `Context.run` started on Windows
+
+
+def track_tree(process):
+    """On Windows: put the tool in a Job Object of its own. Returns the job, or None when that is not possible."""
+    if os.name == "posix":
+        return None
+    try:
+        job = WindowsJob()
+    except (OSError, AttributeError, ImportError):
+        return None
+    if not job.assign(process):
+        job.close()
+        return None
+    _JOBS[process.pid] = job
+    return job
+
+
+def release_tree(process):
+    job = _JOBS.pop(process.pid, None)
+    if job:
+        job.close()
+
+
 def stop_tree(process, number):
-    """Signal the tool and the processes it started (a POSIX session of its own; on Windows the tool alone)."""
+    """Signal the tool and the processes it started: a POSIX session of its own; on Windows the tool's Job Object
+    (every signal number ends the whole tree: Windows has no gentle signal), else `taskkill /T`."""
     try:
         if os.name == "posix":
             os.killpg(process.pid, number)
-        else:
-            process.terminate()
+            return
     except (ProcessLookupError, PermissionError):
+        return
+    job = _JOBS.get(process.pid)
+    if job and job.terminate():
+        return
+    try:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+    except (OSError, subprocess.SubprocessError):
         pass
+    try:
+        process.terminate()
+    except OSError:
+        pass
+
+
+def cmake_path(path):
+    """A path for a CMake option or file: with forward slashes on Windows (a backslash is an escape in CMake's
+    strings, and `C:/dir/x` is valid there); unchanged on POSIX."""
+    return str(path).replace("\\", "/") if sys.platform == "win32" else str(path)
 
 
 def tail(path, count=12):
@@ -724,10 +831,10 @@ def guest_flags(ctx, runtime, rinc, pcrecomp, gen, build):
               "-ffp-contract=off", "-g0"]
     if not ctx.windows:
         flags += ["-fvisibility=hidden"]
-    flags += ["-include", str(runtime / "guest/arm64_guest.h"),
+    flags += ["-include", cmake_path(runtime / "guest/arm64_guest.h"),
               "-DRECOMP_STRICT_ICALL", "-DRECOMP_LOCAL_REGS", "-DRECOMP_X87_WINDOW", "-DRECOMP_MEM_QUAL=",
               "-DNFS_X87_LOCAL", "-DNFS_X87_LW",
-              f"-I{rinc}", f"-I{pcrecomp / 'runtime/recomp32'}", f"-I{gen}"]
+              f"-I{cmake_path(rinc)}", f"-I{cmake_path(pcrecomp / 'runtime/recomp32')}", f"-I{cmake_path(gen)}"]
     if ctx.windows:
         flags += ["-Wa,-mbig-obj"]   # the large units pass 32k sections
     return flags
@@ -736,13 +843,13 @@ def guest_flags(ctx, runtime, rinc, pcrecomp, gen, build):
 def host_options(ctx, compilers, kit_deps, rpath):
     options = ["-DFO2_LINK_HOST=ON", "-DFO2_BUILD_RUNTIME=ON", "-DFO2_BUILD_TESTS=OFF",
                "-DFO2_WERROR=OFF",   # a newer compiler's warnings must not stop a player's build
-               f"-DFO2_KIT_DEPS={kit_deps}", f"-DFO2_BUILD_DIR={ctx.build}",
-               f"-DCMAKE_C_COMPILER={compilers[0]}", f"-DCMAKE_CXX_COMPILER={compilers[1]}",
-               f"-DCMAKE_MAKE_PROGRAM={ctx.ninja}", "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
+               f"-DFO2_KIT_DEPS={cmake_path(kit_deps)}", f"-DFO2_BUILD_DIR={cmake_path(ctx.build)}",
+               f"-DCMAKE_C_COMPILER={cmake_path(compilers[0])}", f"-DCMAKE_CXX_COMPILER={cmake_path(compilers[1])}",
+               f"-DCMAKE_MAKE_PROGRAM={cmake_path(ctx.ninja)}", "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
                f"-DCMAKE_C_FLAGS_RELWITHDEBINFO={' '.join(HOST_OPT)}",
                f"-DCMAKE_CXX_FLAGS_RELWITHDEBINFO={' '.join(HOST_OPT)}"]
     if ctx.windows:
-        options.append(f"-DFO2_SDL_DIR={kit_deps / 'sdl3'}")
+        options.append(f"-DFO2_SDL_DIR={cmake_path(kit_deps / 'sdl3')}")
     elif rpath:
         # relocatable: the installed executable finds its libraries in <exe dir>/lib
         options += ["-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON", "-DCMAKE_INSTALL_RPATH=$ORIGIN/lib"]
@@ -795,8 +902,8 @@ def compile_stage_body(ctx, compilers):
 
     progress.emit("compile", 1, "guest: configure")
     ctx.run([ctx.cmake, "-S", ctx.tool("cmake/guest"), "-B", guest_dir, "-G", "Ninja", *system,
-             f"-DCMAKE_MAKE_PROGRAM={ctx.ninja}", f"-DCMAKE_C_COMPILER={gcc}", f"-DFO2_PYTHON={ctx.python}",
-             f"-DFO2_BUILD_DIR={build}"], "compile-guest.log")
+             f"-DCMAKE_MAKE_PROGRAM={cmake_path(ctx.ninja)}", f"-DCMAKE_C_COMPILER={cmake_path(gcc)}",
+             f"-DFO2_PYTHON={cmake_path(ctx.python)}", f"-DFO2_BUILD_DIR={cmake_path(build)}"], "compile-guest.log")
     with Heartbeat(progress, "compile", "guest objects"):
         ctx.run([ctx.cmake, "--build", guest_dir, "--target", "fo2_guest", "--parallel", str(ctx.jobs)],
                 "compile-guest.log", on_line=NinjaProgress(progress, "compile", 3, 88, "guest objects"))
@@ -987,6 +1094,8 @@ class Lock:
 
 
 def alive(pid):
+    if os.name != "posix":
+        return _alive_windows(pid)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -994,6 +1103,25 @@ def alive(pid):
     except OSError:
         return True
     return True
+
+
+def _alive_windows(pid):
+    """os.kill(pid, 0) would TERMINATE the process on Windows (any signal but Ctrl+C/Break does): ask instead."""
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    handle = kernel.OpenProcess(0x1000, False, pid)   # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return ctypes.get_last_error() == 5           # access denied: it exists
+    try:
+        code = wintypes.DWORD()
+        return bool(kernel.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value == 259   # STILL_ACTIVE
+    finally:
+        kernel.CloseHandle(handle)
 
 
 def parse(argv):
