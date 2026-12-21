@@ -75,9 +75,11 @@ void fo2_lcp_solve_row(unsigned char *base, uint32_t lcp, int32_t i, const Fo2Lc
  * the rounded float but the double product d * Dell. nN shrinks. */
 void fo2_lcp_move_to_c(unsigned char *base, uint32_t lcp, int32_t i, const Fo2LcpHooks *hooks);
 
-/* 0x00573EB0: move index i out of C into N. The row is removed from the
- * factorization, the entry that held the last position of C takes the place
- * of i in the array C, and i is swapped to the last position. */
+/* 0x00573EB0: move index i out of C into N. If i is in C at position j, the
+ * row j is removed from the factorization, the entry of C that names the last
+ * position (nC - 1) takes over C[j], the entries behind j move up by one and
+ * nC shrinks. In any case i is swapped with the last position of C and the
+ * index moves to N. */
 void fo2_lcp_move_to_n(unsigned char *base, uint32_t lcp, int32_t i, const Fo2LcpHooks *hooks);
 
 #ifdef __cplusplus
