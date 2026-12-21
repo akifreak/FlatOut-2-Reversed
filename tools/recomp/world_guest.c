@@ -558,3 +558,118 @@ void __wrap_sub_00565CB0(void)
     g_edi = edi;
     g_esp = top + 4;
 }
+
+/* The world in edi. The sweep (0x0056E180) and the four blocks are called with the
+ * stack as the game has it: nothing is popped between the calls to the allocator. */
+extern void __wrap_sub_0056E180(void);
+
+typedef struct {
+    uint32_t top, world, calls;
+} CreateFrame;
+
+static void create_init_sweep(void *context, uint32_t world)
+{
+    const CreateFrame *frame = context;
+    g_eax = world;
+    MEM32(frame->top - 12) = RECOMP_RETADDR;
+    g_esp = frame->top - 12;
+    __wrap_sub_0056E180();
+    g_ebx = 0;
+    g_flag_k = FK_TEST;
+    g_flag_a = g_flag_b = g_flag_cf = 0;
+}
+
+static uint32_t create_allocate(void *context, uint32_t bytes)
+{
+    CreateFrame *frame = context;
+    const uint32_t sp = frame->top - 12 - 8 * frame->calls++;
+    MEM32(sp) = bytes;
+    MEM32(sp - 4) = 0;
+    MEM32(sp - 8) = RECOMP_RETADDR;
+    g_esp = sp - 8;
+    sub_006035E0();
+    return g_eax;
+}
+
+static void create_reserve(void *context, uint32_t vector, uint32_t count)
+{
+    const CreateFrame *frame = context;
+    g_eax = count;
+    g_esi = vector;
+    MEM32(frame->top - 12) = RECOMP_RETADDR;
+    g_esp = frame->top - 12;
+    __wrap_sub_00566220();
+}
+
+void __wrap_sub_00565A10(void)
+{
+    const uint32_t top = g_esp, world = g_edi, ebx = g_ebx, esi = g_esi;
+    CreateFrame frame = {top, world, 0};
+    const Fo2WorldHooks hooks = {create_init_sweep, create_allocate, create_reserve, &frame};
+    MEM32(top - 4) = ebx;
+    MEM32(top - 8) = esi;
+    fo2_world_create(guest_base(), world, &hooks);
+    g_eax = world;
+    g_ebx = ebx;
+    g_esi = esi;
+    g_esp = top + 4;
+}
+
+/* The world in esi. */
+extern void sub_006023ED(void);
+extern void sub_0054D440(void);
+extern void __wrap_sub_005661F0(void);
+
+typedef struct {
+    uint32_t top, world, frees;
+} DestroyFrame;
+
+static void destroy_release(void *context, uint32_t block)
+{
+    DestroyFrame *frame = context;
+    /* The three blocks of the contacts are freed one after the other, their
+     * arguments left on the stack until all three are done. */
+    const unsigned call = frame->frees++;
+    const uint32_t at = frame->top - 4 * (call >= 1 && call <= 3 ? call : 1);
+    if (call == 2)
+        g_ecx = block;
+    else if (call == 3)
+        g_edx = block;
+    else
+        g_eax = block;
+    MEM32(at) = block;
+    MEM32(at - 4) = RECOMP_RETADDR;
+    g_esp = at - 4;
+    sub_006023ED();
+    if (call == 3)
+        g_esp = frame->top;
+}
+
+static void destroy_clear(void *context, uint32_t sentinel)
+{
+    const DestroyFrame *frame = context;
+    g_edx = sentinel;
+    MEM32(frame->top - 4) = RECOMP_RETADDR;
+    g_esp = frame->top - 4;
+    __wrap_sub_005661F0();
+}
+
+static void destroy_pool(void *context, uint32_t pool)
+{
+    const DestroyFrame *frame = context;
+    MEM32(frame->top - 4) = g_ebx;
+    g_ebx = pool;
+    MEM32(frame->top - 8) = RECOMP_RETADDR;
+    g_esp = frame->top - 8;
+    sub_0054D440();
+}
+
+void __wrap_sub_00565B90(void)
+{
+    const uint32_t top = g_esp, world = g_esi, ebx = g_ebx;
+    DestroyFrame frame = {top, world, 0};
+    const Fo2WorldDestroyHooks hooks = {destroy_release, destroy_clear, destroy_pool, &frame};
+    fo2_world_destroy(guest_base(), world, &hooks);
+    g_ebx = ebx;
+    g_esp = top + 4;
+}

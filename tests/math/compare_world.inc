@@ -77,6 +77,7 @@ static void compare_scan(int n, const float left[16], const float right[16]);
 static void compare_step(int n, const float left[16], const float right[16]);
 static void compare_joint(int n, const float left[16], const float right[16]);
 static void compare_queue(int n, const float left[16], const float right[16]);
+static void compare_lifetime(int n, const float left[16], const float right[16]);
 
 static void compare_world(int n, const float left[16], const float right[16])
 {
@@ -86,6 +87,7 @@ static void compare_world(int n, const float left[16], const float right[16])
     compare_step(n, left, right);
     compare_joint(n, left, right);
     compare_queue(n, left, right);
+    compare_lifetime(n, left, right);
     enum { BODY = GRID + 0x1000, NODES = GRID + 0x1600, SIZE = 0x1800 };
     build_world(n, left, right);
     g_eax = GRID;
@@ -559,4 +561,111 @@ static void compare_queue(int n, const float left[16], const float right[16])
     MEM32(0x69d2fc) = n & 1 ? GRID + 0x1700 : 0;
     memset(memory + STACK - 600, 0x5a, 600);
     check_adapter("remove body", n, sub_00565CB0, __wrap_sub_00565CB0, GRID, 0x1800);
+}
+
+/* The construction and the destruction of the world touch 0x21000 bytes of the
+ * world. The lifted routine and the adapter run from the same state, and the
+ * whole object and the stub's log of freed blocks are compared. The windows of
+ * check_adapter then cover the CPU, the stack and the pool. The routines are
+ * sub_00565A10 and sub_00565B90; the release of the sweep's pool is the lifted
+ * sub_0054D440. */
+enum { LIFETIME_WORLD = 0x300000, LIFETIME_SIZE = 0x21000, FREE_LOG = 0x121380 };
+
+static void compare_whole_world(const char *name, int n, void (*lift)(void), void (*adapter)(void))
+{
+    static unsigned char entry_memory[LIFETIME_SIZE], expected[LIFETIME_SIZE];
+    unsigned char *stack = memory + STACK - STACK_BELOW;
+    unsigned char saved[STACK_BELOW + 64], pool[0x18];
+    const RecompCpu entry = g_cpu;
+    memcpy(entry_memory, memory + LIFETIME_WORLD, LIFETIME_SIZE);
+    memcpy(saved, stack, sizeof saved);
+    memcpy(pool, memory + 0x69d2fc, sizeof pool);
+    const uint32_t log = MEM32(FREE_LOG);
+    lift();
+    memcpy(expected, memory + LIFETIME_WORLD, LIFETIME_SIZE);
+    const uint32_t expected_log = MEM32(FREE_LOG);
+    g_cpu = entry;
+    memcpy(memory + LIFETIME_WORLD, entry_memory, LIFETIME_SIZE);
+    memcpy(stack, saved, sizeof saved);
+    memcpy(memory + 0x69d2fc, pool, sizeof pool);
+    MEM32(FREE_LOG) = log;
+    adapter();
+    compare_bytes(name, n, "world", expected, memory + LIFETIME_WORLD, LIFETIME_SIZE);
+    if (MEM32(FREE_LOG) != expected_log) {
+        fprintf(stderr, "%s case %d: freed blocks differ\n", name, n);
+        exit(EXIT_FAILURE);
+    }
+    g_cpu = entry;
+    memcpy(memory + LIFETIME_WORLD, entry_memory, LIFETIME_SIZE);
+    memcpy(stack, saved, sizeof saved);
+    memcpy(memory + 0x69d2fc, pool, sizeof pool);
+    MEM32(FREE_LOG) = log;
+}
+
+static void compare_lifetime(int n, const float left[16], const float right[16])
+{
+    enum { WORLD = LIFETIME_WORLD };
+    uint32_t state = 0x51ed + (uint32_t)n * 9973u;
+    /* Construction: the allocator is a fixed block, the sweep starts empty. */
+    reset_guest(left, right);
+    for (unsigned i = 0; i < LIFETIME_SIZE / 4; ++i)
+        MEM32(WORLD + 4 * i) = scene_random(&state);
+    g_fpu_cw = (n % 4) << 10;
+    g_edi = WORLD;
+    g_ebx = 0x13572468;
+    g_esi = 0x12345678;
+    g_ecx = 0x0c0ffee0;
+    g_edx = 0x0badf00d;
+    g_eax = 0x1badcafe;
+    memset(memory + STACK - 600, 0x5a, 600);
+    MEM32(0x69d2fc) = 0;
+    compare_whole_world("create world", n, sub_00565A10, __wrap_sub_00565A10);
+    check_adapter("create world", n, sub_00565A10, __wrap_sub_00565A10, WORLD + 0x8d0, 0x100);
+
+    /* Destruction: blocks of the world, a list of bodies with up to three
+     * nodes and a chain of up to three blocks of the sweep's pool. */
+    reset_guest(left, right);
+    for (unsigned i = 0; i < LIFETIME_SIZE / 4; ++i)
+        MEM32(WORLD + 4 * i) = scene_random(&state);
+    const uint32_t sentinel = WORLD + 0x8dc, nodes = WORLD + 0x1000;
+    const unsigned count = (unsigned)n % 4;
+    uint32_t last = sentinel;
+    MEM32(sentinel) = sentinel;
+    MEM32(sentinel + 4) = sentinel;
+    for (unsigned i = 0; i < count; ++i) {
+        const uint32_t node = nodes + 0x20 * i;
+        MEM32(node) = last;
+        MEM32(node + 4) = sentinel;
+        MEM32(last + (last == sentinel ? 4 : 4)) = node;
+        last = node;
+    }
+    MEM32(sentinel) = last;
+    MEM32(sentinel + 0xc) = count;
+    MEM32(WORLD + 0x20754) = 0x11000 + 0x100 * (1 + (unsigned)n % 5);
+    MEM32(WORLD + 0x904) = 0x12000 + 0x10 * (unsigned)(n % 7);
+    MEM32(WORLD + 0x8f8) = 0x12100;
+    MEM32(WORLD + 0x8ec) = 0x12200 + (unsigned)n;
+    MEM32(WORLD + 0x8d0) = 0x12300;
+    const unsigned blocks = (unsigned)n / 4 % 4;
+    const uint32_t pool = WORLD + 0x858, chain = WORLD + 0x2000;
+    MEM32(pool + 0xc) = blocks ? chain : 0;
+    MEM32(pool + 0x10) = 0x100;
+    for (unsigned i = 0; i < blocks; ++i) {
+        const uint32_t block = chain + 0x200 * i;
+        MEM32(block + 0x100 - 8) = i + 1 < blocks ? chain + 0x200 * (i + 1) : 0;
+        MEM32(block + 0x100 - 4) = 0x100;
+    }
+    MEM32(0x69d2fc) = n & 1 ? WORLD + 0x3000 : 0;
+    MEM32(0x69d2fc + 4) = 12;
+    MEM32(FREE_LOG) = 0;
+    g_fpu_cw = (n % 4) << 10;
+    g_esi = WORLD;
+    g_ebx = 0x13572468;
+    g_edi = 0x9abcdef0;
+    g_ecx = 0x0c0ffee0;
+    g_edx = 0x0badf00d;
+    g_eax = 0x1badcafe;
+    memset(memory + STACK - 600, 0x5a, 600);
+    compare_whole_world("destroy world", n, sub_00565B90, __wrap_sub_00565B90);
+    check_adapter("destroy world", n, sub_00565B90, __wrap_sub_00565B90, WORLD + 0x858, 0x1800);
 }

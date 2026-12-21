@@ -100,6 +100,18 @@ void sub_006035E0(void) {
     g_esp += 4;
 }
 
+/* The CRT's free walks the heap, which the harness does not have. A stub folds
+ * the pointers into a word of the guest memory (0x121380) and leaves marked
+ * registers behind. */
+void sub_006023ED(void) {
+    const uint32_t block = MEM32(g_esp + 4);
+    MEM32(0x121380) = MEM32(0x121380) * 31u + block;
+    g_eax = block ^ 0x5555;
+    g_ecx = 0x1c;
+    g_edx = 0x2d;
+    g_esp += 4;
+}
+
 /* The CRT's memmove jumps through tables in the code section, which the harness
  * does not load. It returns the destination. */
 void sub_005FFC40(void) {

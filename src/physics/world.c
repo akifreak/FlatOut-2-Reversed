@@ -266,3 +266,59 @@ Fo2BodyRemoval fo2_world_remove_body(unsigned char *base, uint32_t world, uint32
     set_word(base, world + 0x8d4, end - 4u);
     return r;
 }
+
+static void create_vector(unsigned char *base, uint32_t vector, const Fo2WorldHooks *hooks)
+{
+    set_word(base, vector, 0);
+    set_word(base, vector + 4, 0);
+    set_word(base, vector + 8, 0);
+    const uint32_t block = hooks->allocate(hooks->context, FO2_WORLD_BLOCK_BYTES);
+    set_word(base, vector, block);
+    set_word(base, vector + 4, block);
+    set_word(base, vector + 8, block + FO2_WORLD_BLOCK_BYTES);
+}
+
+void fo2_world_create(unsigned char *base, uint32_t world, const Fo2WorldHooks *hooks)
+{
+    hooks->init_sweep(hooks->context, world);
+    create_vector(base, world + 0x8d0, hooks);
+    const uint32_t sentinel = world + 0x8dc;
+    set_word(base, sentinel + 0xc, 0);
+    set_word(base, sentinel, sentinel);
+    set_word(base, sentinel + 4, sentinel);
+    create_vector(base, world + 0x8ec, hooks);
+    create_vector(base, world + 0x8f8, hooks);
+    create_vector(base, world + 0x904, hooks);
+    for (uint32_t i = 0; i < FO2_WORLD_OBJECTS; ++i)
+        set_word(base, world + 0xf720 + FO2_WORLD_OBJECT_BYTES * i, 0x0067bc0c);
+    const uint32_t records = world + 0x20754;
+    set_word(base, records, 0);
+    set_word(base, records + 4, 0);
+    set_word(base, records + 8, 0);
+    hooks->reserve_records(hooks->context, records, 0x18);
+    set_word(base, world + 0x20748, 0);
+    set_word(base, world + 0xf71c, 0);
+    set_word(base, world + 0xf714, 0);
+    set_word(base, world + 0x20720, 0);
+    set_word(base, world + 0x2074c, 0);
+    set_word(base, world + 0x2073c, 0x3dcccccd);
+    set_word(base, world + 0x20738, 0x3727c5ac);
+    set_word(base, world + 0x20740, 0x3e800000);
+    set_word(base, world + 0x20744, 0x3fa00000);
+    set_word(base, world + 0x910, 0x3f800000);
+}
+
+void fo2_world_destroy(unsigned char *base, uint32_t world, const Fo2WorldDestroyHooks *hooks)
+{
+    const uint32_t records = word(base, world + 0x20754);
+    set_word(base, world + 0x20758, records);
+    hooks->release(hooks->context, records);
+    for (uint32_t i = FO2_WORLD_OBJECTS; i-- > 0;)
+        set_word(base, world + 0x20720 - FO2_WORLD_OBJECT_BYTES * (FO2_WORLD_OBJECTS - i), 0x0066a064);
+    hooks->release(hooks->context, word(base, world + 0x904));
+    hooks->release(hooks->context, word(base, world + 0x8f8));
+    hooks->release(hooks->context, word(base, world + 0x8ec));
+    hooks->clear_list(hooks->context, world + 0x8dc);
+    hooks->release(hooks->context, word(base, world + 0x8d0));
+    hooks->release_pool(hooks->context, world + 0x858);
+}

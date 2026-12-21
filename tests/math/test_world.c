@@ -26,6 +26,40 @@ static void move_hook(void *context, uint32_t destination, uint32_t source, uint
     move_log[2] = bytes;
 }
 
+static uint32_t allocated, reserved_count, released[8], released_count, cleared;
+
+static void init_hook(void *context, uint32_t world)
+{
+    (void)context;
+    (void)world;
+}
+
+static uint32_t allocate_hook(void *context, uint32_t bytes)
+{
+    (void)context;
+    assert(bytes == 0x1000);
+    return 0x100000u + 0x10000u * ++allocated;
+}
+
+static void reserve_hook(void *context, uint32_t vector, uint32_t count)
+{
+    (void)context;
+    reserved_count = count;
+    assert(vector == 0x1000 + 0x20754);
+}
+
+static void release_hook(void *context, uint32_t block)
+{
+    (void)context;
+    released[released_count++] = block;
+}
+
+static void clear_hook(void *context, uint32_t sentinel)
+{
+    (void)context;
+    cleared = sentinel;
+}
+
 int main(void)
 {
     uint32_t flags = 0;
@@ -90,6 +124,29 @@ int main(void)
         assert(r.in_sweep && r.queued && r.moved && r.position == QUEUE + 4 && r.slots == 2);
         assert(w[(BODY + 0xb8) / 4] == 1 && w[(WORLD + 0x8d4) / 4] == QUEUE + 8);
         assert(move_log[0] == QUEUE + 4 && move_log[1] == QUEUE + 8 && move_log[2] == 4);
+    }
+    {
+        /* The world takes four blocks in order and 0x400 objects; it frees them in the other order. */
+        static _Alignas(16) unsigned char arena[0x22000];
+        const uint32_t world = 0x1000;
+        const uint32_t *w = (const uint32_t *)(arena + world);
+        const Fo2WorldHooks hooks = {init_hook, allocate_hook, reserve_hook, 0};
+        fo2_world_create(arena, world, &hooks);
+        assert(allocated == 4 && reserved_count == 0x18);
+        assert(w[0x8d0 / 4] == 0x110000 && w[0x8d4 / 4] == 0x110000 && w[0x8d8 / 4] == 0x111000);
+        assert(w[0x8ec / 4] == 0x120000 && w[0x8f8 / 4] == 0x130000 && w[0x904 / 4] == 0x140000);
+        assert(w[0x908 / 4] == 0x140000 && w[0x90c / 4] == 0x141000);
+        assert(w[0x8dc / 4] == world + 0x8dc && w[0x8e0 / 4] == world + 0x8dc && w[0x8e8 / 4] == 0);
+        assert(w[0xf720 / 4] == 0x67bc0c && w[(0xf720 + 0x44 * 0x3ff) / 4] == 0x67bc0c);
+        assert(w[0x20738 / 4] == 0x3727c5ac && w[0x910 / 4] == 0x3f800000);
+        ((uint32_t *)(arena + world))[0x20754 / 4] = 0x777000;
+        const Fo2WorldDestroyHooks down = {release_hook, clear_hook, release_hook, 0};
+        fo2_world_destroy(arena, world, &down);
+        assert(released_count == 6 && released[0] == 0x777000 && released[1] == 0x140000);
+        assert(released[2] == 0x130000 && released[3] == 0x120000 && released[4] == 0x110000);
+        assert(released[5] == world + 0x858 && cleared == world + 0x8dc);
+        assert(w[0x20758 / 4] == 0x777000);
+        assert(w[0xf720 / 4] == 0x66a064 && w[(0x20720 - 0x44) / 4] == 0x66a064);
     }
     return 0;
 }

@@ -64,6 +64,16 @@ void sub_005FFC40(void)
     abort();
 }
 
+void sub_006023ED(void)
+{
+    abort();
+}
+
+void sub_0054D440(void)
+{
+    abort();
+}
+
 #define ADAPTER(name) extern void __wrap_##name(void);
 #include "adapters.inc"
 #undef ADAPTER

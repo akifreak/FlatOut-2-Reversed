@@ -146,6 +146,41 @@ typedef struct {
 Fo2BodyRemoval fo2_world_remove_body(unsigned char *base, uint32_t world, uint32_t body,
                                      const Fo2RemoveHooks *hooks);
 
+/* 0x00565A10: construct the world. The sweep is initialised first (0x0056E180).
+ * The world then owns four blocks of 0x1000 bytes, each behind three words
+ * (begin, end, end of the allocation): the queue of bodies (+0x8D0), then, after
+ * the empty circular list of bodies at +0x8DC, the vectors at +0x8EC, +0x8F8
+ * and +0x904 (the contacts). Each block comes from the allocator in this order.
+ * 0x400 objects of 0x44 bytes from +0xF720 get the word 0x0067BC0C. The vector
+ * of records at +0x20754 is emptied and gets room for 0x18 of them (0x00566220).
+ * The rest are constants: the time steps and tolerances at +0x20738..+0x20744,
+ * 1.0f at +0x910, and zeros. */
+typedef struct {
+    void (*init_sweep)(void *context, uint32_t world);
+    uint32_t (*allocate)(void *context, uint32_t bytes);
+    void (*reserve_records)(void *context, uint32_t vector, uint32_t count);
+    void *context;
+} Fo2WorldHooks;
+
+enum { FO2_WORLD_BLOCK_BYTES = 0x1000, FO2_WORLD_OBJECTS = 0x400, FO2_WORLD_OBJECT_BYTES = 0x44 };
+
+void fo2_world_create(unsigned char *base, uint32_t world, const Fo2WorldHooks *hooks);
+
+/* 0x00565B90: destroy the world. The block of the vector at +0x20754 is freed
+ * after its address is copied to +0x20758, the 0x400 objects ending at
+ * +0x20720 get the word 0x0066A064 of the base class (the loop counts down from
+ * the end), the blocks of the contacts (+0x904, +0x8F8, +0x8EC) are freed, the circular
+ * list at +0x8DC is cleared, the block of the queue (+0x8D0) is freed and the
+ * sweep's pool at +0x858 is released (0x0054D440). */
+typedef struct {
+    void (*release)(void *context, uint32_t block);
+    void (*clear_list)(void *context, uint32_t sentinel);
+    void (*release_pool)(void *context, uint32_t pool);
+    void *context;
+} Fo2WorldDestroyHooks;
+
+void fo2_world_destroy(unsigned char *base, uint32_t world, const Fo2WorldDestroyHooks *hooks);
+
 #ifdef __cplusplus
 }
 #endif
