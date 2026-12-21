@@ -1,0 +1,89 @@
+#ifndef FO2_PHYSICS_LCP_H
+#define FO2_PHYSICS_LCP_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* The helpers of the LCP solver at 0x00574A50. The solver is a port of ODE's
+ * dLCP: the problem A x = b + w with bounds lo <= x <= hi, solved by
+ * pivoting. Its working object keeps the indices in one permutation. The
+ * first nC of them are the clamped ones (C, their rows are factored into
+ * L and d as L D L^T), the next nN are at a bound (N). The routines move one
+ * index at a time between the sets. The rows of A and L are 32 bytes apart
+ * (nskip is 8), A has six rows of it.
+ *
+ * Offsets of the object, in bytes: */
+enum {
+    FO2_LCP_NUB = 0x00,    /* int: the leading rows that have no bounds */
+    FO2_LCP_NC = 0x04,     /* int: the size of C */
+    FO2_LCP_NN = 0x08,     /* int: the size of N */
+    FO2_LCP_N = 0x0c,      /* int: the number of rows */
+    FO2_LCP_A = 0x10,      /* float *: the matrix, 8 floats per row */
+    FO2_LCP_X = 0x14,      /* float *: the unknowns */
+    FO2_LCP_B = 0x18,      /* float *: the right-hand side */
+    FO2_LCP_W = 0x1c,      /* float *: the slack */
+    FO2_LCP_LO = 0x20,     /* float *: the lower bounds */
+    FO2_LCP_HI = 0x24,     /* float *: the upper bounds */
+    FO2_LCP_P = 0x28,      /* int *: the permutation */
+    FO2_LCP_L = 0x30,      /* float *: the unit lower factor, 8 floats per row */
+    FO2_LCP_D = 0x34,      /* float *: the reciprocals of the diagonal of D */
+    FO2_LCP_DELL = 0x40,   /* float *: a row of A in the order of C, then L^-1 times it */
+    FO2_LCP_ELL = 0x44,    /* float *: Dell scaled by d */
+    FO2_LCP_FINDEX = 0x54, /* int *: the friction indices */
+    FO2_LCP_C = 0x58,      /* int *: the clamped indices: C[i] = i at first, then moved */
+    FO2_LCP_STATE = 0x5c   /* bytes: the state of each index */
+};
+
+/* The routines of the game they call: the forward substitution (0x005B1EA0),
+ * the removal of a row from the factor (0x00575420), a move of memory
+ * (0x005FFC40) and the swap of two indices (0x005739C0). The swap is part of
+ * this file; a caller that wants the game's registers and stack around it
+ * routes it through here too. */
+typedef struct {
+    /* b = L^-1 b for the unit lower matrix l, in place, n entries */
+    void (*solve_l1)(void *context, uint32_t l, uint32_t b, int32_t n);
+    void (*remove)(void *context, uint32_t lcp, int32_t index);
+    void (*move)(void *context, uint32_t to, uint32_t from, uint32_t bytes);
+    void (*swap)(void *context, uint32_t lcp, int32_t first, int32_t second);
+    void *context;
+} Fo2LcpHooks;
+
+/* 0x005739C0: swap the indices first and second in the whole problem. In A
+ * the rows and columns of both are exchanged (only the lower triangle is
+ * kept, so one row, one column and the two diagonal entries move), and so are
+ * the entries of x, b, w, lo, hi, findex, p and state. Both indices below 3
+ * are special: the game then exchanges the entries of a fixed 3x3 corner and
+ * leaves the rows from the third on alone. */
+void fo2_lcp_swap(unsigned char *base, uint32_t lcp, int32_t first, int32_t second);
+
+/* 0x00573B80: move index i from N into C after fo2_lcp_solve_row prepared
+ * ell and Dell for it (the sums of 0 to 2 terms are separate special cases in
+ * the game). The new row of L is ell, and the new entry of d is
+ * 1 / (A[i][i] - ell . Dell). Then i is swapped to place nC and nC grows. */
+void fo2_lcp_add_to_c(unsigned char *base, uint32_t lcp, int32_t i, const Fo2LcpHooks *hooks);
+
+/* 0x00573F50: for index i, copy the row of A in the order of C (the first
+ * nub entries as they are, then the entries of C) to Dell, solve it with
+ * L, and set ell = Dell * d. Does nothing when C is empty. */
+void fo2_lcp_solve_row(unsigned char *base, uint32_t lcp, int32_t i, const Fo2LcpHooks *hooks);
+
+/* 0x00573C90: move index i from the set N into C in one go: the work of
+ * fo2_lcp_solve_row and fo2_lcp_add_to_c together. In the sum, ell is not
+ * the rounded float but the double product d * Dell. nN shrinks. */
+void fo2_lcp_move_to_c(unsigned char *base, uint32_t lcp, int32_t i, const Fo2LcpHooks *hooks);
+
+/* 0x00573EB0: move index i out of C into N. If i is in C at position j, the
+ * row j is removed from the factorization, the entry of C that names the last
+ * position (nC - 1) takes over C[j], the entries behind j move up by one and
+ * nC shrinks. In any case i is swapped with the last position of C and the
+ * index moves to N. */
+void fo2_lcp_move_to_n(unsigned char *base, uint32_t lcp, int32_t i, const Fo2LcpHooks *hooks);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
