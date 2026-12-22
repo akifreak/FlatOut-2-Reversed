@@ -19,6 +19,53 @@ if [[ ${1:-} == race ]]; then
     echo "race: reached, 8 cars on the grid, finite and moving, clean exit"
     exit 0
 fi
+if [[ ${1:-} == installed ]]; then
+    # The installed game as the launcher starts it: the install folder (fo2.x86_64 or FlatOut2.exe, built by
+    # fo2build.py) is the working directory, no arguments, the game finds its data in <install>/gamedata. No run.sh,
+    # no FO2_EXE, no FO2_RUN_DIR. Only what a test needs is added (the headless display, the key script and the
+    # scripted quit). The game folder (third argument, default FO2_GAME_DIR or assets/FlatOut2) must come out of
+    # the run unchanged: its file list, sizes and times are compared before and after. The same markers as the
+    # linux and win64 modes. Under Wine set WINEPREFIX; the Windows exe is run with wine.
+    #   smoke.sh installed <install dir> [game directory]
+    inst=${2:?usage: $0 installed <install dir> [game directory]}
+    game=${3:-${FO2_GAME_DIR:-$root/assets/FlatOut2}}
+    inst=$(cd "$inst" && pwd)
+    launch=()
+    if [[ -f $inst/fo2.x86_64 ]]; then exe=./fo2.x86_64; label=installed-linux
+    elif [[ -f $inst/FlatOut2.exe ]]; then
+        exe=./FlatOut2.exe; label=installed-win64; launch=(wine)
+        export WINEDEBUG=${WINEDEBUG:--all} WINEDLLOVERRIDES="${WINEDLLOVERRIDES:-dxgi,d3d9=n,b}"
+        command -v wine >/dev/null || { echo "Install Wine to run this test" >&2; exit 1; }
+    else echo "No fo2.x86_64 or FlatOut2.exe in $inst" >&2; exit 1; fi
+    [[ -d $inst/gamedata ]] || { echo "No $inst/gamedata: the install does not carry its game data" >&2; exit 1; }
+    [[ -f $game/data.bfs ]] || { echo "Missing $game/data.bfs" >&2; exit 1; }
+    command -v gamescope >/dev/null || { echo "Install Gamescope to run this test" >&2; exit 1; }
+    snapshot() { (cd "$game" && find . -printf '%p %y %s %T@\n' | LC_ALL=C sort | sha256sum | cut -d' ' -f1); }
+    before=$(snapshot)
+    work=$(mktemp -d "${TMPDIR:-/tmp}/smoke-installed.XXXXXX")
+    echo "Smoke test log: $work/console.log"
+    export SDL_AUDIO_DRIVER=dummy SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT=0x0000/0x0000
+    export FO2_VIDEO=0 FO2_TEXTURE_PACK=0 FO2_RENDER=1280x720 FO2_FULLSCREEN=1 FO2_FF_TRACE=2
+    export FO2_PERF=2 FO2_PERF_LOG=perf.csv DXVK_LOG_LEVEL=info
+    export NFSU2_KEY_SCRIPT='0;120:f11:20,165:f3:10,195:f3:10,225:f3:10,270:f11:20' NFSU2_TEST_QUIT=420
+    unset FO2_RUN_DIR FO2_EXE FO2_GAME_DIR
+    rm -f "$inst/perf.csv"
+    if ! (cd "$inst" && timeout --kill-after=5s 180s gamescope --backend headless -W 1280 -H 800 -- \
+        "${launch[@]}" "$exe" >"$work/console.log" 2>&1); then
+        tail -20 "$work/console.log" >&2
+        exit 1
+    fi
+    log=$work/console.log   # the runtime prints its log; run.sh would tee it into log.txt
+    for marker in 'performance overlay off' 'performance overlay frame rate' 'performance overlay full' \
+                  'Exit: files flushed (0 still open for writing)' 'Clean exit.'; do
+        grep -Fq "$marker" "$log" || { echo "Missing runtime event: $marker" >&2; tail -20 "$work/console.log" >&2; exit 1; }
+    done
+    grep -Fq 'Game Directory: gamedata' "$log" || { echo "The game did not take its local gamedata" >&2; exit 1; }
+    after=$(snapshot)
+    [[ $before == "$after" ]] || { echo "The game folder changed during the run: $game" >&2; exit 1; }
+    echo "$label: started from the install folder with no arguments, menu reached, F3 cycle, scripted quit, clean exit, game folder unchanged"
+    exit 0
+fi
 platform=${1:-linux}
 case $platform in
     linux) export FO2_WINE=0 ;;
