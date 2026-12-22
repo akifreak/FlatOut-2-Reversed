@@ -119,7 +119,7 @@ static void npc_build(int n)
         memset(memory + NPC_MESH + 0x100 + 0xB8, 0, 0xC8);
         npc_mesh_body = NPC_MESH + 0x100;
         const uint32_t b = npc_mesh_body, vec = NPC_VECTORS + 0x200, storage = NPC_STORAGE + 0x2000;
-        static const uint32_t more[] = {0x2000, 0x400, 0x8, 0x1000000, 0x20000, 0x100};
+        static const uint32_t more[] = {0x2000, 0x400, 0x8, 0x1000000, 0x20000, 0x400000};
         uint32_t state = 0x2 | 0x800;
         for (int k = 0; k < 6; ++k)
             if (npc_rand() & 1)

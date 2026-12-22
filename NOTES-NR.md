@@ -55,5 +55,4 @@ the two callback stubs). `readable_targets.sh` was not touched: the stub replace
 
 - np_run (NH) was not on main; the comparison is my own loop. Swap it in when np_run exists. The allocator path
   (`0x006035E0` through `resize`) is covered only when the watched-body vector grows, with the stub of compare.c.
-- No `0x2000`-with-copy-flag (`0x400000`) case: bit `0x400000` is never set in the fixtures.
 - eax/ecx/edx/flags/x87 residue not replayed.
