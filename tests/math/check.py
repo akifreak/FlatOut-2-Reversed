@@ -65,6 +65,17 @@ def extract_reference(destination):
                     if function.count(label) != 1:
                         raise SystemExit("Missing LCP solver entry")
                     function = function.replace(label, label + b"    observe_lcp_solver(esp);\n")
+                if name == "sub_0056C850":
+                    # The step's calls go through the harness (compare_worldstep.inc): stand-ins or the lifted callees.
+                    callees = {"00565F10": 1, "00564A20": 1, "005692B0": 1, "00573780": 2, "0056EA50": 1, "00565DC0": 1}
+                    for callee, calls in callees.items():
+                        call = f"RECOMP_CALL(sub_{callee});".encode()
+                        if function.count(call) != calls:
+                            raise SystemExit(f"Unexpected calls of {callee} in the world step")
+                        function = function.replace(call, f"RECOMP_CALL(ws_lift_{callee});".encode())
+                    # The x87 scheme reads the depth change a call leaves: none, for the callees and so for the shims.
+                    function = "".join(f"void ws_lift_{callee}(void);\n#define NFS_FPD_ws_lift_{callee} (0)\n"
+                                       for callee in callees).encode() + function
                 out.write(function)
                 symbols.remove(name)
             if not symbols:

@@ -183,3 +183,11 @@ void sub_0056F2D0(void)
 {
     abort();
 }
+
+/* The runtime's hook of the world step's entry. */
+uint32_t g_recomp_skip_function;
+
+void recomp_hook(uint32_t va)
+{
+    (void)va;
+}

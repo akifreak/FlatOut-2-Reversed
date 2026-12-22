@@ -94,6 +94,13 @@ recomp_func_t recomp_lookup_manual(uint32_t va)
     case 0x00a00070: return np_callback_world;
     case 0x00a00080: return npc_callback_stub;
     case 0x00a00090: return npc_event_stub;
+    case 0x00a000a0: return ws_route_callback;
+    case 0x00565F10: return ws_route_00565F10;
+    case 0x00564A20: return ws_route_00564A20;
+    case 0x005692B0: return ws_route_005692B0;
+    case 0x00573780: return ws_route_00573780;
+    case 0x0056EA50: return ws_route_0056EA50;
+    case 0x00565DC0: return ws_route_00565DC0;
     }
     fprintf(stderr, "Unexpected indirect call to 0x%08x\n", va);
     exit(EXIT_FAILURE);
