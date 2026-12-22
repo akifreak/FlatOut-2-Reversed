@@ -169,10 +169,30 @@ void fo2_world_step(unsigned char *base, uint32_t world, uint32_t step,
                 }
             }
         }
-        hooks->solve(hooks->context, world, islands_bodies, islands_joints);
+        const bool freeze_islands = base[world + WORLD_FLAGS] & WORLD_FREEZE_ISLANDS;
+        if (freeze_islands && !(flags & STATE_AWAKE)) {
+            /* Nothing in the island wants to move: hold it. */
+            const uint32_t end = word(base, world + WORLD_ISLAND_BODIES + VECTOR_END);
+            for (uint32_t slot = word(base, islands_bodies); slot != end; slot += 4) {
+                const uint32_t body = word(base, slot);
+                set_word(base, body + BODY_STATE, word(base, body + BODY_STATE) | STATE_FROZEN);
+                for (uint32_t i = 0; i < 12; i += 4) {
+                    set_word(base, body + BODY_FORCE + i, 0);
+                    set_word(base, body + BODY_TORQUE + i, 0);
+                }
+            }
+        } else {
+            hooks->solve(hooks->context, world, islands_bodies, islands_joints);
+            if (freeze_islands) {
+                const uint32_t end = word(base, world + WORLD_ISLAND_BODIES + VECTOR_END);
+                for (uint32_t slot = word(base, islands_bodies); slot != end; slot += 4) {
+                    const uint32_t body = word(base, slot);
+                    set_word(base, body + BODY_STATE, word(base, body + BODY_STATE) & ~(uint32_t)STATE_FROZEN);
+                }
+            }
+        }
         empty_vector(base, islands_bodies);
         empty_vector(base, islands_joints);
-        (void)flags;
     }
 
     (void)half;
