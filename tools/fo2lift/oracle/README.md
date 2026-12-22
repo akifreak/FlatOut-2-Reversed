@@ -37,7 +37,10 @@ count is included even when it does not start another catalog pass.
 is SHA-256 of the live delta object in sorted-key compact ASCII JSON,
 without a trailing newline. Decode, truncation and window order follow
 [`../INTERFACES.md`](../INTERFACES.md); the truncation-only TSV drops the
-digest field from the decode TSV.
+digest field from the decode TSV. To replay only selected window traces
+without overwriting an earlier run, repeat `--checkpoint <pass>` and
+provide a fresh `--output` directory. `--digest-only` reports the same
+JSONL SHA-256 and window count without saving a second trace.
 
 Compare a candidate tree with `compare.sh <subcommand> [candidate]`.
 The default candidate is `/tmp/opencode/r4-work/candidate`. It must have
