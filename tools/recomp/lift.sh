@@ -3,7 +3,9 @@
 # catalog.ps1 / catalog_module.ps1 / lw.ps1 / make_*.py steps (external/flatout2-portmaster/BUILD.md).
 #
 #   tools/recomp/lift.sh [game dir]     (default: "assets/FlatOut2")
-#   FO2_DLL_CATALOG=full               use the original DLL catalog as an oracle
+#   FO2_LIFTER=python|rust             use Rust developer tools for the ported steps (default: python)
+#   FO2LIFT=/path/to/fo2lift           override tools/fo2lift/target/release/fo2lift
+#   FO2_DLL_CATALOG=full               use the original Python DLL catalog as an oracle
 #
 # The game dir must hold the GOG/Zoom FlatOut2.exe (MD5 1f8cae2b47276ca134750ba438aa35ca) and d3dx9_30.dll.
 # Output goes to build/ (gitignored: everything there is derived from the game binary):
@@ -17,13 +19,32 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 game=${1:-"$root/assets/FlatOut2"}
 port=$root/external/flatout2-portmaster
-py="$root/.venv/bin/python -I"
+py=("$root/.venv/bin/python" -I)
 dll_catalog_mode=${FO2_DLL_CATALOG:-cached}
 case $dll_catalog_mode in
     cached|full) ;;
     *) echo "FO2_DLL_CATALOG must be cached or full" >&2; exit 1 ;;
 esac
 source "$root/tools/recomp/dll_catalog_mode.sh"
+source "$root/tools/recomp/lift_mode.sh"
+configure_lift_route "$root"
+
+dll_stamp=$dll_catalog_mode
+if [[ $lift_route == rust ]]; then
+    printf -v dll_stamp '%s\n%s' "$dll_catalog_mode" "$route_stamp"
+fi
+dll_catalog_route=$lift_route
+[[ $dll_catalog_mode != full ]] || dll_catalog_route=python
+
+lift_step() {  # <route> <Rust subcommand> <Python script> [args...]
+    local route=$1 command=$2 script=$3
+    shift 3
+    if [[ $route == rust ]]; then
+        "$fo2lift" "$command" "$@"
+    else
+        "${py[@]}" "$script" "$@"
+    fi
+}
 
 # Upstream's scripts read their config/ next to them (hooks.txt: the instructions that call recomp_hook first).
 # They run from a copy in build/lift-port/, whose config/hooks.txt also gets our own hook sites
@@ -66,30 +87,38 @@ have=$(md5sum "$exe" | cut -d' ' -f1)
 [[ $have == "$want" ]] || { echo "FlatOut2.exe MD5 $have, need $want (GOG/Zoom v2.1.0.9)" >&2; exit 1; }
 
 # Seed passes shared by both modules: merge seeds, catalog, jump-table seeds, until the count settles.
-catalog_passes() {   # <analysis image> <work dir>
-    local image=$1 dir=$2 previous=-1 count pass
+catalog_passes() {   # <analysis image> <work dir> <route>
+    local image=$1 dir=$2 route=$3 previous=-1 count pass
     for pass in 1 2 3 4; do
-        count=$($py "$scripts/merge_seeds.py" "$dir")
+        count=$(lift_step "$route" merge-seeds "$scripts/merge_seeds.py" "$dir")
         echo "pass $pass: $count seeds"
         [[ $count == "$previous" ]] && break
         previous=$count
-        $py "$scripts/run_lift.py" catalog "$image" "$dir/seeds_all.json" "$dir/catalog.json" | tail -1
-        $py "$scripts/jump_table_seeds.py" "$image" "$dir/catalog.json" "$dir/jumptable_seeds.json"
+        if [[ $route == rust ]]; then
+            "$fo2lift" catalog "$image" "$dir/seeds_all.json" "$dir/catalog.json" | tail -1
+        else
+            "${py[@]}" "$scripts/run_lift.py" catalog "$image" "$dir/seeds_all.json" "$dir/catalog.json" | tail -1
+        fi
+        lift_step "$route" jump-table-seeds "$scripts/jump_table_seeds.py" "$image" "$dir/catalog.json" "$dir/jumptable_seeds.json"
     done
 }
 
 lift_summary() { grep -E '"functions"|lift_failures|unimplemented_total|seconds' || true; }
 
-echo "== FlatOut2.exe: seeds and catalog"
+echo "== FlatOut2.exe: seeds and catalog ($lift_route)"
+invalidate_exe_catalog_on_mode_change "$work" "$gen" "$route_stamp"
 if [[ ! -f $work/catalog.done ]]; then
-    [[ -f $work/vtable_seeds.json ]] || $py "$PCRECOMP/tools/cpp/vtable_scan.py" "$exe" --seeds "$work/vtable_seeds.json" | tail -1
-    [[ -f $work/rtti_seeds.json ]] || $py "$PCRECOMP/tools/cpp/rtti.py" "$exe" --seeds "$work/rtti_seeds.json" | tail -1
+    [[ -f $work/vtable_seeds.json ]] || "${py[@]}" "$PCRECOMP/tools/cpp/vtable_scan.py" "$exe" --seeds "$work/vtable_seeds.json" | tail -1
+    [[ -f $work/rtti_seeds.json ]] || "${py[@]}" "$PCRECOMP/tools/cpp/rtti.py" "$exe" --seeds "$work/rtti_seeds.json" | tail -1
     # catalog.ps1 never runs this, though NOTES.md §5 counts on its seeds
-    [[ -f $work/reloc_seeds.json ]] || $py "$scripts/reloc_seeds.py" "$exe" "$work/reloc_seeds.json"
-    catalog_passes "$exe" "$work"
-    $py "$scripts/sled_seeds.py" "$exe" "$work/catalog.json"
-    $py "$scripts/data_pointer_rescue.py" "$exe" "$work/catalog.json"
+    [[ -f $work/reloc_seeds.json ]] || "${py[@]}" "$scripts/reloc_seeds.py" "$exe" "$work/reloc_seeds.json"
+    catalog_passes "$exe" "$work" "$lift_route"
+    "${py[@]}" "$scripts/sled_seeds.py" "$exe" "$work/catalog.json"
+    "${py[@]}" "$scripts/data_pointer_rescue.py" "$exe" "$work/catalog.json"
+    printf '%s\n' "$route_stamp" > "$work/catalog.mode"
     touch "$work/catalog.done"
+elif [[ ! -f $work/catalog.mode ]]; then
+    printf '%s\n' "$route_stamp" > "$work/catalog.mode"
 fi
 
 echo "== FlatOut2.exe: lift"
@@ -110,32 +139,40 @@ if [[ -f $work/lift.done && $pstamp -nt $work/lift.done ]]; then
     rm -f "$work/lift.done" "$dwork/lift.done" "$gen/lw.done"
 fi
 if [[ ! -f $work/lift.done ]]; then
-    $py "$scripts/run_lift.py" lift "$exe" "$work/catalog.json" "$gen" | lift_summary
-    $py "$root/tools/recomp/lift_patches.py" "$lport/config/lift-patches.txt" "$gen" "$inc/fo2_lift_patches.h"
+    rm -f -- "$gen/lw.done"
+    "${py[@]}" "$scripts/run_lift.py" lift "$exe" "$work/catalog.json" "$gen" | lift_summary
+    lift_step "$lift_route" lift-patches "$root/tools/recomp/lift_patches.py" \
+        "$lport/config/lift-patches.txt" "$gen" "$inc/fo2_lift_patches.h"
     touch "$work/lift.done"
     echo "$config_sum" > "$work/lift.config"
 fi
 
-echo "== d3dx9_30.dll: relocate to 0x00A00000, $dll_catalog_mode catalog, reachable filter, lift"
+echo "== d3dx9_30.dll: relocate to 0x00A00000, $dll_catalog_mode catalog ($dll_catalog_route), reachable filter, lift"
 # the analysis copy keeps the DLL's file name (reachable_filter matches the exe's imports by it), so the
 # original lives as d3dx9_30.orig.dll and the copy only exists once relocated
 dll=$dwork/d3dx9_30.dll
-invalidate_dll_catalog_on_mode_change "$dwork" "$gen" "$dll_catalog_mode"
+if dll_needs_prepare "$dwork" "$route_stamp"; then
+    rm -f -- "$dwork/catalog.mode" "$dwork/prepare.mode"
+    lift_step "$lift_route" prepare-module "$scripts/prepare_module.py" \
+        "$dwork/d3dx9_30.orig.dll" 0x00A00000 "$dll" "$dwork/reloc_seeds.json"
+fi
+if [[ ! -f $dwork/prepare.mode ]]; then
+    printf '%s\n' "$route_stamp" > "$dwork/prepare.mode"
+fi
+invalidate_dll_catalog_on_mode_change "$dwork" "$gen" "$dll_stamp"
 if [[ ! -f $dwork/lift.done ]]; then
     rm -f -- "$dwork/catalog.mode"
-    if [[ ! -f $dll || ! -f $dwork/reloc_seeds.json ]]; then
-        $py "$scripts/prepare_module.py" "$dwork/d3dx9_30.orig.dll" 0x00A00000 "$dll" "$dwork/reloc_seeds.json"
-    fi
-    if [[ $dll_catalog_mode == full ]]; then
-        catalog_passes "$dll" "$dwork"
+    if [[ $dll_catalog_mode == full || $dll_catalog_route == rust ]]; then
+        catalog_passes "$dll" "$dwork" "$dll_catalog_route"
         # Much of .text is really data. Lift only what the EXE can reach.
-        $py "$scripts/reachable_filter.py" "$exe" "$dll" "$dwork/catalog.json" "$dwork/catalog_reachable.json"
+        lift_step "$dll_catalog_route" reachable-filter "$scripts/reachable_filter.py" \
+            "$exe" "$dll" "$dwork/catalog.json" "$dwork/catalog_reachable.json"
     else
-        $py -B "$root/tools/recomp/dll_catalog.py" "$exe" "$dll" "$dwork" --portmaster "$lport"
+        "${py[@]}" -B "$root/tools/recomp/dll_catalog.py" "$exe" "$dll" "$dwork" --portmaster "$lport"
     fi
     rm -f -- "$gen"/d3dx_* "$gen/lw.done"
-    $py "$scripts/run_lift.py" lift "$dll" "$dwork/catalog_reachable.json" "$gen" --prefix d3dx_ | lift_summary
-    printf '%s\n' "$dll_catalog_mode" > "$dwork/catalog.mode"
+    "${py[@]}" "$scripts/run_lift.py" lift "$dll" "$dwork/catalog_reachable.json" "$gen" --prefix d3dx_ | lift_summary
+    printf '%s\n' "$dll_stamp" > "$dwork/catalog.mode"
     touch "$dwork/lift.done"
 fi
 
@@ -144,10 +181,17 @@ echo "== local x87 window (lw)"
 # for speed on handhelds. Left out on purpose: the x87 stack stays double everywhere.
 if [[ ! -f $gen/lw.done ]]; then
     info=$gen/nfs_lw_info.json
-    $py "$scripts/lw/annotate.py" strip "$gen"
-    $py "$scripts/lw/analyze.py" "$gen" "$info" 2>&1 | tail -2
-    $py "$scripts/lw/annotate.py" apply "$gen" "$info"
-    $py "$scripts/lw/annotate.py" header "$gen" "$info" "$gen/nfs_lw.h"
+    if [[ $lift_route == rust ]]; then
+        "$fo2lift" lw strip "$gen"
+        "$fo2lift" lw analyze "$gen" "$info" 2>&1 | tail -2
+        "$fo2lift" lw apply "$gen" "$info"
+        "$fo2lift" lw header "$gen" "$info" "$gen/nfs_lw.h"
+    else
+        "${py[@]}" "$scripts/lw/annotate.py" strip "$gen"
+        "${py[@]}" "$scripts/lw/analyze.py" "$gen" "$info" 2>&1 | tail -2
+        "${py[@]}" "$scripts/lw/annotate.py" apply "$gen" "$info"
+        "${py[@]}" "$scripts/lw/annotate.py" header "$gen" "$info" "$gen/nfs_lw.h"
+    fi
     touch "$gen/lw.done"
 fi
 
@@ -164,12 +208,12 @@ if [[ ! -f $tsv && -x $ghidra/support/analyzeHeadless && -f $db ]]; then
         -scriptPath "$root/tools/recomp/ghidra" -postScript DumpNames.java "$tsv" > "$root/build/ghidra/headless.log" 2>&1 || true
 fi
 if [[ -f $tsv ]]; then
-    $py "$root/tools/recomp/names.py" "$tsv" "$exe" "$gen"
+    "${py[@]}" "$root/tools/recomp/names.py" "$tsv" "$exe" "$gen"
 else
     echo "no $tsv (Ghidra not found, set GHIDRA_INSTALL_DIR): the lift keeps its sub_ names"
 fi
 
 echo "== exe profile and .text switch tables for this lift"
-$py "$scripts/make_exe_profile.py" "$exe" "$inc/fo2_exe_profile.h"
-$py "$scripts/make_text_tables.py" "$exe" "$gen" "$inc/fo2_text_tables.h"
+"${py[@]}" "$scripts/make_exe_profile.py" "$exe" "$inc/fo2_exe_profile.h"
+"${py[@]}" "$scripts/make_text_tables.py" "$exe" "$gen" "$inc/fo2_text_tables.h"
 echo "lift complete: $gen"
