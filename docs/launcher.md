@@ -128,7 +128,7 @@ folder or the install folder, so the defaults below must never land inside it.
 The folder dialog is always available; detection only fills a list. Candidates are accepted only after the version check
 (screen 2), so a wrong guess costs nothing.
 
-Steam (app id 2990 is FlatOut 2; confirm before coding):
+Steam (app id 2990 is FlatOut 2, confirmed from Steam's public store page):
 - Linux: Steam's root is `~/.steam/steam` or `~/.local/share/Steam` (also the Flatpak path
   `~/.var/app/com.valvesoftware.Steam/.local/share/Steam`). Read `steamapps/libraryfolders.vdf` for every library path;
   in each, `steamapps/appmanifest_<appid>.acf` has `installdir`; the game is in `steamapps/common/<installdir>`.
@@ -189,7 +189,20 @@ needs a key policy decision from the project owner and is out of scope here.
 
 ## Deferred
 
-Channels beyond nightly/stable, the launcher's self-update, the HD texture pack step, the launcher in CI and in the
-kit (allowlist, AppImage, Windows single exe), Steam and GOG detection in code, kit download in code, the channel and update screens, a non-ASCII font.
+Channels beyond nightly/stable, the launcher's self-update, the HD texture pack step, the launcher in the
+kit (allowlist, AppImage, Windows single exe), kit download in code, the channel and update screens, a non-ASCII font.
 The builder is Python for now; stage 5 replaces it with C++, and the launcher would then call it as a library or
 keep the same line protocol.
+
+## Status after round 4 (L3)
+
+- CI: `.github/workflows/launcher.yml` builds SDL3 from the pin in `tools/release/sdl3.pin` (checksum verified, also by `stage_deps.sh`),
+  builds the launcher for Linux and (cross) Windows, runs the Linux tests and runs the Windows tests natively; `FO2_LAUNCHER_REQUIRE_ALL=ON`
+  turns missing SDL3, ImGui or Python into errors. Under Wine the whole test bundle passes; nothing has run on a real Windows PC.
+- Cancel: the launcher creates `<work>/state/stop-<pid>-<time>`, passes `--stop-file`, writes it on Cancel, waits 20 s, then kills.
+- Detection (`fo2/detect.h`): Steam (VDF, libraries), GOG, Heroic, Lutris and Wine prefixes; the Windows registry behind an interface. Candidates
+  fill a list; `--check-game` judges. Free space (`fo2/space.h`): provisional constants 8 GiB work and 4 GiB install, to be replaced by the gate's
+  measured peaks. Play starts the install's exe with working directory `<out>` and no arguments (`launch_game`; change only there if the builder's
+  contract differs).
+- Not read: Heroic's installed.json and Lutris' database. Unverified natively: the registry reads, `launch_game`, the stop file on NTFS.
+
