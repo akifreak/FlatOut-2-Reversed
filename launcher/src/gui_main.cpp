@@ -499,7 +499,10 @@ int main(int argc, char **argv) {
             char text[160];
             std::snprintf(text, sizeof text, "state=%s outcome=%d exit=%d lines=%d\n", fo2::state_name(app.runner.state()),
                           (int)app.runner.result().outcome, app.runner.result().exit_code, (int)app.runner.log().size());
-            std::fputs(text, stdout);
+#ifdef _WIN32
+            if (opt.report.empty())  // the Windows exe may have no console: a bad stdout must not matter
+#endif
+                std::fputs(text, stdout);
             // The Windows exe has no console: --report is how a test reads the result.
             if (!opt.report.empty()) {
                 if (std::FILE *file = std::fopen(opt.report.c_str(), "wb")) {
