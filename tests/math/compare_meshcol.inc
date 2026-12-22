@@ -69,6 +69,56 @@ static void mcol_node(uint32_t node, int depth)
     mcol_node(children + 8, depth + 1);
 }
 
+/* The leaves of the big meshes: a block pair of up to 16 triangles. */
+static void mcol_leaf(uint32_t node)
+{
+    MEM32(node) = (mcol_random() % 0x80) << 9 | (mcol_random() % 6) << 6 | (mcol_random() & 0x38) | 7;
+    MEM32(node + 4) = (mcol_random() % 0x400) << 13 | (mcol_random() & 63) << 7 | (1 + mcol_random() % 16);
+}
+
+/* A full tree of the given depth whose splits lie near the origin, so that a box there reaches
+ * most of the leaves: up to 2^depth leaves and 16 times as many triangles (the query takes 256 of each at most). */
+static void mcol_full_node(uint32_t node, int depth, int levels)
+{
+    if (depth >= levels) {
+        mcol_leaf(node);
+        return;
+    }
+    const uint32_t children = mcol_pool;
+    mcol_pool += 16;
+    MEM32(node) = (children - MCOL_TREE) << 8 | 4 | (uint32_t)(depth % 3);
+    const int32_t low = (int32_t)(mcol_random() % 200) - 100;
+    const uint16_t halves[2] = {(uint16_t)(int16_t)low, (uint16_t)(int16_t)(low - (int32_t)(mcol_random() % 3))};
+    memcpy(memory + node + 4, halves, sizeof halves);
+    mcol_full_node(children, depth + 1, levels);
+    mcol_full_node(children + 8, depth + 1, levels);
+}
+
+/* A chain: each inner node has the next one as its near child and a leaf as its far child, and both are in reach,
+ * so the query holds one pending subtree per level (the original has room for 46) and meets one leaf per level. */
+static void mcol_chain_node(uint32_t node, int depth, int levels)
+{
+    if (depth >= levels) {
+        mcol_leaf(node);
+        return;
+    }
+    const uint32_t children = mcol_pool;
+    mcol_pool += 16;
+    MEM32(node) = (children - MCOL_TREE) << 8 | 4 | (uint32_t)(depth % 3);
+    const uint16_t halves[2] = {(uint16_t)(int16_t)(int32_t)(mcol_random() % 100), (uint16_t)(int16_t)-(int32_t)(mcol_random() % 100)};
+    memcpy(memory + node + 4, halves, sizeof halves);
+    mcol_chain_node(children, depth + 1, levels);
+    mcol_leaf(children + 8);
+}
+
+/* The kinds of mesh: 0 the small random trees of the first 10,000 cases of the old comparison, 1 big trees (up to
+ * 256 leaves, over 256 triangles), 2 chains (up to the 46 pending subtrees the original has room for; it has no guard past them), both with the vertices and the box close
+ * together so that contacts pile up past the loop's stop at 32. */
+static unsigned mcol_kind(int n)
+{
+    return n % 8 == 5 ? 1 : n % 8 == 6 ? 2 : 0;
+}
+
 static void mcol_world(int n)
 {
     static bool vertices;
@@ -85,7 +135,8 @@ static void mcol_world(int n)
 
     /* The grid: a cell is one unit of the vertices' coordinates; its cells cover
      * most of the 16-bit range, so a far box misses it. */
-    const float unit = (1.0f + 0.25f * (float)(n % 3)) / 16384.0f;
+    const unsigned kind = mcol_kind(n);
+    const float unit = (kind ? 0.25f : 1.0f + 0.25f * (float)(n % 3)) / 16384.0f;
     for (int i = 0; i < 3; ++i) {
         MEMF(MCOL_GRID + 4 * i) = (n % 5 ? 1.0f : 0.5f) / unit;
         MEMF(MCOL_GRID + 0xc + 4 * i) = unit;
@@ -96,7 +147,12 @@ static void mcol_world(int n)
     MEM32(MCOL_GRID + 0x38) = MCOL_PACKED;
     MEM32(MCOL_GRID + 0x3c) = MCOL_VERTICES;
     mcol_pool = MCOL_TREE + 8;
-    mcol_node(MCOL_TREE, n % 4 == 0 ? 3 : 0);
+    if (kind == 1)
+        mcol_full_node(MCOL_TREE, 0, 5 + (int)(mcol_random() % 4));     /* 32 to 256 leaves */
+    else if (kind == 2)
+        mcol_chain_node(MCOL_TREE, 0, 38 + (int)(mcol_random() % 9));  /* 38 to 46 levels: the original's room */
+    else
+        mcol_node(MCOL_TREE, n % 4 == 0 ? 3 : 0);
     for (uint32_t tag = 0; tag < 64; ++tag) {
         MEM32(MCOL_TABLE + 20 * tag) = mcol_random();
         memory[MCOL_TABLE + 20 * tag + 0xc] = (unsigned char)(mcol_random() % 4 ? 1 : 0);
@@ -120,7 +176,7 @@ static void mcol_world(int n)
             for (int k = 0; k < 3; ++k)
                 matrix[4*r + k] = rotation[r][k];
     }
-    const float reach = n % 13 == 0 ? 30.0f : 3.0f;
+    const float reach = kind ? 0.3f : n % 13 == 0 ? 30.0f : 3.0f;
     for (int i = 0; i < 3; ++i)
         matrix[12 + i] = mcol_float(-reach, reach);
     memcpy(memory + MCOL_BODY, matrix, sizeof matrix);
@@ -194,6 +250,8 @@ static void compare_mesh_query(int n, const float left[16], const float right[16
     memcpy(after_world, memory + MCOL_WORLD, sizeof after_world);
     memcpy(after_stack, memory + MCOL_STACK_LOW, sizeof after_stack);
     const uint32_t found = g_eax;
+    /* The contacts before the reduction: the pointer the query leaves in its argument slot. */
+    const uint32_t raw = (MEM32(entry + 16) - (MCOL_OUT + 8u * (uint32_t)(n % 3))) / 0x38;
 
     g_cpu = start;
     memcpy(memory + MCOL_WORLD, world, sizeof world);
@@ -213,6 +271,21 @@ static void compare_mesh_query(int n, const float left[16], const float right[16
     }
     static unsigned long long contacts[34];
     ++contacts[found];
+    static unsigned long long raw_contacts[64];
+    ++raw_contacts[raw < 63 ? raw : 63];
+    if (n == CASES - 1) {
+        /* Coverage: the big meshes reach contacts past the loop's stop at 32, and the reduction runs on many. */
+        unsigned long long many = 0, stopped = 0;
+        for (unsigned i = 4; i < 64; ++i)
+            many += raw_contacts[i];
+        for (unsigned i = 32; i < 64; ++i)
+            stopped += raw_contacts[i];
+        fprintf(stderr, "mesh query: %llu cases with more than 3 raw contacts, %llu with 32 or more\n", many, stopped);
+        if (many < 200 || stopped < 20) {
+            fprintf(stderr, "mesh query self-check: too few big cases\n");
+            exit(EXIT_FAILURE);
+        }
+    }
     if (n == CASES - 1)
         for (unsigned i = 0; i < 34; ++i)
             if (contacts[i])

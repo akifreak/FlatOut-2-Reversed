@@ -153,7 +153,12 @@ static void np_callback_world(void)
 
 /* ---- the mesh of the mesh pass: the layout of compare_meshcol.inc, built with this file's numbers
  * so that the other tests' random streams stay as they are ---- */
-enum { NP_MESH = MCOL_WORLD, NP_MESH_SIZE = MCOL_WORLD_SIZE, NP_VERTICES = MCOL_VERTICES };
+/* The wide formats index vertices with up to 21 bits, two bytes each: 4 MB past the table, and the dead stack words
+ * at 0x564000-0x57F000 differ between the lift's frame and the readable query's frame. The strict comparison needs
+ * the vertex reads to stay clear of them: the table sits above the stack and the heap, and the packed bytes have
+ * their top bit clear, which keeps the reach under 2 MB (MF: the vertex reads into the stack were all of the strict
+ * comparison's failures; the query itself was right). */
+enum { NP_MESH = MCOL_WORLD, NP_MESH_SIZE = MCOL_WORLD_SIZE, NP_VERTICES = 0x602000 };
 static uint32_t np_mesh_pool;
 
 static void np_mesh_node(uint32_t node, int depth)
@@ -189,7 +194,7 @@ static void np_mesh(int n)
     }
     memset(memory + NP_MESH, 0x5a, NP_MESH_SIZE);
     for (uint32_t i = 0; i < 0x200; ++i)
-        memory[MCOL_PACKED + i] = (unsigned char)np_random();
+        memory[MCOL_PACKED + i] = (unsigned char)(np_random() & 0x7f);
     const float unit = (1.0f + 0.25f * (float)(n % 3)) / 16384.0f;
     for (int i = 0; i < 3; ++i) {
         MEMF(MCOL_GRID + 4 * i) = (n % 5 ? 1.0f : 0.5f) / unit;
@@ -653,8 +658,7 @@ static void compare_narrow(int n, const float left[16], const float right[16])
     np_run(&c, sub_005692B0);
     np_collect_writes(&c);
     /* The readable narrowphase against the lift: the caller (0x0056C8C7) overwrites eax, ecx, edx and the flags.
-     * Off by default (NP_STRICT=1 turns it on): the readable mesh query differs from the lift in some of these
-     * worlds (notes-NR.md, "Open"). */
+     * Off by default (NP_STRICT=1 turns it on); clean since the vertex reads stay out of the dead stack (NOTES-MF.md). */
     if (getenv("NP_STRICT")) {
         NpCase r = c;
         r.ignore = NP_IGNORE_EAX | NP_IGNORE_ECX | NP_IGNORE_EDX | NP_IGNORE_FLAGS;
