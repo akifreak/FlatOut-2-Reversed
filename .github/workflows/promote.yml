@@ -1,0 +1,185 @@
+name: Promote a nightly to a stable release
+
+# Pushing an annotated tag vX.Y.Z whose message names a verified nightly publishes that nightly's files, unchanged,
+# as a stable release. The tag is made by hand after tools/release/gate.sh has passed (docs/release.md). The tag
+# message holds two lines:
+#   nightly: nightly-YYYYMMDD-<sha>
+#   sha256sums: <SHA-256 of the nightly's SHA256SUMS file>
+# GitHub runs a tag's workflow from the tagged commit, so only a nightly built from a commit that contains this file
+# can be promoted. Nothing here builds anything: the files are the nightly's, checked and copied.
+
+"on":
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      nightly: ${{ steps.tag.outputs.nightly }}
+      digest: ${{ steps.tag.outputs.digest }}
+      commit: ${{ steps.tag.outputs.commit }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          submodules: false
+      - name: The tag is an annotated version tag with the nightly and the digest
+        id: tag
+        run: |
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$TAG is not vX.Y.Z"; exit 1; }
+          ref=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG")
+          [[ $(jq -r '.object.type' <<< "$ref") == tag ]] || { echo "::error::$TAG is not an annotated tag"; exit 1; }
+          obj=$(gh api "repos/$GH_REPO/git/tags/$(jq -r '.object.sha' <<< "$ref")")
+          [[ $(jq -r '.object.type' <<< "$obj") == commit ]] || { echo "::error::$TAG does not tag a commit"; exit 1; }
+          commit=$(jq -r '.object.sha' <<< "$obj")
+          [[ $commit =~ ^[0-9a-f]{40}$ && $commit == "$GITHUB_SHA" ]] \
+            || { echo "::error::the tagged commit is not the one this run was started on"; exit 1; }
+          message=$(jq -r '.message' <<< "$obj")
+          [[ $(grep -cE '^nightly: ' <<< "$message") -eq 1 && $(grep -cE '^sha256sums: ' <<< "$message") -eq 1 ]] \
+            || { echo "::error::the tag message needs exactly one nightly: and one sha256sums: line"; exit 1; }
+          nightly=$(sed -n 's/^nightly: //p' <<< "$message")
+          digest=$(sed -n 's/^sha256sums: //p' <<< "$message")
+          [[ $nightly =~ ^nightly-[0-9]{8}-[0-9a-f]{7,40}$ ]] || { echo "::error::bad nightly tag in the message"; exit 1; }
+          [[ $digest =~ ^[0-9a-f]{64}$ ]] || { echo "::error::bad sha256sums digest in the message"; exit 1; }
+          {
+            echo "nightly=$nightly"
+            echo "digest=$digest"
+            echo "commit=$commit"
+          } >> "$GITHUB_OUTPUT"
+      - name: The commit is on main and the nightly names the same commit
+        env:
+          NIGHTLY: ${{ steps.tag.outputs.nightly }}
+          COMMIT: ${{ steps.tag.outputs.commit }}
+        run: |
+          git fetch --no-tags origin '+refs/heads/main:refs/remotes/origin/main'
+          git merge-base --is-ancestor "$COMMIT" refs/remotes/origin/main \
+            || { echo "::error::$COMMIT is not on main"; exit 1; }
+          ref=$(gh api "repos/$GH_REPO/git/ref/tags/$NIGHTLY")
+          type=$(jq -r '.object.type' <<< "$ref")
+          sha=$(jq -r '.object.sha' <<< "$ref")
+          if [[ $type == tag ]]; then
+            sha=$(gh api "repos/$GH_REPO/git/tags/$sha" --jq '.object.sha')
+          fi
+          [[ $sha == "$COMMIT" ]] || { echo "::error::$NIGHTLY resolves to $sha, not $COMMIT"; exit 1; }
+      - name: The licence review is cleared at that commit
+        run: |
+          [[ $(git rev-parse HEAD) == "$GITHUB_SHA" ]]
+          grep -Fx 'Publication status: cleared' docs/release.md
+      - name: The nightly is a published prerelease and the stable tag is free
+        env:
+          NIGHTLY: ${{ steps.tag.outputs.nightly }}
+        run: |
+          release=$(gh api "repos/$GH_REPO/releases/tags/$NIGHTLY")
+          jq -e '.prerelease == true and .draft == false and .published_at != null' <<< "$release" >/dev/null \
+            || { echo "::error::$NIGHTLY is not a published prerelease"; exit 1; }
+      - name: The nightly's assets match the digest and pass promote_check.sh
+        env:
+          NIGHTLY: ${{ steps.tag.outputs.nightly }}
+          DIGEST: ${{ steps.tag.outputs.digest }}
+          COMMIT: ${{ steps.tag.outputs.commit }}
+        run: |
+          assets=$RUNNER_TEMP/assets
+          mkdir "$assets"
+          gh release download "$NIGHTLY" --dir "$assets"
+          [[ $(sha256sum "$assets/SHA256SUMS" | cut -d' ' -f1) == "$DIGEST" ]] \
+            || { echo "::error::SHA256SUMS does not have the digest named in the tag"; exit 1; }
+          bash tools/release/promote_check.sh "$assets" "$NIGHTLY" "$COMMIT"
+      - name: win-dry-run of that commit's release.yml run succeeded
+        env:
+          COMMIT: ${{ steps.tag.outputs.commit }}
+        run: |
+          runs=$(gh api "repos/$GH_REPO/actions/workflows/release.yml/runs?head_sha=$COMMIT&event=push&per_page=50" \
+            --jq '[.workflow_runs[] | select(.head_branch == "main") | .id] | .[]')
+          for id in $runs; do
+            ok=$(gh api "repos/$GH_REPO/actions/runs/$id/jobs?per_page=100" \
+                   --jq '.jobs[] | select(.name == "win-dry-run" and .conclusion == "success") | .id')
+            if [[ -n $ok ]]; then
+              echo "win-dry-run succeeded in run $id"
+              exit 0
+            fi
+          done
+          echo "::error::no release.yml run of $COMMIT on main has a successful win-dry-run"
+          exit 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-assets
+          retention-days: 1
+          if-no-files-found: error
+          path: ${{ runner.temp }}/assets/*
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    concurrency:
+      group: stable-release-write
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      NIGHTLY: ${{ needs.verify.outputs.nightly }}
+      DIGEST: ${{ needs.verify.outputs.digest }}
+      COMMIT: ${{ needs.verify.outputs.commit }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-assets
+          path: ${{ runner.temp }}/assets
+      - name: Publish the verified files as a stable release
+        run: |
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          assets=$RUNNER_TEMP/assets
+          cd "$assets"
+          [[ $(sha256sum SHA256SUMS | cut -d' ' -f1) == "$DIGEST" ]]
+          sha256sum -c SHA256SUMS
+          mapfile -t files < <(printf '%s\n' * | LC_ALL=C sort)
+          [[ ${#files[@]} -eq 10 ]]
+          # a release (draft or published) for this tag already exists: fail and change nothing
+          if gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" \
+               | jq -e --arg tag "$TAG" 'any(.[][]; .tag_name == $tag)' >/dev/null; then
+            echo "::error::$TAG already has a release"
+            exit 1
+          fi
+          notes="Stable release $TAG: the files of $NIGHTLY (commit $COMMIT), unchanged; SHA256SUMS digest $DIGEST."
+          notes+=$'\n\n'"Windows was tested under Wine and in a game-free native dry run, not on a Windows PC."
+          gh release create "$TAG" "${files[@]}" --verify-tag --draft --latest \
+            --title "$TAG" --notes "$notes"
+          id=$(gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" \
+            | jq -r --arg tag "$TAG" '[.[][] | select(.tag_name == $tag and .draft == true)] | if length == 1 then .[0].id else empty end')
+          [[ $id =~ ^[0-9]+$ ]] || { echo "::error::the draft for $TAG was not found exactly once"; exit 1; }
+          # download the draft's assets and check them against the digest before anyone can see the release
+          check=$RUNNER_TEMP/draft
+          mkdir "$check"
+          release=$(gh api "repos/$GH_REPO/releases/$id")
+          [[ $(jq -r '.assets | length' <<< "$release") -eq 10 ]]
+          while IFS=$'\t' read -r aid name; do
+            [[ $name =~ ^[A-Za-z0-9._+-]+$ ]]
+            gh api -H 'Accept: application/octet-stream' "repos/$GH_REPO/releases/assets/$aid" > "$check/$name"
+          done < <(jq -r '.assets[] | [.id, .name] | @tsv' <<< "$release")
+          [[ $(cd "$check" && printf '%s\n' * | LC_ALL=C sort) == "$(printf '%s\n' "${files[@]}")" ]]
+          [[ $(sha256sum "$check/SHA256SUMS" | cut -d' ' -f1) == "$DIGEST" ]]
+          (cd "$check" && sha256sum -c SHA256SUMS)
+          gh api -X PATCH "repos/$GH_REPO/releases/$id" -F draft=false -F prerelease=false >/dev/null
+          final=$(gh api "repos/$GH_REPO/releases/tags/$TAG")
+          jq -e '.draft == false and .prerelease == false' <<< "$final" >/dev/null
+          echo "Published $TAG from $NIGHTLY."
