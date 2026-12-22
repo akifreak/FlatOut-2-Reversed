@@ -1,0 +1,69 @@
+name: fo2lift
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+      - name: Fetch the Capstone source (once the crate links it)
+        run: |
+          if git config -f .gitmodules --get submodule.external/capstone.path > /dev/null; then
+            git submodule update --init -- external/capstone
+          fi
+      - name: Install the Windows cross toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64
+          rustup target add x86_64-pc-windows-gnu
+      - name: Build
+        working-directory: tools/fo2lift
+        run: cargo build --locked
+      - name: Test
+        working-directory: tools/fo2lift
+        run: cargo test --locked
+      - name: Clippy
+        working-directory: tools/fo2lift
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Crate notices are current
+        run: python3 -I tools/fo2lift/notices.py --check
+      - name: Cross-build for Windows
+        working-directory: tools/fo2lift
+        env:
+          CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER: x86_64-w64-mingw32-gcc
+          CC_x86_64_pc_windows_gnu: x86_64-w64-mingw32-gcc
+          AR_x86_64_pc_windows_gnu: x86_64-w64-mingw32-ar
+          CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS: -C link-arg=-static
+        run: cargo build --locked --release --target x86_64-pc-windows-gnu
+      - name: Upload the Windows binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: fo2lift-windows-x86_64
+          path: tools/fo2lift/target/x86_64-pc-windows-gnu/release/fo2lift.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    needs: linux
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: fo2lift-windows-x86_64
+          path: fo2lift-bin
+      - name: Version
+        shell: bash
+        run: ./fo2lift-bin/fo2lift.exe --version
+      - name: Self-test
+        shell: bash
+        run: ./fo2lift-bin/fo2lift.exe selftest
