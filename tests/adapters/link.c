@@ -178,3 +178,8 @@ void sub_005B1940(void)
 {
     abort();
 }
+
+void sub_0056F2D0(void)
+{
+    abort();
+}

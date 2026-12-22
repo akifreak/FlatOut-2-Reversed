@@ -230,7 +230,8 @@ static void check_adapter(const char *name, int n, void (*lift)(void), void (*ad
     memcpy(memory + object, before, size);
     memcpy(stack, saved, sizeof saved);
     adapter();
-    if (lift == sub_00570910 || lift == sub_00571080 || lift == sub_0056F7D0)
+    if (lift == sub_00570910 || lift == sub_00571080 || lift == sub_0056F7D0 ||
+        lift == sub_0056F2D0)
         mesh_compare_cpu(name, n, &expected, lift == sub_00570910);
     else
         compare_bytes(name, n, "CPU", &expected, &g_cpu, sizeof expected);
@@ -287,6 +288,7 @@ static void check_product(const char *name, int n, void (*lift)(void), void (*ad
 #include "compare_camera.inc"
 #include "compare_collide.inc"
 #include "compare_constraints.inc"
+#include "compare_contactrows.inc"
 #include "compare_contacts.inc"
 #include "compare_conversion.inc"
 #include "compare_dynamics.inc"
@@ -400,6 +402,7 @@ int main(void)
         compare_collide(n, left, right);
         compare_constraints(n, left, right);
         compare_contacts(n, left, right);
+        compare_contact_rows(n, left, right);
         compare_clip(n, left, right);
         compare_conversion(n, left, right);
         compare_dynamics(n, left, right);
