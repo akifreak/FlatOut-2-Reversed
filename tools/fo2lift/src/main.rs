@@ -5,7 +5,13 @@ use fo2lift::cli::{Command, CommandError, CommandResult};
 use fo2lift::cs;
 
 // Subcommand registry: append new entries here.
-const COMMANDS: &[(&str, Command)] = &[("--version", version), ("selftest", selftest)];
+const COMMANDS: &[(&str, Command)] = &[
+    ("--version", version),
+    ("selftest", selftest),
+    ("merge-seeds", fo2lift::seeds::run),
+    ("catalog", fo2lift::catalog::run),
+    ("jump-table-seeds", fo2lift::jumptable::run),
+];
 
 fn version(args: &[OsString]) -> CommandResult {
     no_args(args, "--version")?;
