@@ -325,8 +325,15 @@ class Context:
         lines = []
         with open(logfile, "ab") as sink:
             sink.write(f"\n$ {' '.join(map(str, argv))}\n".encode())
+            command = [str(a) for a in argv]
+            supervised = os.name == "posix" and not os.environ.get("FO2_NO_SUPERVISOR")
+            if supervised:
+                # the supervisor holds our end of a pipe on its stdin: if this process dies, the pipe closes and the
+                # supervisor ends the tool and what it started (the tool shares the supervisor's process group)
+                command = [sys.executable, "-I", "-B", str(Path(__file__).resolve()), "--supervise", *command]
             try:
-                process = subprocess.Popen([str(a) for a in argv], cwd=cwd, env=self.env(), stdin=subprocess.DEVNULL,
+                process = subprocess.Popen(command, cwd=cwd, env=self.env(),
+                                           stdin=subprocess.PIPE if supervised else subprocess.DEVNULL,
                                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                            start_new_session=(os.name == "posix"))
             except OSError as error:
@@ -363,6 +370,8 @@ class Context:
                 release_tree(process)
                 if not reader.is_alive():
                     process.stdout.close()
+                if process.stdin:
+                    process.stdin.close()
         if code:
             raise BuildError(f"{Path(str(argv[0])).name} failed (exit code {code}); see {logfile}\n"
                              + tail(logfile))
@@ -504,6 +513,49 @@ def stop_tree(process, number):
         process.terminate()
     except OSError:
         pass
+
+
+def supervise(argv):
+    """`fo2build.py --supervise <tool> <args>` (Linux): run the tool in this process group and end it when the builder
+    is gone. The builder keeps the write end of this process's stdin; EOF there means the builder died (any way:
+    kill -9, a crash, a closed terminal). The tool and what it started get SIGTERM, then SIGKILL after 10 s.
+    Our exit code is the tool's."""
+    import select
+    try:
+        tool = subprocess.Popen(argv, stdin=subprocess.DEVNULL)
+    except OSError as error:
+        print(f"cannot start {argv[0]}: {error}", flush=True)
+        return 127
+    leader = os.getpgrp() == os.getpid()
+    stopping = []
+    signal.signal(signal.SIGTERM, lambda *_: stopping.append(time.monotonic()))
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    orphaned = False
+
+    def kill(number):
+        try:
+            if leader:
+                os.killpg(os.getpgrp(), number)
+            else:
+                tool.send_signal(number)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+    while tool.poll() is None:
+        if not stopping:
+            ready, _, _ = select.select([0], [], [], 0.25)
+            if ready and not os.read(0, 4096):
+                orphaned = True
+                stopping.append(time.monotonic())
+                kill(signal.SIGTERM)
+        else:
+            time.sleep(0.05)
+        if stopping and time.monotonic() - stopping[0] > 10:
+            kill(signal.SIGKILL)
+    if orphaned:
+        kill(signal.SIGKILL)   # stragglers of the tool (and, last, this process)
+    code = tool.returncode
+    return 128 - code if code < 0 else code
 
 
 def cmake_path(path):
@@ -1377,6 +1429,8 @@ def _terminate(signum, frame):
 
 
 def main(argv=None, progress=None):
+    if argv is None and len(sys.argv) > 2 and sys.argv[1] == "--supervise":
+        return supervise(sys.argv[2:])
     progress = progress or Progress()
     try:
         signal.signal(signal.SIGTERM, _terminate)   # a launcher's stop request ends the tools too
