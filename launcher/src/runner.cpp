@@ -6,6 +6,9 @@
 #include <SDL3/SDL_process.h>
 #include <SDL3/SDL_properties.h>
 
+#include <filesystem>
+#include <fstream>
+
 namespace fo2 {
 
 using Clock = std::chrono::steady_clock;
@@ -72,6 +75,8 @@ bool Runner::start(const std::vector<std::string> &argv, bool check, const std::
         return false;
     }
     reset_run();
+    stop_file_ = next_stop_file_;  // belongs to this run only
+    next_stop_file_.clear();
     if (check) check_ = Result{};
     state_ = State::Idle;
     started_ = last_news_ = Clock::now();
@@ -151,7 +156,16 @@ void Runner::cancel() {
     }
     state_ = State::Cancelling;
     cancel_at_ = Clock::now();
-    if (!child_->finished) SDL_KillProcess(child_->process, false);
+    if (child_->finished) return;
+    bool asked = false;
+    if (!stop_file_.empty()) {
+        // The builder polls for this file (docs/launcher.md). Creating it is the whole request.
+        std::ofstream stop(std::filesystem::u8path(stop_file_), std::ios::binary | std::ios::trunc);
+        asked = bool(stop);
+        if (asked) stop << "stop\n";
+        asked = asked && bool(stop);
+    }
+    if (!asked) SDL_KillProcess(child_->process, false);  // no stop file, or it cannot be written: SIGTERM
 }
 
 void Runner::apply(const Line &line) {
@@ -222,6 +236,11 @@ void Runner::update() {
 void Runner::finish_run() {
     if (child_->reader.joinable()) child_->reader.join();
     ended_ = Clock::now();
+    if (!stop_file_.empty()) {  // ours: the builder never deletes it, and the next run gets a new name
+        std::error_code ec;
+        std::filesystem::remove(std::filesystem::u8path(stop_file_), ec);
+        stop_file_.clear();
+    }
     Result r;
     r.exit_code = child_->exit_code;
     r.saw_done = saw_done_;

@@ -3,8 +3,19 @@
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_stdinc.h>
 
+#include <SDL3/SDL_process.h>
+#include <SDL3/SDL_properties.h>
+#include <SDL3/SDL_error.h>
+
+#include <chrono>
 #include <filesystem>
 #include <fstream>
+
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace fs = std::filesystem;
 
@@ -159,7 +170,70 @@ std::vector<std::string> build_args(const Settings &settings) {
         args.push_back("--jobs");
         args.push_back(std::to_string(settings.jobs));
     }
+    if (!settings.stop_file.empty()) {
+        args.push_back("--stop-file");
+        args.push_back(settings.stop_file);
+    }
     return args;
+}
+
+std::string new_stop_file(const std::string &work, std::string &error) {
+    std::error_code ec;
+    fs::path dir = from_utf8(work) / "state";
+    fs::create_directories(dir, ec);
+    if (ec || !fs::is_directory(dir, ec)) {
+        error = "Cannot create the folder " + to_utf8(dir) + " for the stop file.";
+        return {};
+    }
+#ifdef _WIN32
+    const long pid = (long)_getpid();
+#else
+    const long pid = (long)getpid();
+#endif
+    const long long now = std::chrono::duration_cast<std::chrono::milliseconds>(
+                              std::chrono::system_clock::now().time_since_epoch()).count();
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        std::string name = "stop-" + std::to_string(pid) + "-" + std::to_string(now + attempt);
+        fs::path path = dir / name;
+        if (!fs::exists(fs::symlink_status(path, ec))) return to_utf8(path);
+    }
+    error = "Cannot find a free name for the stop file in " + to_utf8(dir) + ".";
+    return {};
+}
+
+std::string game_exe_name() {
+#ifdef _WIN32
+    return "FlatOut2.exe";
+#else
+    return "fo2.x86_64";
+#endif
+}
+
+std::string game_exe_path(const std::string &out) {
+    return to_utf8(from_utf8(out) / game_exe_name());
+}
+
+bool launch_game(const std::string &out, std::string &error, const std::string &exe_name) {
+    std::error_code ec;
+    fs::path exe = from_utf8(out) / (exe_name.empty() ? game_exe_name() : exe_name);
+    if (out.empty() || !fs::is_regular_file(exe, ec)) {
+        error = "The game is not installed yet: " + to_utf8(exe) + " does not exist.";
+        return false;
+    }
+    std::string path = to_utf8(exe), dir = out;
+    const char *args[] = {path.c_str(), nullptr};  // no arguments
+    SDL_PropertiesID props = SDL_CreateProperties();
+    SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, (void *)args);
+    SDL_SetStringProperty(props, SDL_PROP_PROCESS_CREATE_WORKING_DIRECTORY_STRING, dir.c_str());
+    SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN, true);
+    SDL_Process *process = SDL_CreateProcessWithProperties(props);
+    SDL_DestroyProperties(props);
+    if (!process) {
+        error = std::string("Cannot start the game: ") + SDL_GetError();
+        return false;
+    }
+    SDL_DestroyProcess(process);
+    return true;
 }
 
 bool game_folder_plausible(const std::string &game) {

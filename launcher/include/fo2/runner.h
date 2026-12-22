@@ -3,7 +3,8 @@
 //
 //   Idle -> Checking -> Idle            (--check-game; the verdict is in check_result())
 //   Idle -> Building -> Done | Failed   (exit code 0 | anything else)
-//   Building/Checking -> Cancelling -> Failed   (SIGTERM, then a forced kill after cancel_timeout_ms)
+//   Building/Checking -> Cancelling -> Failed   (the stop file, then a forced kill after cancel_timeout_ms; a run
+//                                                 without a stop file gets SIGTERM instead)
 //
 // start() spawns the process through SDL_CreateProcessWithProperties (an argv array, never a shell), stdout is a
 // pipe that a reader thread drains at all times and feeds to fo2::LineParser; stderr goes to a log file. The UI thread
@@ -60,11 +61,16 @@ public:
     // How long a cooperative cancel may take before the process is killed for good.
     void set_cancel_timeout_ms(int ms) { cancel_timeout_ms_ = ms; }
 
+    // The stop file of the NEXT start() (fo2::new_stop_file; the same path is in the builder's --stop-file). cancel()
+    // creates it and waits for the builder to notice; the launcher never deletes it before the run has ended, and
+    // removes it afterwards. Empty: cancel() asks with SIGTERM (SDL's soft stop) instead.
+    void set_stop_file(const std::string &path) { next_stop_file_ = path; }
+
     // Start a child: argv[0] is the program. `check` selects the Checking state (a --check-game run), otherwise it is
     // a Building run. stderr_log may be empty (stderr discarded). False with `error` set if it cannot start or if a
     // run is active. A finished run (Done/Failed) is forgotten.
     bool start(const std::vector<std::string> &argv, bool check, const std::string &stderr_log, std::string &error);
-    // Ask the builder to stop (SIGTERM). A second call, or the timeout, kills it.
+    // Ask the builder to stop: write the stop file (SIGTERM without one). A second call, or the timeout, kills it.
     void cancel();
     // UI thread, once per frame: collect lines, notice the exit, apply the cancel timeout.
     void update();
@@ -94,6 +100,7 @@ private:
     bool checking_ = false;
     int cancel_timeout_ms_ = 20000;
     std::unique_ptr<Child> child_;
+    std::string next_stop_file_, stop_file_;
 
     Result result_, check_;
     std::string stage_, message_, failed_message_, done_message_;
