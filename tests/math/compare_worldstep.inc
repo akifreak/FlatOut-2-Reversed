@@ -51,6 +51,8 @@ enum {
     WS_JOINTS = 0x7C0000, WS_JOINT_STRIDE = 0x50, WS_JOINTS_SIZE = 0xE000,
     WS_BODIES = 0x7E0000, WS_BODY_STRIDE = 0x180,
     WS_HEAP = 0x820000, WS_HEAP_STRIDE = 0x1000, WS_HEAP_BLOCKS = 48,
+    WS_GEOMETRY = 0x888000, WS_BLOCK = 0x888400, WS_POOL = 0x888800, WS_VTABLE = 0x888c00, WS_EXTRA_SIZE = 0x1000,
+    WS_RINGS = WS_LINKS + 0x1000,
     WS_MAX_BODIES = 508, WS_MAX_JOINTS = 700, WS_EXTRA_BODIES = 4,
     WS_CALLBACK = 0x00a000a0u
 };
@@ -58,6 +60,7 @@ enum {
 /* How the callees run in this case. */
 static bool ws_real;
 static bool ws_shrink;
+static unsigned ws_mask = 0x3f;   /* which callees are real in a real case (debugging: WS_REAL_MASK) */
 
 static uint32_t ws_state;
 static uint32_t ws_rand(void)
@@ -215,21 +218,32 @@ static void ws_callback(void)
     g_esp += 4;
 }
 
+/* A real callee runs on a stack that holds the word 3 below its return address,
+ * whatever the callees before it left there (the lifted step's callee-saved
+ * registers differ from the adapter's, and callees pushed them): the stale words
+ * that a callee reads are then the same in both runs. */
+static void ws_scrub_stack(void)
+{
+    const uint32_t top = g_esp;
+    if (ws_real && top > WS_STACK_TOP - WS_STACK_SNAPSHOT + 0x8000)
+        memset(memory + top - 0x8000, 3, 0x8000);
+}
+
 /* The lifted step calls these (check.py replaced its calls). */
-void ws_lift_00565F10(void) { if (ws_real) sub_00565F10(); else ws_stub_scan(); }
-void ws_lift_00564A20(void) { if (ws_real) sub_00564A20(); else ws_stub_rebuild(); }
-void ws_lift_005692B0(void) { if (ws_real) sub_005692B0(); else ws_stub_narrowphase(); }
-void ws_lift_00573780(void) { if (ws_real) sub_00573780(); else ws_stub_solve(); }
-void ws_lift_0056EA50(void) { if (ws_real) sub_0056EA50(); else ws_stub_sweep(); }
-void ws_lift_00565DC0(void) { if (ws_real) sub_00565DC0(); else ws_stub_release(); }
+void ws_lift_00565F10(void) { if (ws_real && (ws_mask & 1)) { ws_scrub_stack(); sub_00565F10(); } else ws_stub_scan(); }
+void ws_lift_00564A20(void) { if (ws_real && (ws_mask & 2)) { ws_scrub_stack(); sub_00564A20(); } else ws_stub_rebuild(); }
+void ws_lift_005692B0(void) { if (ws_real && (ws_mask & 4)) { ws_scrub_stack(); sub_005692B0(); } else ws_stub_narrowphase(); }
+void ws_lift_00573780(void) { if (ws_real && (ws_mask & 8)) { ws_scrub_stack(); sub_00573780(); } else ws_stub_solve(); }
+void ws_lift_0056EA50(void) { if (ws_real && (ws_mask & 16)) { ws_scrub_stack(); sub_0056EA50(); } else ws_stub_sweep(); }
+void ws_lift_00565DC0(void) { if (ws_real && (ws_mask & 32)) { ws_scrub_stack(); sub_00565DC0(); } else ws_stub_release(); }
 
 /* The adapter's calls, from the dispatcher. */
-void ws_route_00565F10(void) { if (ws_real) __wrap_sub_00565F10(); else ws_stub_scan(); }
-void ws_route_00564A20(void) { if (ws_real) __wrap_sub_00564A20(); else ws_stub_rebuild(); }
-void ws_route_005692B0(void) { if (ws_real) __wrap_sub_005692B0(); else ws_stub_narrowphase(); }
-void ws_route_00573780(void) { if (ws_real) __wrap_sub_00573780(); else ws_stub_solve(); }
-void ws_route_0056EA50(void) { if (ws_real) __wrap_sub_0056EA50(); else ws_stub_sweep(); }
-void ws_route_00565DC0(void) { if (ws_real) __wrap_sub_00565DC0(); else ws_stub_release(); }
+void ws_route_00565F10(void) { if (ws_real && (ws_mask & 1)) { ws_scrub_stack(); __wrap_sub_00565F10(); } else ws_stub_scan(); }
+void ws_route_00564A20(void) { if (ws_real && (ws_mask & 2)) { ws_scrub_stack(); __wrap_sub_00564A20(); } else ws_stub_rebuild(); }
+void ws_route_005692B0(void) { if (ws_real && (ws_mask & 4)) { ws_scrub_stack(); __wrap_sub_005692B0(); } else ws_stub_narrowphase(); }
+void ws_route_00573780(void) { if (ws_real && (ws_mask & 8)) { ws_scrub_stack(); __wrap_sub_00573780(); } else ws_stub_solve(); }
+void ws_route_0056EA50(void) { if (ws_real && (ws_mask & 16)) { ws_scrub_stack(); __wrap_sub_0056EA50(); } else ws_stub_sweep(); }
+void ws_route_00565DC0(void) { if (ws_real && (ws_mask & 32)) { ws_scrub_stack(); __wrap_sub_00565DC0(); } else ws_stub_release(); }
 void ws_route_callback(void) { ws_callback(); }
 
 /* ---- the fixture ---- */
@@ -245,6 +259,8 @@ static const uint16_t ws_counters[] = {
 static uint32_t ws_body(unsigned i) { return WS_BODIES + WS_BODY_STRIDE * i; }
 
 typedef struct {
+    bool real;            /* the callees are the real ones */
+    uint16_t cw;          /* the x87 control word (rounding) */
     unsigned bodies;      /* in the world's list */
     unsigned total;       /* with the ones outside */
     unsigned joints;
@@ -434,6 +450,173 @@ static WsCase ws_build(int n)
     return c;
 }
 
+
+/* Setup of a world for the real callees runs lifted code on a scratch stack. */
+static void ws_lifted_setup_enter(uint32_t scratch)
+{
+    g_cpu = (RecompCpu){.r_esp = scratch, .fp_sp = RECOMP_X87_SLOTS / 2};
+    MEM32(scratch) = RECOMP_RETADDR;
+}
+
+static float ws_unit(void) { return (float)ws_below(2001) / 1000.0f - 1.0f; }
+
+/* A world that every real callee can run on: at most four bodies of a sweep
+ * (placed by the lifted code, eight meters apart, so that no two overlap and
+ * the scan finds no pairs), rigid bodies with a mass and an inertia, a few
+ * joints with a ring of attachments each (the chain of joints is built by
+ * 0x00564A20 in the step), nodes in the world's list that the bodies know
+ * (+0x160), and the pool of nodes. */
+static WsCase ws_build_real(int n)
+{
+    ws_state = 0x7E57u + (uint32_t)n * 2654435761u;
+    WsCase c = {0};
+    c.real = true;
+    memset(memory + WS_WORLD, 0, WS_WORLD_SIZE);
+    memset(memory + WS_LOG, 0, WS_LOG_SIZE);
+    memset(memory + WS_NODES, 0, WS_NODES_SIZE);
+    memset(memory + WS_STORE, 0x6d, WS_STORE_SIZE);
+    memset(memory + WS_LINKS, 0, WS_LINKS_SIZE);
+    memset(memory + WS_JOINTS, 0, WS_JOINTS_SIZE);
+    memset(memory + WS_BODIES, 0, WS_BODY_STRIDE * (WS_MAX_BODIES + WS_EXTRA_BODIES));
+    memset(memory + WS_HEAP, 0xe7, WS_HEAP_STRIDE * WS_HEAP_BLOCKS);
+    memset(memory + WS_GEOMETRY, 0, WS_EXTRA_SIZE);
+    c.bodies = c.total = 1 + ws_below(4);
+    c.entry = WS_STACK_TOP - 0x40 + 4 * (uint32_t)(n % 4);
+    ws_real = true;
+    ws_shrink = false;
+    ws_hook_mode = ws_below(100) < 5 ? 2 : 0;
+    ws_hook_step = 0x3c23d70au + ws_below(1000);
+
+    /* The sweep, as the lift builds it, and its pool of pair records. */
+    const uint32_t scratch = WS_STACK_TOP - 0x2000;
+    ws_lifted_setup_enter(scratch);
+    g_eax = WS_WORLD;
+    sub_0056E180();
+    MEM32(WS_WORLD + 0x858) = WS_BLOCK;
+    MEM32(WS_WORLD + 0x85c) = 28;
+    MEM32(WS_WORLD + 0x860) = 4;
+    MEM32(WS_WORLD + 0x86c) = 1;
+    for (unsigned i = 0; i < 8; ++i)
+        MEM32(WS_BLOCK + 32 * i) = i < 7 ? WS_BLOCK + 32 * (i + 1) : 0;
+    static const float identity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    memcpy(memory + WS_WORLD, identity, sizeof identity);
+
+    /* The pool of list nodes (0x0069D2FC), as the scan's case builds it. */
+    MEM32(0x69d2fc) = WS_POOL;
+    MEM32(0x69d2fc + 4) = 12;
+    MEM32(0x69d2fc + 8) = 4;
+    MEM32(0x69d2fc + 0xc) = 0;
+    MEM32(0x69d2fc + 0x10) = 0;
+    MEM32(0x69d2fc + 0x14) = 1;
+    for (unsigned i = 0; i < 8; ++i)
+        MEM32(WS_POOL + 32 * i) = i < 7 ? WS_POOL + 32 * (i + 1) : 0;
+    MEM32(WS_VTABLE) = 0x00a00000u;
+    MEM32(WS_VTABLE + 4) = 0x00a00010u;
+
+    const uint32_t sentinel = WS_WORLD + 0x8DC;
+    uint32_t previous = sentinel;
+    for (unsigned i = 0; i < c.bodies; ++i) {
+        const uint32_t b = ws_body(i), node = WS_NODES + 0x10 * i, geometry = WS_GEOMETRY + 0x40 * i;
+        float bounds[6] = {8.0f * (float)i, 0.0f, 0.0f, 0.5f, 0.5f, 0.5f};
+        MEM32(b + 0x60) = 1u << ws_below(3);
+        MEM32(b + 0x64) = ws_below(8);
+        MEM32(b + 0x68) = ws_below(3);
+        MEM32(b + 0x6c) = b;
+        memcpy(memory + WS_STORE + 0x1000, bounds, sizeof bounds);
+        ws_lifted_setup_enter(scratch);
+        MEM32(scratch + 4) = WS_WORLD;
+        g_eax = WS_STORE + 0x1000;
+        g_esi = b + 0x40;
+        sub_0056E590();
+        /* The body: the transform, the orientation, the motion, the inertia. */
+        memcpy(memory + b, identity, sizeof identity);
+        ws_putf(b + 0x30, 8.0f * (float)i + ws_unit() * 0.4f);
+        ws_putf(b + 0x34, ws_unit() * 0.4f);
+        ws_putf(b + 0x38, ws_unit() * 0.4f);
+        for (unsigned k = 0; k < 3; ++k) {
+            ws_putf(geometry + 8 + 4 * k, ws_unit() * 0.1f);
+            ws_putf(geometry + 0x14 + 4 * k, 0.25f + (float)ws_below(5) / 10.0f);
+            const float diagonal = 0.25f + (float)ws_below(8) / 8.0f;
+            ws_putf(geometry + 0x20 + 4 * k, diagonal);
+            ws_putf(geometry + 0x30 + 4 * k, 1.0f / diagonal);
+            ws_putf(b + 0xD0 + 4 * k, ws_chance(40) ? 0.01f * (float)ws_below(6) : ws_unit() * 3.0f);
+            ws_putf(b + 0xE0 + 4 * k, ws_chance(40) ? 0.1f * (float)ws_below(7) : ws_unit() * 3.0f);
+            ws_putf(b + 0xF0 + 4 * k, ws_unit());
+            ws_putf(b + 0x100 + 4 * k, ws_unit());
+        }
+        const float mass = 0.5f + (float)ws_below(8) / 4.0f;
+        ws_putf(b + 0x10C, mass);
+        ws_putf(b + 0xDC, 1.0f / mass);
+        ws_putf(b + 0xC0, 0.0f); ws_putf(b + 0xC4, 0.0f); ws_putf(b + 0xC8, 0.0f); ws_putf(b + 0xCC, 1.0f);
+        MEM32(b + 0xBC) = geometry;
+        MEM32(b + 0xB8) = (ws_body_flags() & ~0x42u) | 1u;
+        MEM32(b + 0xEC) = ws_chance(10) ? 1 + ws_below(5) : 0;
+        MEM32(b + 0x144) = ws_rand();
+        MEM32(b + 0x14C) = ws_chance(40) ? WS_CALLBACK : 0;
+        MEM32(b + 0x150) = ws_chance(50) ? 0x4000u + ws_below(100) : 0;
+        MEM32(b + 0x130) = MEM32(b + 0x134) = b + 0x130;
+        MEM32(b + 0x160) = node;
+        const uint16_t slow = ws_counters[ws_below(sizeof ws_counters / sizeof ws_counters[0])];
+        const uint16_t steps = ws_counters[ws_below(sizeof ws_counters / sizeof ws_counters[0])];
+        memcpy(memory + b + 0x114, &slow, 2);
+        memcpy(memory + b + 0x116, &steps, 2);
+        MEM32(node) = previous;
+        MEM32(node + 8) = b;
+        MEM32(previous + 4) = node;
+        previous = node;
+    }
+    MEM32(previous + 4) = sentinel;
+    MEM32(sentinel) = previous;
+    MEM32(sentinel + 0xC) = c.bodies;
+    c.end = ws_body(c.total);
+
+    /* The joints: each has a link in the chain of both bodies (the second one
+     * only with a second body) and a node in their rings. */
+    const unsigned count = ws_below(5);
+    unsigned rings = 0;
+    for (unsigned k = 0; k < count; ++k) {
+        const uint32_t j = WS_JOINTS + WS_JOINT_STRIDE * k;
+        const unsigned a = ws_below(c.bodies);
+        const int b = ws_chance(25) ? -1 : (int)ws_below(c.bodies);
+        MEM32(j) = WS_VTABLE;
+        MEM32(j + 8) = ws_chance(50) ? 4u : ws_below(4);
+        MEM32(j + 0xC) = ws_chance(50);
+        ws_putf(j + 0x10, 0.5f + (float)ws_below(8) / 8.0f);
+        MEM32(j + 0x44) = ws_below(3);
+        MEM32(j + 0x4c) = ws_rand();
+        /* The first body is at +0x18, the second (or none: against the track) at +0x28.
+         * The record at +0x24 sits in the chain of the first body and names the second;
+         * the one at +0x14 sits in the chain of the second and names the first. */
+        const uint32_t link_first = j + 0x24, link_second = j + 0x14;
+        MEM32(j + 0x18) = ws_body(a);
+        MEM32(j + 0x28) = b < 0 ? 0 : ws_body((unsigned)b);
+        MEM32(link_first) = j;
+        MEM32(link_second) = j;
+        for (unsigned side = 0; side < (b < 0 ? 1u : 2u); ++side) {
+            const uint32_t body = side ? ws_body((unsigned)b) : ws_body(a), node = WS_RINGS + 12 * rings++;
+            const uint32_t sentinel_ring = body + 0x130, last = MEM32(sentinel_ring);
+            MEM32(node) = last;
+            MEM32(node + 4) = sentinel_ring;
+            MEM32(node + 8) = side ? link_second : link_first;
+            MEM32(last + 4) = node;
+            MEM32(sentinel_ring) = node;
+            ++MEM32(body + 0x13C);
+        }
+    }
+    c.joints = count;
+
+    /* The world's constants and vectors. */
+    ws_vector(WS_WORLD + 0x8EC, 0);
+    ws_vector(WS_WORLD + 0x8F8, 1);
+    ws_vector(WS_WORLD + 0x8D0, 2);
+    ws_putf(WS_WORLD + 0x20724, (float)(n % 31) * 0.002f);
+    ws_putf(WS_WORLD + 0x20728, 1.0f / (0.01f + (float)(n % 7) * 0.003f));
+    ws_putf(WS_WORLD + 0x20738, 0.001f * (float)(n % 5));
+    MEM32(WS_WORLD + 0x2073c) = 0x3e4ccccdu;
+    MEM8(WS_WORLD + 0x20748) = (uint8_t)ws_below(8);
+    return c;
+}
+
 /* ---- the runner ---- */
 
 typedef struct { uint32_t address, size; } WsRange;
@@ -451,6 +634,7 @@ static unsigned ws_ranges(const WsCase *c, WsRange out[16])
     out[k++] = (WsRange){WS_BODIES, c->end - WS_BODIES + 0x180};
     out[k++] = (WsRange){WS_HEAP, WS_HEAP_STRIDE * WS_HEAP_BLOCKS};
     out[k++] = (WsRange){0x69d2fc, 0x18};
+    out[k++] = (WsRange){WS_GEOMETRY, WS_EXTRA_SIZE};
     return k;
 }
 
@@ -459,6 +643,7 @@ static void ws_enter(const WsCase *c, uint32_t step)
     g_cpu = (RecompCpu){.r_esp = c->entry, .fp_sp = RECOMP_X87_SLOTS / 2};
     g_ebp = 0x12340000u; g_ebx = 0x55667788u; g_esi = 0x98765432u; g_edi = 0x2468ace0u;
     g_eax = 0x1111u; g_ecx = 0x2222u; g_edx = 0x3333u;
+    g_fpu_cw = c->cw;
     MEM32(c->entry) = RECOMP_RETADDR;
     MEM32(c->entry + 4) = WS_WORLD;
     MEM32(c->entry + 8) = step;
@@ -483,7 +668,7 @@ static void ws_result(WsResult *r)
     memcpy(r->log, alloc_log, sizeof r->log);
 }
 
-static unsigned ws_big, ws_calls_total, ws_skips, ws_islands, ws_grown;
+static unsigned ws_big, ws_calls_total, ws_skips, ws_islands, ws_grown, ws_real_cases, ws_full_cases;
 
 static void ws_fail(int n, const char *what, uint32_t a, uint32_t b)
 {
@@ -491,40 +676,88 @@ static void ws_fail(int n, const char *what, uint32_t a, uint32_t b)
     exit(EXIT_FAILURE);
 }
 
-static void compare_worldstep(int n)
+/* The bytes of the regions in one buffer, in order. */
+static size_t ws_gather(unsigned char *buffer, const WsRange *ranges, unsigned count)
 {
-    static unsigned char saved[2 * 1024 * 1024];
-    static unsigned char expected[2 * 1024 * 1024];
-    WsRange ranges[16];
-    const WsCase c = ws_build(n);
-    const unsigned count = ws_ranges(&c, ranges);
-    const uint32_t step = ws_rand();
-    const uint32_t hook_mode = ws_hook_mode;
-
     size_t total = 0;
     for (unsigned i = 0; i < count; ++i) {
-        memcpy(saved + total, memory + ranges[i].address, ranges[i].size);
+        memcpy(buffer + total, memory + ranges[i].address, ranges[i].size);
         total += ranges[i].size;
     }
-    if (total > sizeof saved) abort();
+    return total;
+}
 
-    /* The lifted step. */
+static void ws_scatter(const unsigned char *buffer, const WsRange *ranges, unsigned count)
+{
+    size_t total = 0;
+    for (unsigned i = 0; i < count; ++i) {
+        memcpy(memory + ranges[i].address, buffer + total, ranges[i].size);
+        total += ranges[i].size;
+    }
+}
+
+static unsigned ws_gather_byte(const unsigned char *buffer, const WsRange *ranges, unsigned count, uint32_t address)
+{
+    size_t total = 0;
+    for (unsigned i = 0; i < count; ++i) {
+        if (address >= ranges[i].address && address - ranges[i].address < ranges[i].size)
+            return buffer[total + address - ranges[i].address];
+        total += ranges[i].size;
+    }
+    return 0;
+}
+
+static bool ws_dead_stack(const WsCase *c, uint32_t address)
+{
+    return address >= WS_STACK_LOW && address < c->entry;
+}
+
+/* The first difference, with the case's shape; WS_VERBOSE lists more. */
+static void ws_report(int n, const WsCase *c, uint32_t address, unsigned lift, unsigned adapter)
+{
+    fprintf(stderr, "world step case %d (%u bodies, %u joints, %s, hook %u): 0x%x: lift %02x, adapter %02x\n",
+            n, c->bodies, c->joints, c->real ? "real callees" : "stand-ins", ws_hook_mode, address, lift, adapter);
+    exit(EXIT_FAILURE);
+}
+
+static void compare_worldstep(int n)
+{
+    static unsigned char saved[2 * 1024 * 1024], expected[2 * 1024 * 1024];
+    static unsigned char *full_before, *full_after;
+    if (n == 0 && getenv("WS_REAL_MASK"))
+        ws_mask = (unsigned)strtoul(getenv("WS_REAL_MASK"), NULL, 0);
+    WsRange ranges[16];
+    const bool real = n % 4 == 3;
+    WsCase c = real ? ws_build_real(n) : ws_build(n);
+    if (real)
+        memset(memory + WS_STACK_TOP - WS_STACK_SNAPSHOT, 3, WS_STACK_SNAPSHOT);
+    const unsigned count = ws_ranges(&c, ranges);
+    const uint32_t step = ws_rand();
+    c.cw = (uint16_t)(((unsigned)n % 4) << 10);
+
+    /* A few cases replay the whole of the guest memory, to find what a callee
+     * writes or reads outside the regions (a body at address 0, say). */
+    const bool full = real ? n % 40 == 3 : n % 997 == 0;
+    if (full) {
+        if (!full_before) { full_before = malloc(sizeof memory); full_after = malloc(sizeof memory); }
+        memcpy(full_before, memory, sizeof memory);
+        ++ws_full_cases;
+    }
+    if (ws_gather(saved, ranges, count) > sizeof saved) abort();
+
     ws_enter(&c, step);
     g_recomp_skip_function = 0;
     sub_0056C850();
     WsResult lift;
     ws_result(&lift);
-    total = 0;
-    for (unsigned i = 0; i < count; ++i) {
-        memcpy(expected + total, memory + ranges[i].address, ranges[i].size);
-        total += ranges[i].size;
+    ws_gather(expected, ranges, count);
+    if (full) {
+        memcpy(full_after, memory, sizeof memory);
+        memcpy(memory, full_before, sizeof memory);
+    } else {
+        ws_scatter(saved, ranges, count);
     }
-    /* The adapter's, from the same state. */
-    total = 0;
-    for (unsigned i = 0; i < count; ++i) {
-        memcpy(memory + ranges[i].address, saved + total, ranges[i].size);
-        total += ranges[i].size;
-    }
+
     ws_enter(&c, step);
     g_recomp_skip_function = 0;
     __wrap_sub_0056C850();
@@ -545,31 +778,40 @@ static void compare_worldstep(int n)
     if (memcmp(adapter.log, lift.log, sizeof lift.log)) ws_fail(n, "allocator log", 0, 1);
     if (g_recomp_skip_function) ws_fail(n, "skip flag left set", 0, 1);
 
-    total = 0;
+    /* The regions; the dead stack below the entry is left out, the entry words are compared. */
+    size_t total = 0;
+    int shown = 0;
+    uint32_t first = 0;
     for (unsigned i = 0; i < count; ++i) {
-        const uint32_t start = ranges[i].address;
         for (uint32_t k = 0; k < ranges[i].size; ++k) {
-            /* The dead stack is below the entry; the entry words are compared. */
-            if (start == WS_STACK_TOP - WS_STACK_SNAPSHOT && start + k < c.entry)
+            const uint32_t address = ranges[i].address + k;
+            if (ws_dead_stack(&c, address) || expected[total + k] == memory[address])
                 continue;
-            if (expected[total + k] != memory[start + k]) {
-                fprintf(stderr, "world step case %d (%u bodies, %u joints, hook %u): 0x%x: lift %02x, adapter %02x\n",
-                        n, c.bodies, c.joints, hook_mode, start + k, expected[total + k], memory[start + k]);
-                exit(EXIT_FAILURE);
-            }
+            if (!shown++)
+                first = address;
+            if (getenv("WS_VERBOSE") && shown <= 40)
+                fprintf(stderr, "  0x%x: lift %02x adapter %02x\n", address, expected[total + k], memory[address]);
         }
         total += ranges[i].size;
     }
+    if (shown)
+        ws_report(n, &c, first, ws_gather_byte(expected, ranges, count, first), memory[first]);
+    if (full)
+        for (size_t address = 0; address < sizeof memory; ++address)
+            if (!ws_dead_stack(&c, (uint32_t)address) && full_after[address] != memory[address])
+                ws_report(n, &c, (uint32_t)address, full_after[address], memory[address]);
 
     for (size_t t = 0; t < sizeof targets / sizeof targets[0]; ++t)
         if (targets[t].adapter == __wrap_sub_0056C850)
             ++targets[t].checks;
+    ws_real_cases += real;
     ws_big += c.bodies >= 200;
     ws_calls_total += MEM32(WS_LOG + 4);
-    ws_skips += hook_mode == 1;
+    ws_skips += ws_hook_mode == 1;
     ws_islands += MEM32(WS_LOG + 8 + 4 * 4);
     ws_grown += adapter.calls;
     if (n == CASES - 1)
-        fprintf(stderr, "world step: %u cases with 200 or more bodies, %u stand-in calls, %u skipped steps, %u islands solved, %u allocations\n",
-                ws_big, ws_calls_total, ws_skips, ws_islands, ws_grown);
+        fprintf(stderr, "world step: %u cases with the real callees, %u with 200 or more bodies, %u stand-in calls, %u skipped steps, "
+                "%u islands solved by a stand-in, %u allocations, %u replays of the whole memory\n",
+                ws_real_cases, ws_big, ws_calls_total, ws_skips, ws_islands, ws_grown, ws_full_cases);
 }
