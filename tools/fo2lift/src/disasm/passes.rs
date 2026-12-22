@@ -1000,5 +1000,24 @@ mod tests {
         assert!(coverage.interior.contains(0x1002));
         assert!(!coverage.interior.contains(0x1006));
         assert_eq!(coverage.owner(0x1100), Some(0x1000));
+
+        coverage.claim(0x103e, 0x1044, 0x1000);
+        assert!(!coverage.interior.contains(0x103e));
+        assert!((0x103f..0x1044).all(|va| coverage.interior.contains(va)));
+        assert!(!coverage.interior.contains(0x1044));
+    }
+
+    #[test]
+    fn interior_probe_stops_at_prefixed_ret() {
+        let blob = b"\xf3\xc3\x90\xc3";
+        let sections = [section(0x1000, 0, blob.len(), true)];
+        let mut d = Disassembler::new(FileView::new(blob, 0, &sections), None).unwrap();
+        let mut visited = Vec::new();
+        d.walk_body(0x1000, &(0x1000..0x1004), |start, end| {
+            visited.push((start, end));
+            true
+        })
+        .unwrap();
+        assert_eq!(visited, [(0x1000, 0x1002)]);
     }
 }

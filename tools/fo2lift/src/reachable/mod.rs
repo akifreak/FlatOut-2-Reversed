@@ -152,9 +152,10 @@ fn filter(exe: &Path, module: &Path, catalog: &Path, output: &Path) -> Result<()
     let base = meta.image_base;
     let mapped = image.mapped_view()?;
     let name = module
-        .to_str()
+        .file_name()
+        .and_then(std::ffi::OsStr::to_str)
         .ok_or("module filename must be UTF-8")?
-        .rsplit(['/', '\\'])
+        .rsplit('\\')
         .next()
         .unwrap_or("")
         .to_lowercase();

@@ -10,7 +10,7 @@
 - `catalog --window-trace PATH` writes the frozen JSONL format. The order of
   integer sets matters only in the switch recursion and weak-body probe
   worklists; those reproduce the pinned oracle's CPython 3.14 slot order.
-- Locked build, tests (47 passed, two ignored PE image checks), and clippy
+- Locked build, tests (48 passed, two ignored PE image checks), and clippy
   with `-D warnings` passed in a private integration directory against R1a/R1c
   from main and the R1b PE implementation (`3d478aa`). On a synthetic
   PE32 executable and DLL with relocations, an export, switch tables and
