@@ -14,6 +14,7 @@ const COMMANDS: &[(&str, Command)] = &[
     ("jump-table-seeds", fo2lift::jumptable::run),
     ("prepare-module", fo2lift::prepare::run),
     ("reachable-filter", fo2lift::reachable::run),
+    ("lw", fo2lift::lw::run),
 ];
 
 fn version(args: &[OsString]) -> CommandResult {

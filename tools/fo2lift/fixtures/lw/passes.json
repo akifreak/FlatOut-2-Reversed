@@ -1,0 +1,50 @@
+[
+  {
+    "pass": 0,
+    "known": 3,
+    "changed": 3,
+    "sha256": "8c1e23f0d6e08a2543bd6222e32ae38a1336a974bbdd948ba150c8cf147a645e"
+  },
+  {
+    "pass": 1,
+    "known": 5,
+    "changed": 3,
+    "sha256": "c61d41a18c0a96a5e24bfaa1be951246b6c62b7a00dc39b054909d4436903051"
+  },
+  {
+    "pass": 2,
+    "known": 5,
+    "changed": 3,
+    "sha256": "5840cb534c573950c9bbe8308030619d414738cdda2609fbdc3c2ddf0ecc0050"
+  },
+  {
+    "pass": 3,
+    "known": 5,
+    "changed": 3,
+    "sha256": "4f51a584cd1386981ab94e40516d6a78b365dac2bc2a10341edd5c337f8557bb"
+  },
+  {
+    "pass": 4,
+    "known": 5,
+    "changed": 3,
+    "sha256": "8e8363d68d3967e580d62f2b3eb2912464f73cdf688b93ebe6b99e6756f65090"
+  },
+  {
+    "pass": 5,
+    "known": 5,
+    "changed": 3,
+    "sha256": "0cea0ca935ebc78a11ee20d27f497839dcf9e584d85cff42cf0bbd59a27d1130"
+  },
+  {
+    "pass": 6,
+    "known": 5,
+    "changed": 3,
+    "sha256": "35eca326826178fe34c06d838c3aaec0ed4d97b3701a984a107a6ce8e1238b22"
+  },
+  {
+    "pass": 7,
+    "known": 5,
+    "changed": 0,
+    "sha256": "35eca326826178fe34c06d838c3aaec0ed4d97b3701a984a107a6ce8e1238b22"
+  }
+]
