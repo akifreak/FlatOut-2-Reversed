@@ -1,0 +1,332 @@
+{
+ "generator": {
+  "python": "3.14.10",
+  "capstone": "5.0.7"
+ },
+ "address": [
+  {
+   "text": "0",
+   "value": 0
+  },
+  {
+   "text": "1",
+   "value": 1
+  },
+  {
+   "text": "10",
+   "value": 10
+  },
+  {
+   "text": "0x0",
+   "value": 0
+  },
+  {
+   "text": "0x401000",
+   "value": 4198400
+  },
+  {
+   "text": "0X401000",
+   "value": 4198400
+  },
+  {
+   "text": "0xFFFFFFFF",
+   "value": 4294967295
+  },
+  {
+   "text": "0x100000000",
+   "value": null
+  },
+  {
+   "text": "4294967295",
+   "value": 4294967295
+  },
+  {
+   "text": "4294967296",
+   "value": null
+  },
+  {
+   "text": "-1",
+   "value": null
+  },
+  {
+   "text": "-0",
+   "value": 0
+  },
+  {
+   "text": "+5",
+   "value": 5
+  },
+  {
+   "text": "+0x10",
+   "value": 16
+  },
+  {
+   "text": "-0x10",
+   "value": null
+  },
+  {
+   "text": "0o777",
+   "value": 511
+  },
+  {
+   "text": "0O17",
+   "value": 15
+  },
+  {
+   "text": "0b1010",
+   "value": 10
+  },
+  {
+   "text": "0B11",
+   "value": 3
+  },
+  {
+   "text": "0b",
+   "value": null
+  },
+  {
+   "text": "0x",
+   "value": null
+  },
+  {
+   "text": "0o",
+   "value": null
+  },
+  {
+   "text": "0_0",
+   "value": 0
+  },
+  {
+   "text": "00",
+   "value": 0
+  },
+  {
+   "text": "000",
+   "value": 0
+  },
+  {
+   "text": "010",
+   "value": null
+  },
+  {
+   "text": "0_7",
+   "value": null
+  },
+  {
+   "text": "1_000",
+   "value": 1000
+  },
+  {
+   "text": "1__0",
+   "value": null
+  },
+  {
+   "text": "_1",
+   "value": null
+  },
+  {
+   "text": "1_",
+   "value": null
+  },
+  {
+   "text": "0x_ff",
+   "value": 255
+  },
+  {
+   "text": "0x__ff",
+   "value": null
+  },
+  {
+   "text": "0xf_f",
+   "value": 255
+  },
+  {
+   "text": "0xf__f",
+   "value": null
+  },
+  {
+   "text": "0xff_",
+   "value": null
+  },
+  {
+   "text": "0b_1",
+   "value": 1
+  },
+  {
+   "text": "0o_7",
+   "value": 7
+  },
+  {
+   "text": " 5",
+   "value": 5
+  },
+  {
+   "text": "5 ",
+   "value": 5
+  },
+  {
+   "text": "\t5\n",
+   "value": 5
+  },
+  {
+   "text": " 0x10 ",
+   "value": 16
+  },
+  {
+   "text": "5 5",
+   "value": null
+  },
+  {
+   "text": "",
+   "value": null
+  },
+  {
+   "text": " ",
+   "value": null
+  },
+  {
+   "text": "-",
+   "value": null
+  },
+  {
+   "text": "+",
+   "value": null
+  },
+  {
+   "text": "--5",
+   "value": null
+  },
+  {
+   "text": "+-5",
+   "value": null
+  },
+  {
+   "text": "0x-5",
+   "value": null
+  },
+  {
+   "text": "0xg",
+   "value": null
+  },
+  {
+   "text": "0b2",
+   "value": null
+  },
+  {
+   "text": "0o8",
+   "value": null
+  },
+  {
+   "text": "12ab",
+   "value": null
+  },
+  {
+   "text": "1.0",
+   "value": null
+  },
+  {
+   "text": "1e3",
+   "value": null
+  },
+  {
+   "text": "\u0661\u0662\u0663",
+   "value": null
+  },
+  {
+   "text": "0x\uff11\uff12",
+   "value": null
+  },
+  {
+   "text": "\u0663",
+   "value": null
+  },
+  {
+   "text": "1\u00a0",
+   "value": null
+  },
+  {
+   "text": "0x1F",
+   "value": 31
+  },
+  {
+   "text": "0x1f",
+   "value": 31
+  },
+  {
+   "text": "0xAbCdEf",
+   "value": 11259375
+  },
+  {
+   "text": "0x7fffffff",
+   "value": 2147483647
+  },
+  {
+   "text": "0x80000000",
+   "value": 2147483648
+  },
+  {
+   "text": "2147483648",
+   "value": 2147483648
+  },
+  {
+   "text": "-2147483648",
+   "value": null
+  },
+  {
+   "text": "99999999999999999999999999999",
+   "value": null
+  },
+  {
+   "text": "0xFFFFFFFFFFFFFFFFFFFF",
+   "value": null
+  },
+  {
+   "text": "0x00000010",
+   "value": 16
+  },
+  {
+   "text": "0b11111111111111111111111111111111",
+   "value": 4294967295
+  },
+  {
+   "text": "0b100000000000000000000000000000000",
+   "value": null
+  },
+  {
+   "text": "00x10",
+   "value": null
+  },
+  {
+   "text": "0 x10",
+   "value": null
+  },
+  {
+   "text": "0xz",
+   "value": null
+  },
+  {
+   "text": "0x 10",
+   "value": null
+  },
+  {
+   "text": "1_0_0",
+   "value": 100
+  },
+  {
+   "text": "0b1_0",
+   "value": 2
+  },
+  {
+   "text": "0o1_7",
+   "value": 15
+  },
+  {
+   "text": "0_x10",
+   "value": null
+  },
+  {
+   "text": "\u0660",
+   "value": null
+  }
+ ]
+}

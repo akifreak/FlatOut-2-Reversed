@@ -1,0 +1,4944 @@
+{
+ "generator": {
+  "python": "3.14.10",
+  "capstone": "5.0.7"
+ },
+ "numbers": [
+  {
+   "v": "0",
+   "X": "0",
+   "X8": "00000000",
+   "X3": "000",
+   "d": "0",
+   "x": "0",
+   "patch": "0"
+  },
+  {
+   "v": "1",
+   "X": "1",
+   "X8": "00000001",
+   "X3": "001",
+   "d": "1",
+   "x": "1",
+   "patch": "1"
+  },
+  {
+   "v": "9",
+   "X": "9",
+   "X8": "00000009",
+   "X3": "009",
+   "d": "9",
+   "x": "9",
+   "patch": "9"
+  },
+  {
+   "v": "10",
+   "X": "A",
+   "X8": "0000000A",
+   "X3": "00A",
+   "d": "10",
+   "x": "a",
+   "patch": "10"
+  },
+  {
+   "v": "15",
+   "X": "F",
+   "X8": "0000000F",
+   "X3": "00F",
+   "d": "15",
+   "x": "f",
+   "patch": "15"
+  },
+  {
+   "v": "16",
+   "X": "10",
+   "X8": "00000010",
+   "X3": "010",
+   "d": "16",
+   "x": "10",
+   "patch": "16"
+  },
+  {
+   "v": "255",
+   "X": "FF",
+   "X8": "000000FF",
+   "X3": "0FF",
+   "d": "255",
+   "x": "ff",
+   "patch": "255"
+  },
+  {
+   "v": "256",
+   "X": "100",
+   "X8": "00000100",
+   "X3": "100",
+   "d": "256",
+   "x": "100",
+   "patch": "256"
+  },
+  {
+   "v": "65535",
+   "X": "FFFF",
+   "X8": "0000FFFF",
+   "X3": "FFFF",
+   "d": "65535",
+   "x": "ffff",
+   "patch": "65535"
+  },
+  {
+   "v": "65536",
+   "X": "10000",
+   "X8": "00010000",
+   "X3": "10000",
+   "d": "65536",
+   "x": "10000",
+   "patch": "0x00010000u"
+  },
+  {
+   "v": "65537",
+   "X": "10001",
+   "X8": "00010001",
+   "X3": "10001",
+   "d": "65537",
+   "x": "10001",
+   "patch": "0x00010001u"
+  },
+  {
+   "v": "4294967295",
+   "X": "FFFFFFFF",
+   "X8": "FFFFFFFF",
+   "X3": "FFFFFFFF",
+   "d": "4294967295",
+   "x": "ffffffff",
+   "patch": "0xFFFFFFFFu"
+  },
+  {
+   "v": "4294967296",
+   "X": "100000000",
+   "X8": "100000000",
+   "X3": "100000000",
+   "d": "4294967296",
+   "x": "100000000",
+   "patch": "0x100000000u"
+  },
+  {
+   "v": "9223372036854775808",
+   "X": "8000000000000000",
+   "X8": "8000000000000000",
+   "X3": "8000000000000000",
+   "d": "9223372036854775808",
+   "x": "8000000000000000",
+   "patch": "0x8000000000000000u"
+  },
+  {
+   "v": "18446744073709551621",
+   "X": "10000000000000005",
+   "X8": "10000000000000005",
+   "X3": "10000000000000005",
+   "d": "18446744073709551621",
+   "x": "10000000000000005",
+   "patch": "0x10000000000000005u"
+  },
+  {
+   "v": "1267650600228229401496703205376",
+   "X": "10000000000000000000000000",
+   "X8": "10000000000000000000000000",
+   "X3": "10000000000000000000000000",
+   "d": "1267650600228229401496703205376",
+   "x": "10000000000000000000000000",
+   "patch": "0x10000000000000000000000000u"
+  },
+  {
+   "v": "170141183460469231731687303715884105727",
+   "X": "7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
+   "X8": "7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
+   "X3": "7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
+   "d": "170141183460469231731687303715884105727",
+   "x": "7fffffffffffffffffffffffffffffff",
+   "patch": "0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFu"
+  },
+  {
+   "v": "-1",
+   "X": "-1",
+   "X8": "-0000001",
+   "X3": "-01",
+   "d": "-1",
+   "x": "-1",
+   "patch": "-1"
+  },
+  {
+   "v": "-9",
+   "X": "-9",
+   "X8": "-0000009",
+   "X3": "-09",
+   "d": "-9",
+   "x": "-9",
+   "patch": "-9"
+  },
+  {
+   "v": "-10",
+   "X": "-A",
+   "X8": "-000000A",
+   "X3": "-0A",
+   "d": "-10",
+   "x": "-a",
+   "patch": "-10"
+  },
+  {
+   "v": "-255",
+   "X": "-FF",
+   "X8": "-00000FF",
+   "X3": "-FF",
+   "d": "-255",
+   "x": "-ff",
+   "patch": "-255"
+  },
+  {
+   "v": "-256",
+   "X": "-100",
+   "X8": "-0000100",
+   "X3": "-100",
+   "d": "-256",
+   "x": "-100",
+   "patch": "-256"
+  },
+  {
+   "v": "-65535",
+   "X": "-FFFF",
+   "X8": "-000FFFF",
+   "X3": "-FFFF",
+   "d": "-65535",
+   "x": "-ffff",
+   "patch": "-65535"
+  },
+  {
+   "v": "-65536",
+   "X": "-10000",
+   "X8": "-0010000",
+   "X3": "-10000",
+   "d": "-65536",
+   "x": "-10000",
+   "patch": "-65536"
+  },
+  {
+   "v": "-65537",
+   "X": "-10001",
+   "X8": "-0010001",
+   "X3": "-10001",
+   "d": "-65537",
+   "x": "-10001",
+   "patch": "-65537"
+  },
+  {
+   "v": "-4294967295",
+   "X": "-FFFFFFFF",
+   "X8": "-FFFFFFFF",
+   "X3": "-FFFFFFFF",
+   "d": "-4294967295",
+   "x": "-ffffffff",
+   "patch": "-4294967295"
+  },
+  {
+   "v": "-9223372036854775808",
+   "X": "-8000000000000000",
+   "X8": "-8000000000000000",
+   "X3": "-8000000000000000",
+   "d": "-9223372036854775808",
+   "x": "-8000000000000000",
+   "patch": "-9223372036854775808"
+  },
+  {
+   "v": "-1267650600228229401496703205376",
+   "X": "-10000000000000000000000000",
+   "X8": "-10000000000000000000000000",
+   "X3": "-10000000000000000000000000",
+   "d": "-1267650600228229401496703205376",
+   "x": "-10000000000000000000000000",
+   "patch": "-1267650600228229401496703205376"
+  },
+  {
+   "v": "-170141183460469231731687303715884105727",
+   "X": "-7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
+   "X8": "-7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
+   "X3": "-7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
+   "d": "-170141183460469231731687303715884105727",
+   "x": "-7fffffffffffffffffffffffffffffff",
+   "patch": "-170141183460469231731687303715884105727"
+  },
+  {
+   "v": "-170141183460469231731687303715884105728",
+   "X": "-80000000000000000000000000000000",
+   "X8": "-80000000000000000000000000000000",
+   "X3": "-80000000000000000000000000000000",
+   "d": "-170141183460469231731687303715884105728",
+   "x": "-80000000000000000000000000000000",
+   "patch": "-170141183460469231731687303715884105728"
+  },
+  {
+   "v": "74543907288",
+   "X": "115B29C1D8",
+   "X8": "115B29C1D8",
+   "X3": "115B29C1D8",
+   "d": "74543907288",
+   "x": "115b29c1d8",
+   "patch": "0x115B29C1D8u"
+  },
+  {
+   "v": "1092773265516",
+   "X": "FE6E5CC06C",
+   "X8": "FE6E5CC06C",
+   "X3": "FE6E5CC06C",
+   "d": "1092773265516",
+   "x": "fe6e5cc06c",
+   "patch": "0xFE6E5CC06Cu"
+  },
+  {
+   "v": "-113578285768",
+   "X": "-1A71CB1AC8",
+   "X8": "-1A71CB1AC8",
+   "X3": "-1A71CB1AC8",
+   "d": "-113578285768",
+   "x": "-1a71cb1ac8",
+   "patch": "-113578285768"
+  },
+  {
+   "v": "780978335534",
+   "X": "B5D5EFAF2E",
+   "X8": "B5D5EFAF2E",
+   "X3": "B5D5EFAF2E",
+   "d": "780978335534",
+   "x": "b5d5efaf2e",
+   "patch": "0xB5D5EFAF2Eu"
+  },
+  {
+   "v": "-763912581643",
+   "X": "-B1DCBCF20B",
+   "X8": "-B1DCBCF20B",
+   "X3": "-B1DCBCF20B",
+   "d": "-763912581643",
+   "x": "-b1dcbcf20b",
+   "patch": "-763912581643"
+  },
+  {
+   "v": "-45442111570",
+   "X": "-A948F9852",
+   "X8": "-A948F9852",
+   "X3": "-A948F9852",
+   "d": "-45442111570",
+   "x": "-a948f9852",
+   "patch": "-45442111570"
+  },
+  {
+   "v": "-1022282217114",
+   "X": "-EE04C4B69A",
+   "X8": "-EE04C4B69A",
+   "X3": "-EE04C4B69A",
+   "d": "-1022282217114",
+   "x": "-ee04c4b69a",
+   "patch": "-1022282217114"
+  },
+  {
+   "v": "-612140360817",
+   "X": "-8E8668A471",
+   "X8": "-8E8668A471",
+   "X3": "-8E8668A471",
+   "d": "-612140360817",
+   "x": "-8e8668a471",
+   "patch": "-612140360817"
+  },
+  {
+   "v": "-278796531485",
+   "X": "-40E991771D",
+   "X8": "-40E991771D",
+   "X3": "-40E991771D",
+   "d": "-278796531485",
+   "x": "-40e991771d",
+   "patch": "-278796531485"
+  },
+  {
+   "v": "69154653490",
+   "X": "1019F04532",
+   "X8": "1019F04532",
+   "X3": "1019F04532",
+   "d": "69154653490",
+   "x": "1019f04532",
+   "patch": "0x1019F04532u"
+  },
+  {
+   "v": "-766670760740",
+   "X": "-B281236B24",
+   "X8": "-B281236B24",
+   "X3": "-B281236B24",
+   "d": "-766670760740",
+   "x": "-b281236b24",
+   "patch": "-766670760740"
+  },
+  {
+   "v": "537686651436",
+   "X": "7D309F322C",
+   "X8": "7D309F322C",
+   "X3": "7D309F322C",
+   "d": "537686651436",
+   "x": "7d309f322c",
+   "patch": "0x7D309F322Cu"
+  },
+  {
+   "v": "246695886936",
+   "X": "3970388058",
+   "X8": "3970388058",
+   "X3": "3970388058",
+   "d": "246695886936",
+   "x": "3970388058",
+   "patch": "0x3970388058u"
+  },
+  {
+   "v": "89876010764",
+   "X": "14ED07170C",
+   "X8": "14ED07170C",
+   "X3": "14ED07170C",
+   "d": "89876010764",
+   "x": "14ed07170c",
+   "patch": "0x14ED07170Cu"
+  },
+  {
+   "v": "835010819962",
+   "X": "C26A85F77A",
+   "X8": "C26A85F77A",
+   "X3": "C26A85F77A",
+   "d": "835010819962",
+   "x": "c26a85f77a",
+   "patch": "0xC26A85F77Au"
+  },
+  {
+   "v": "-1072972874106",
+   "X": "-F9D22AC17A",
+   "X8": "-F9D22AC17A",
+   "X3": "-F9D22AC17A",
+   "d": "-1072972874106",
+   "x": "-f9d22ac17a",
+   "patch": "-1072972874106"
+  },
+  {
+   "v": "-996482518534",
+   "X": "-E802FC8E06",
+   "X8": "-E802FC8E06",
+   "X3": "-E802FC8E06",
+   "d": "-996482518534",
+   "x": "-e802fc8e06",
+   "patch": "-996482518534"
+  },
+  {
+   "v": "-208186828905",
+   "X": "-3078E6E869",
+   "X8": "-3078E6E869",
+   "X3": "-3078E6E869",
+   "d": "-208186828905",
+   "x": "-3078e6e869",
+   "patch": "-208186828905"
+  },
+  {
+   "v": "-103378701322",
+   "X": "-1811D9CC0A",
+   "X8": "-1811D9CC0A",
+   "X3": "-1811D9CC0A",
+   "d": "-103378701322",
+   "x": "-1811d9cc0a",
+   "patch": "-103378701322"
+  },
+  {
+   "v": "-762592446510",
+   "X": "-B18E0D482E",
+   "X8": "-B18E0D482E",
+   "X3": "-B18E0D482E",
+   "d": "-762592446510",
+   "x": "-b18e0d482e",
+   "patch": "-762592446510"
+  },
+  {
+   "v": "825384007928",
+   "X": "C02CB878F8",
+   "X8": "C02CB878F8",
+   "X3": "C02CB878F8",
+   "d": "825384007928",
+   "x": "c02cb878f8",
+   "patch": "0xC02CB878F8u"
+  },
+  {
+   "v": "-46359969960",
+   "X": "-ACB4500A8",
+   "X8": "-ACB4500A8",
+   "X3": "-ACB4500A8",
+   "d": "-46359969960",
+   "x": "-acb4500a8",
+   "patch": "-46359969960"
+  },
+  {
+   "v": "-646387104286",
+   "X": "-967FAC7A1E",
+   "X8": "-967FAC7A1E",
+   "X3": "-967FAC7A1E",
+   "d": "-646387104286",
+   "x": "-967fac7a1e",
+   "patch": "-646387104286"
+  },
+  {
+   "v": "393182337965",
+   "X": "5B8B7E5BAD",
+   "X8": "5B8B7E5BAD",
+   "X3": "5B8B7E5BAD",
+   "d": "393182337965",
+   "x": "5b8b7e5bad",
+   "patch": "0x5B8B7E5BADu"
+  },
+  {
+   "v": "-1021073497020",
+   "X": "-EDBCB91BBC",
+   "X8": "-EDBCB91BBC",
+   "X3": "-EDBCB91BBC",
+   "d": "-1021073497020",
+   "x": "-edbcb91bbc",
+   "patch": "-1021073497020"
+  },
+  {
+   "v": "-49321677402",
+   "X": "-B7BCD125A",
+   "X8": "-B7BCD125A",
+   "X3": "-B7BCD125A",
+   "d": "-49321677402",
+   "x": "-b7bcd125a",
+   "patch": "-49321677402"
+  },
+  {
+   "v": "667429908327",
+   "X": "9B65EC2F67",
+   "X8": "9B65EC2F67",
+   "X3": "9B65EC2F67",
+   "d": "667429908327",
+   "x": "9b65ec2f67",
+   "patch": "0x9B65EC2F67u"
+  },
+  {
+   "v": "83766250667",
+   "X": "1380DB8CAB",
+   "X8": "1380DB8CAB",
+   "X3": "1380DB8CAB",
+   "d": "83766250667",
+   "x": "1380db8cab",
+   "patch": "0x1380DB8CABu"
+  },
+  {
+   "v": "95816836871",
+   "X": "164F20E707",
+   "X8": "164F20E707",
+   "X3": "164F20E707",
+   "d": "95816836871",
+   "x": "164f20e707",
+   "patch": "0x164F20E707u"
+  },
+  {
+   "v": "-110577333711",
+   "X": "-19BEEC35CF",
+   "X8": "-19BEEC35CF",
+   "X3": "-19BEEC35CF",
+   "d": "-110577333711",
+   "x": "-19beec35cf",
+   "patch": "-110577333711"
+  },
+  {
+   "v": "1196267801",
+   "X": "474D9919",
+   "X8": "474D9919",
+   "X3": "474D9919",
+   "d": "1196267801",
+   "x": "474d9919",
+   "patch": "0x474D9919u"
+  },
+  {
+   "v": "3035922735",
+   "X": "B4F4812F",
+   "X8": "B4F4812F",
+   "X3": "B4F4812F",
+   "d": "3035922735",
+   "x": "b4f4812f",
+   "patch": "0xB4F4812Fu"
+  },
+  {
+   "v": "4090786560",
+   "X": "F3D47300",
+   "X8": "F3D47300",
+   "X3": "F3D47300",
+   "d": "4090786560",
+   "x": "f3d47300",
+   "patch": "0xF3D47300u"
+  },
+  {
+   "v": "3939952464",
+   "X": "EAD6E750",
+   "X8": "EAD6E750",
+   "X3": "EAD6E750",
+   "d": "3939952464",
+   "x": "ead6e750",
+   "patch": "0xEAD6E750u"
+  },
+  {
+   "v": "3996549124",
+   "X": "EE368004",
+   "X8": "EE368004",
+   "X3": "EE368004",
+   "d": "3996549124",
+   "x": "ee368004",
+   "patch": "0xEE368004u"
+  },
+  {
+   "v": "1299504198",
+   "X": "4D74DC46",
+   "X8": "4D74DC46",
+   "X3": "4D74DC46",
+   "d": "1299504198",
+   "x": "4d74dc46",
+   "patch": "0x4D74DC46u"
+  },
+  {
+   "v": "4204752561",
+   "X": "FA9F6EB1",
+   "X8": "FA9F6EB1",
+   "X3": "FA9F6EB1",
+   "d": "4204752561",
+   "x": "fa9f6eb1",
+   "patch": "0xFA9F6EB1u"
+  },
+  {
+   "v": "3789053845",
+   "X": "E1D85F95",
+   "X8": "E1D85F95",
+   "X3": "E1D85F95",
+   "d": "3789053845",
+   "x": "e1d85f95",
+   "patch": "0xE1D85F95u"
+  },
+  {
+   "v": "3730712444",
+   "X": "DE5E277C",
+   "X8": "DE5E277C",
+   "X3": "DE5E277C",
+   "d": "3730712444",
+   "x": "de5e277c",
+   "patch": "0xDE5E277Cu"
+  },
+  {
+   "v": "1790097343",
+   "X": "6AB2B7BF",
+   "X8": "6AB2B7BF",
+   "X3": "6AB2B7BF",
+   "d": "1790097343",
+   "x": "6ab2b7bf",
+   "patch": "0x6AB2B7BFu"
+  },
+  {
+   "v": "478449515",
+   "X": "1C848F6B",
+   "X8": "1C848F6B",
+   "X3": "1C848F6B",
+   "d": "478449515",
+   "x": "1c848f6b",
+   "patch": "0x1C848F6Bu"
+  },
+  {
+   "v": "697760779",
+   "X": "2996FC0B",
+   "X8": "2996FC0B",
+   "X3": "2996FC0B",
+   "d": "697760779",
+   "x": "2996fc0b",
+   "patch": "0x2996FC0Bu"
+  },
+  {
+   "v": "1464344338",
+   "X": "57481F12",
+   "X8": "57481F12",
+   "X3": "57481F12",
+   "d": "1464344338",
+   "x": "57481f12",
+   "patch": "0x57481F12u"
+  },
+  {
+   "v": "2550512318",
+   "X": "9805BABE",
+   "X8": "9805BABE",
+   "X3": "9805BABE",
+   "d": "2550512318",
+   "x": "9805babe",
+   "patch": "0x9805BABEu"
+  },
+  {
+   "v": "2726917107",
+   "X": "A28973F3",
+   "X8": "A28973F3",
+   "X3": "A28973F3",
+   "d": "2726917107",
+   "x": "a28973f3",
+   "patch": "0xA28973F3u"
+  },
+  {
+   "v": "1005618280",
+   "X": "3BF08468",
+   "X8": "3BF08468",
+   "X3": "3BF08468",
+   "d": "1005618280",
+   "x": "3bf08468",
+   "patch": "0x3BF08468u"
+  },
+  {
+   "v": "1784214485",
+   "X": "6A58F3D5",
+   "X8": "6A58F3D5",
+   "X3": "6A58F3D5",
+   "d": "1784214485",
+   "x": "6a58f3d5",
+   "patch": "0x6A58F3D5u"
+  },
+  {
+   "v": "3614806789",
+   "X": "D7759305",
+   "X8": "D7759305",
+   "X3": "D7759305",
+   "d": "3614806789",
+   "x": "d7759305",
+   "patch": "0xD7759305u"
+  },
+  {
+   "v": "700595262",
+   "X": "29C23C3E",
+   "X8": "29C23C3E",
+   "X3": "29C23C3E",
+   "d": "700595262",
+   "x": "29c23c3e",
+   "patch": "0x29C23C3Eu"
+  },
+  {
+   "v": "1990467521",
+   "X": "76A41FC1",
+   "X8": "76A41FC1",
+   "X3": "76A41FC1",
+   "d": "1990467521",
+   "x": "76a41fc1",
+   "patch": "0x76A41FC1u"
+  }
+ ],
+ "fmt_read": [
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 19,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "eax"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 22,
+    "size": 1
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "ecx"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 24,
+    "size": 2
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "edx"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 21,
+    "size": 1
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "ebx"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 30,
+    "size": 2
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "esp"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 20,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "ebp"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 29,
+    "size": 2
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "esi"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 23,
+    "size": 1
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "edi"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 3,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "LO16(eax)"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 12,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "LO16(ecx)"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 18,
+    "size": 1
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "LO16(edx)"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 8,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "LO16(ebx)"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 47,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "LO16(esp)"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 6,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "LO16(ebp)"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 45,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "LO16(esi)"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 14,
+    "size": 1
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "LO16(edi)"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 2,
+    "size": 1
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "LO8(eax)"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 10,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "LO8(ecx)"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 16,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "LO8(edx)"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 5,
+    "size": 1
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "LO8(ebx)"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 1,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "HI8(eax)"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 9,
+    "size": 2
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "HI8(ecx)"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 13,
+    "size": 2
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "HI8(edx)"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 4,
+    "size": 1
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "HI8(ebx)"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 32,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "_seg_fs"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 33,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "_seg_gs"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 11,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "_seg_cs"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 17,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "_seg_ds"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 28,
+    "size": 2
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "_seg_es"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 49,
+    "size": 2
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "_seg_ss"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 114,
+    "size": 1
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "_st[0]"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 98,
+    "size": 1
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0 /* unknown reg 98 */"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 25,
+    "size": 2
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0 /* unknown reg 25 */"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 26,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0 /* unknown reg 26 */"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 35,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0 /* unknown reg 35 */"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 115,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "_st[1]"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 116,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "_st[2]"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 117,
+    "size": 1
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "_st[3]"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 118,
+    "size": 1
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "_st[4]"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 119,
+    "size": 2
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "_st[5]"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 120,
+    "size": 1
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "_st[6]"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 121,
+    "size": 2
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "_st[7]"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 0,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0 /* unknown reg 0 */"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 200,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0 /* unknown reg 200 */"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 255,
+    "size": 2
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0 /* unknown reg 255 */"
+  },
+  {
+   "op": {
+    "kind": "reg",
+    "reg": 65535,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0 /* unknown reg 65535 */"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 0,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 0,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 0,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 0,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 0,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     0,
+     4096
+    ]
+   ],
+   "expected": "0"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 0,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     0,
+     0
+    ]
+   ],
+   "expected": "0"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 0,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     0,
+     5
+    ]
+   ],
+   "expected": "0"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 1,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "1"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 1,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 1,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "1"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 1,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "1"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 1,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     1,
+     4097
+    ]
+   ],
+   "expected": "1"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 1,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     1,
+     0
+    ]
+   ],
+   "expected": "1"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 1,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     1,
+     5
+    ]
+   ],
+   "expected": "1"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 9,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "9"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 9,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 9,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "9"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 9,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "9"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 9,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     9,
+     4105
+    ]
+   ],
+   "expected": "9"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 9,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     9,
+     0
+    ]
+   ],
+   "expected": "9"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 9,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     9,
+     5
+    ]
+   ],
+   "expected": "9"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 10,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0xAu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 10,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 10,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0xAu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 10,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0xAu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 10,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     10,
+     4106
+    ]
+   ],
+   "expected": "0xAu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 10,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     10,
+     0
+    ]
+   ],
+   "expected": "0xAu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 10,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     10,
+     5
+    ]
+   ],
+   "expected": "0xAu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 15,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0xFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 15,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 15,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0xFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 15,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0xFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 15,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     15,
+     4111
+    ]
+   ],
+   "expected": "0xFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 15,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     15,
+     0
+    ]
+   ],
+   "expected": "0xFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 15,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     15,
+     5
+    ]
+   ],
+   "expected": "0xFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 255,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0xFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 255,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 255,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0xFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 255,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0xFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 255,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     255,
+     4351
+    ]
+   ],
+   "expected": "0xFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 255,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     255,
+     0
+    ]
+   ],
+   "expected": "0xFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 255,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     255,
+     5
+    ]
+   ],
+   "expected": "0xFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 65535,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0xFFFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 65535,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 65535,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0xFFFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 65535,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0xFFFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 65535,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     65535,
+     69631
+    ]
+   ],
+   "expected": "0xFFFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 65535,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     65535,
+     0
+    ]
+   ],
+   "expected": "0xFFFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 65535,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     65535,
+     5
+    ]
+   ],
+   "expected": "0xFFFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 65536,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0x00010000u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 65536,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 65536,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0x00010000u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 65536,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0x00010000u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 65536,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     65536,
+     69632
+    ]
+   ],
+   "expected": "0x00011000u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 65536,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     65536,
+     0
+    ]
+   ],
+   "expected": "0x00010000u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 65536,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     65536,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4198400,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0x00401000u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4198400,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4198400,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0x00401000u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4198400,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0x00401000u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4198400,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4198400,
+     4202496
+    ]
+   ],
+   "expected": "0x00402000u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4198400,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4198400,
+     0
+    ]
+   ],
+   "expected": "0x00401000u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4198400,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4198400,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 2147483647,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0x7FFFFFFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 2147483647,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 2147483647,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0x7FFFFFFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 2147483647,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0x7FFFFFFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 2147483647,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     2147483647,
+     2147487743
+    ]
+   ],
+   "expected": "0x80000FFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 2147483647,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     2147483647,
+     0
+    ]
+   ],
+   "expected": "0x7FFFFFFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 2147483647,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     2147483647,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 2147483648,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0x80000000u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 2147483648,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 2147483648,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0x80000000u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 2147483648,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0x80000000u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 2147483648,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     2147483648,
+     2147487744
+    ]
+   ],
+   "expected": "0x80001000u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 2147483648,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     2147483648,
+     0
+    ]
+   ],
+   "expected": "0x80000000u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 2147483648,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     2147483648,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4294967295,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0xFFFFFFFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4294967295,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4294967295,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0xFFFFFFFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4294967295,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0xFFFFFFFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4294967295,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4294967295,
+     4095
+    ]
+   ],
+   "expected": "0xFFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4294967295,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4294967295,
+     0
+    ]
+   ],
+   "expected": "0xFFFFFFFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4294967295,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4294967295,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -1,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0xFFFFFFFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -1,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -1,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0xFFFFFFFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -1,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0xFFFFFFFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -1,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4294967295,
+     4095
+    ]
+   ],
+   "expected": "0xFFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -1,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4294967295,
+     0
+    ]
+   ],
+   "expected": "0xFFFFFFFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -1,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4294967295,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -10,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0xFFFFFFF6u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -10,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -10,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0xFFFFFFF6u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -10,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0xFFFFFFF6u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -10,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4294967286,
+     4086
+    ]
+   ],
+   "expected": "0xFF6u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -10,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4294967286,
+     0
+    ]
+   ],
+   "expected": "0xFFFFFFF6u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -10,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4294967286,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -65536,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0xFFFF0000u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -65536,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -65536,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0xFFFF0000u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -65536,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0xFFFF0000u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -65536,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4294901760,
+     4294905856
+    ]
+   ],
+   "expected": "0xFFFF1000u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -65536,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4294901760,
+     0
+    ]
+   ],
+   "expected": "0xFFFF0000u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -65536,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4294901760,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4294967296,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4294967296,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4294967296,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4294967296,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4294967296,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     0,
+     4096
+    ]
+   ],
+   "expected": "0"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4294967296,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     0,
+     0
+    ]
+   ],
+   "expected": "0"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4294967296,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     0,
+     5
+    ]
+   ],
+   "expected": "0"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4611686018427387904,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4611686018427387904,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4611686018427387904,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4611686018427387904,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4611686018427387904,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     0,
+     4096
+    ]
+   ],
+   "expected": "0"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4611686018427387904,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     0,
+     0
+    ]
+   ],
+   "expected": "0"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4611686018427387904,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     0,
+     5
+    ]
+   ],
+   "expected": "0"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -9223372036854775808,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -9223372036854775808,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -9223372036854775808,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -9223372036854775808,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -9223372036854775808,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     0,
+     4096
+    ]
+   ],
+   "expected": "0"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -9223372036854775808,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     0,
+     0
+    ]
+   ],
+   "expected": "0"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -9223372036854775808,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     0,
+     5
+    ]
+   ],
+   "expected": "0"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 9223372036854775807,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0xFFFFFFFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 9223372036854775807,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 9223372036854775807,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0xFFFFFFFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 9223372036854775807,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0xFFFFFFFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 9223372036854775807,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4294967295,
+     4095
+    ]
+   ],
+   "expected": "0xFFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 9223372036854775807,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4294967295,
+     0
+    ]
+   ],
+   "expected": "0xFFFFFFFFu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 9223372036854775807,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4294967295,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 305419896,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0x12345678u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 305419896,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 305419896,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0x12345678u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 305419896,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0x12345678u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 305419896,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     305419896,
+     305423992
+    ]
+   ],
+   "expected": "0x12346678u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 305419896,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     305419896,
+     0
+    ]
+   ],
+   "expected": "0x12345678u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 305419896,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     305419896,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 323608184,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0x1349DE78u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 323608184,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 323608184,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0x1349DE78u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 323608184,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0x1349DE78u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 323608184,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     323608184,
+     323612280
+    ]
+   ],
+   "expected": "0x1349EE78u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 323608184,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     323608184,
+     0
+    ]
+   ],
+   "expected": "0x1349DE78u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 323608184,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     323608184,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -739371384,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0xD3EE1688u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -739371384,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -739371384,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0xD3EE1688u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -739371384,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0xD3EE1688u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -739371384,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     3555595912,
+     3555600008
+    ]
+   ],
+   "expected": "0xD3EE2688u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -739371384,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     3555595912,
+     0
+    ]
+   ],
+   "expected": "0xD3EE1688u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -739371384,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     3555595912,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -388029980,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0xE8DF21E4u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -388029980,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -388029980,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0xE8DF21E4u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -388029980,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0xE8DF21E4u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -388029980,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     3906937316,
+     3906941412
+    ]
+   ],
+   "expected": "0xE8DF31E4u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -388029980,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     3906937316,
+     0
+    ]
+   ],
+   "expected": "0xE8DF21E4u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -388029980,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     3906937316,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 1204751539,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0x47CF0CB3u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 1204751539,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 1204751539,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0x47CF0CB3u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 1204751539,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0x47CF0CB3u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 1204751539,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     1204751539,
+     1204755635
+    ]
+   ],
+   "expected": "0x47CF1CB3u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 1204751539,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     1204751539,
+     0
+    ]
+   ],
+   "expected": "0x47CF0CB3u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 1204751539,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     1204751539,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -406564447,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0xE7C451A1u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -406564447,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -406564447,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0xE7C451A1u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -406564447,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0xE7C451A1u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -406564447,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     3888402849,
+     3888406945
+    ]
+   ],
+   "expected": "0xE7C461A1u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -406564447,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     3888402849,
+     0
+    ]
+   ],
+   "expected": "0xE7C451A1u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -406564447,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     3888402849,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 193506739,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0x0B88ADB3u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 193506739,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 193506739,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0x0B88ADB3u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 193506739,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0x0B88ADB3u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 193506739,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     193506739,
+     193510835
+    ]
+   ],
+   "expected": "0x0B88BDB3u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 193506739,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     193506739,
+     0
+    ]
+   ],
+   "expected": "0x0B88ADB3u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 193506739,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     193506739,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 3336453094,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0xC6DE3BE6u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 3336453094,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 3336453094,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0xC6DE3BE6u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 3336453094,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0xC6DE3BE6u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 3336453094,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     3336453094,
+     3336457190
+    ]
+   ],
+   "expected": "0xC6DE4BE6u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 3336453094,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     3336453094,
+     0
+    ]
+   ],
+   "expected": "0xC6DE3BE6u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 3336453094,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     3336453094,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -730264727,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0xD4790B69u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -730264727,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -730264727,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0xD4790B69u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -730264727,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0xD4790B69u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -730264727,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     3564702569,
+     3564706665
+    ]
+   ],
+   "expected": "0xD4791B69u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -730264727,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     3564702569,
+     0
+    ]
+   ],
+   "expected": "0xD4790B69u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -730264727,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     3564702569,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4016496254,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0xEF66DE7Eu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4016496254,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4016496254,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0xEF66DE7Eu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4016496254,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0xEF66DE7Eu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4016496254,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4016496254,
+     4016500350
+    ]
+   ],
+   "expected": "0xEF66EE7Eu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4016496254,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4016496254,
+     0
+    ]
+   ],
+   "expected": "0xEF66DE7Eu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4016496254,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4016496254,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4271800811,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0xFE9E81EBu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4271800811,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4271800811,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0xFE9E81EBu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4271800811,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0xFE9E81EBu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4271800811,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4271800811,
+     4271804907
+    ]
+   ],
+   "expected": "0xFE9E91EBu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4271800811,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4271800811,
+     0
+    ]
+   ],
+   "expected": "0xFE9E81EBu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4271800811,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4271800811,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -1535227496,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0xA47E4998u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -1535227496,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -1535227496,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0xA47E4998u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -1535227496,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0xA47E4998u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -1535227496,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     2759739800,
+     2759743896
+    ]
+   ],
+   "expected": "0xA47E5998u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -1535227496,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     2759739800,
+     0
+    ]
+   ],
+   "expected": "0xA47E4998u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -1535227496,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     2759739800,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4191018691,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0xF9CDDEC3u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4191018691,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4191018691,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0xF9CDDEC3u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4191018691,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0xF9CDDEC3u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4191018691,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4191018691,
+     4191022787
+    ]
+   ],
+   "expected": "0xF9CDEEC3u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4191018691,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4191018691,
+     0
+    ]
+   ],
+   "expected": "0xF9CDDEC3u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4191018691,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4191018691,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -2063296436,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0x8504984Cu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -2063296436,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -2063296436,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0x8504984Cu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -2063296436,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0x8504984Cu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -2063296436,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     2231670860,
+     2231674956
+    ]
+   ],
+   "expected": "0x8504A84Cu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -2063296436,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     2231670860,
+     0
+    ]
+   ],
+   "expected": "0x8504984Cu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -2063296436,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     2231670860,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 2365536144,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0x8CFF3790u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 2365536144,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 2365536144,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0x8CFF3790u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 2365536144,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0x8CFF3790u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 2365536144,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     2365536144,
+     2365540240
+    ]
+   ],
+   "expected": "0x8CFF4790u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 2365536144,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     2365536144,
+     0
+    ]
+   ],
+   "expected": "0x8CFF3790u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 2365536144,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     2365536144,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 2936412508,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0xAF06195Cu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 2936412508,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 2936412508,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0xAF06195Cu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 2936412508,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0xAF06195Cu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 2936412508,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     2936412508,
+     2936416604
+    ]
+   ],
+   "expected": "0xAF06295Cu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 2936412508,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     2936412508,
+     0
+    ]
+   ],
+   "expected": "0xAF06195Cu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 2936412508,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     2936412508,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 3460769836,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0xCE47282Cu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 3460769836,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 3460769836,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0xCE47282Cu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 3460769836,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0xCE47282Cu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 3460769836,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     3460769836,
+     3460773932
+    ]
+   ],
+   "expected": "0xCE47382Cu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 3460769836,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     3460769836,
+     0
+    ]
+   ],
+   "expected": "0xCE47282Cu"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 3460769836,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     3460769836,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -1870678704,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0x907FB550u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -1870678704,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -1870678704,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0x907FB550u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -1870678704,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0x907FB550u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -1870678704,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     2424288592,
+     2424292688
+    ]
+   ],
+   "expected": "0x907FC550u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -1870678704,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     2424288592,
+     0
+    ]
+   ],
+   "expected": "0x907FB550u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -1870678704,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     2424288592,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -1673529375,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0x9C3FF7E1u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -1673529375,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -1673529375,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0x9C3FF7E1u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -1673529375,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0x9C3FF7E1u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -1673529375,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     2621437921,
+     2621442017
+    ]
+   ],
+   "expected": "0x9C4007E1u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -1673529375,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     2621437921,
+     0
+    ]
+   ],
+   "expected": "0x9C3FF7E1u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": -1673529375,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     2621437921,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 3774642213,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0xE0FC7825u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 3774642213,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 3774642213,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0xE0FC7825u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 3774642213,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0xE0FC7825u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 3774642213,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     3774642213,
+     3774646309
+    ]
+   ],
+   "expected": "0xE0FC8825u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 3774642213,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     3774642213,
+     0
+    ]
+   ],
+   "expected": "0xE0FC7825u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 3774642213,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     3774642213,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4132611666,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "0xF652A652u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4132611666,
+    "size": 4
+   },
+   "patched_imm": "PATCHED",
+   "reloc": null,
+   "expected": "PATCHED"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4132611666,
+    "size": 4
+   },
+   "patched_imm": "",
+   "reloc": null,
+   "expected": "0xF652A652u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4132611666,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [],
+   "expected": "0xF652A652u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4132611666,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4132611666,
+     4132615762
+    ]
+   ],
+   "expected": "0xF652B652u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4132611666,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4132611666,
+     0
+    ]
+   ],
+   "expected": "0xF652A652u"
+  },
+  {
+   "op": {
+    "kind": "imm",
+    "imm": 4132611666,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": [
+    [
+     4132611666,
+     5
+    ]
+   ],
+   "expected": "5"
+  },
+  {
+   "op": {
+    "kind": "mem",
+    "segment": 33,
+    "base": 30,
+    "index": 0,
+    "scale": 1,
+    "disp": -2147483648,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "MEM(seg=33,base=30,index=0,scale=1,disp=-2147483648,size=4)"
+  },
+  {
+   "op": {
+    "kind": "mem",
+    "segment": 33,
+    "base": 30,
+    "index": 0,
+    "scale": 1,
+    "disp": -2147483648,
+    "size": 4
+   },
+   "patched_imm": "IGNORED",
+   "reloc": [],
+   "expected": "MEM(seg=33,base=30,index=0,scale=1,disp=-2147483648,size=4)"
+  },
+  {
+   "op": {
+    "kind": "mem",
+    "segment": 32,
+    "base": 30,
+    "index": 0,
+    "scale": 4,
+    "disp": 4198400,
+    "size": 2
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "MEM(seg=32,base=30,index=0,scale=4,disp=4198400,size=2)"
+  },
+  {
+   "op": {
+    "kind": "mem",
+    "segment": 32,
+    "base": 30,
+    "index": 0,
+    "scale": 4,
+    "disp": 4198400,
+    "size": 2
+   },
+   "patched_imm": "IGNORED",
+   "reloc": [],
+   "expected": "MEM(seg=32,base=30,index=0,scale=4,disp=4198400,size=2)"
+  },
+  {
+   "op": {
+    "kind": "mem",
+    "segment": 33,
+    "base": 20,
+    "index": 0,
+    "scale": 4,
+    "disp": 8,
+    "size": 2
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "MEM(seg=33,base=20,index=0,scale=4,disp=8,size=2)"
+  },
+  {
+   "op": {
+    "kind": "mem",
+    "segment": 33,
+    "base": 20,
+    "index": 0,
+    "scale": 4,
+    "disp": 8,
+    "size": 2
+   },
+   "patched_imm": "IGNORED",
+   "reloc": [],
+   "expected": "MEM(seg=33,base=20,index=0,scale=4,disp=8,size=2)"
+  },
+  {
+   "op": {
+    "kind": "mem",
+    "segment": 32,
+    "base": 19,
+    "index": 0,
+    "scale": 4,
+    "disp": -4,
+    "size": 1
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "MEM(seg=32,base=19,index=0,scale=4,disp=-4,size=1)"
+  },
+  {
+   "op": {
+    "kind": "mem",
+    "segment": 32,
+    "base": 19,
+    "index": 0,
+    "scale": 4,
+    "disp": -4,
+    "size": 1
+   },
+   "patched_imm": "IGNORED",
+   "reloc": [],
+   "expected": "MEM(seg=32,base=19,index=0,scale=4,disp=-4,size=1)"
+  },
+  {
+   "op": {
+    "kind": "mem",
+    "segment": 33,
+    "base": 0,
+    "index": 22,
+    "scale": 1,
+    "disp": 8,
+    "size": 8
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "MEM(seg=33,base=0,index=22,scale=1,disp=8,size=8)"
+  },
+  {
+   "op": {
+    "kind": "mem",
+    "segment": 33,
+    "base": 0,
+    "index": 22,
+    "scale": 1,
+    "disp": 8,
+    "size": 8
+   },
+   "patched_imm": "IGNORED",
+   "reloc": [],
+   "expected": "MEM(seg=33,base=0,index=22,scale=1,disp=8,size=8)"
+  },
+  {
+   "op": {
+    "kind": "mem",
+    "segment": 0,
+    "base": 30,
+    "index": 0,
+    "scale": 4,
+    "disp": -2147483648,
+    "size": 2
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "MEM(seg=0,base=30,index=0,scale=4,disp=-2147483648,size=2)"
+  },
+  {
+   "op": {
+    "kind": "mem",
+    "segment": 0,
+    "base": 30,
+    "index": 0,
+    "scale": 4,
+    "disp": -2147483648,
+    "size": 2
+   },
+   "patched_imm": "IGNORED",
+   "reloc": [],
+   "expected": "MEM(seg=0,base=30,index=0,scale=4,disp=-2147483648,size=2)"
+  },
+  {
+   "op": {
+    "kind": "mem",
+    "segment": 32,
+    "base": 19,
+    "index": 22,
+    "scale": 1,
+    "disp": -4,
+    "size": 10
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "MEM(seg=32,base=19,index=22,scale=1,disp=-4,size=10)"
+  },
+  {
+   "op": {
+    "kind": "mem",
+    "segment": 32,
+    "base": 19,
+    "index": 22,
+    "scale": 1,
+    "disp": -4,
+    "size": 10
+   },
+   "patched_imm": "IGNORED",
+   "reloc": [],
+   "expected": "MEM(seg=32,base=19,index=22,scale=1,disp=-4,size=10)"
+  },
+  {
+   "op": {
+    "kind": "mem",
+    "segment": 33,
+    "base": 19,
+    "index": 0,
+    "scale": 1,
+    "disp": 0,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "MEM(seg=33,base=19,index=0,scale=1,disp=0,size=4)"
+  },
+  {
+   "op": {
+    "kind": "mem",
+    "segment": 33,
+    "base": 19,
+    "index": 0,
+    "scale": 1,
+    "disp": 0,
+    "size": 4
+   },
+   "patched_imm": "IGNORED",
+   "reloc": [],
+   "expected": "MEM(seg=33,base=19,index=0,scale=1,disp=0,size=4)"
+  },
+  {
+   "op": {
+    "kind": "mem",
+    "segment": 32,
+    "base": 30,
+    "index": 0,
+    "scale": 2,
+    "disp": 4198400,
+    "size": 8
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "MEM(seg=32,base=30,index=0,scale=2,disp=4198400,size=8)"
+  },
+  {
+   "op": {
+    "kind": "mem",
+    "segment": 32,
+    "base": 30,
+    "index": 0,
+    "scale": 2,
+    "disp": 4198400,
+    "size": 8
+   },
+   "patched_imm": "IGNORED",
+   "reloc": [],
+   "expected": "MEM(seg=32,base=30,index=0,scale=2,disp=4198400,size=8)"
+  },
+  {
+   "op": {
+    "kind": "mem",
+    "segment": 32,
+    "base": 19,
+    "index": 0,
+    "scale": 4,
+    "disp": -2147483648,
+    "size": 8
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "MEM(seg=32,base=19,index=0,scale=4,disp=-2147483648,size=8)"
+  },
+  {
+   "op": {
+    "kind": "mem",
+    "segment": 32,
+    "base": 19,
+    "index": 0,
+    "scale": 4,
+    "disp": -2147483648,
+    "size": 8
+   },
+   "patched_imm": "IGNORED",
+   "reloc": [],
+   "expected": "MEM(seg=32,base=19,index=0,scale=4,disp=-2147483648,size=8)"
+  },
+  {
+   "op": {
+    "kind": "mem",
+    "segment": 33,
+    "base": 20,
+    "index": 0,
+    "scale": 2,
+    "disp": -2147483648,
+    "size": 10
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "MEM(seg=33,base=20,index=0,scale=2,disp=-2147483648,size=10)"
+  },
+  {
+   "op": {
+    "kind": "mem",
+    "segment": 33,
+    "base": 20,
+    "index": 0,
+    "scale": 2,
+    "disp": -2147483648,
+    "size": 10
+   },
+   "patched_imm": "IGNORED",
+   "reloc": [],
+   "expected": "MEM(seg=33,base=20,index=0,scale=2,disp=-2147483648,size=10)"
+  },
+  {
+   "op": {
+    "kind": "mem",
+    "segment": 33,
+    "base": 0,
+    "index": 22,
+    "scale": 2,
+    "disp": -2147483648,
+    "size": 4
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "MEM(seg=33,base=0,index=22,scale=2,disp=-2147483648,size=4)"
+  },
+  {
+   "op": {
+    "kind": "mem",
+    "segment": 33,
+    "base": 0,
+    "index": 22,
+    "scale": 2,
+    "disp": -2147483648,
+    "size": 4
+   },
+   "patched_imm": "IGNORED",
+   "reloc": [],
+   "expected": "MEM(seg=33,base=0,index=22,scale=2,disp=-2147483648,size=4)"
+  },
+  {
+   "op": {
+    "kind": "invalid",
+    "size": 0
+   },
+   "patched_imm": null,
+   "reloc": null,
+   "expected": "???"
+  },
+  {
+   "op": {
+    "kind": "invalid",
+    "size": 4
+   },
+   "patched_imm": "X",
+   "reloc": null,
+   "expected": "???"
+  }
+ ]
+}
