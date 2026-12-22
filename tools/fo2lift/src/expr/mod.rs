@@ -34,7 +34,10 @@ impl Parser<'_> {
 
     fn skip_space(&mut self) {
         // py: eval strips leading blanks; inner whitespace separates tokens
-        while matches!(self.src.get(self.pos), Some(b' ' | b'\t' | b'\r' | b'\n' | b'\x0c')) {
+        while matches!(
+            self.src.get(self.pos),
+            Some(b' ' | b'\t' | b'\r' | b'\n' | b'\x0c')
+        ) {
             self.pos += 1;
         }
     }
@@ -49,8 +52,12 @@ impl Parser<'_> {
         while let Some(op @ (b'+' | b'-')) = self.peek() {
             self.pos += 1;
             let rhs = self.product()?;
-            value = if op == b'+' { value.checked_add(rhs) } else { value.checked_sub(rhs) }
-                .ok_or("integer overflow in expression")?;
+            value = if op == b'+' {
+                value.checked_add(rhs)
+            } else {
+                value.checked_sub(rhs)
+            }
+            .ok_or("integer overflow in expression")?;
         }
         Ok(value)
     }
@@ -62,7 +69,9 @@ impl Parser<'_> {
                 Some(b'*') if self.src.get(self.pos + 1) != Some(&b'*') => {
                     self.pos += 1;
                     let rhs = self.unary()?;
-                    value = value.checked_mul(rhs).ok_or("integer overflow in expression")?;
+                    value = value
+                        .checked_mul(rhs)
+                        .ok_or("integer overflow in expression")?;
                 }
                 Some(b'/') if self.src.get(self.pos + 1) == Some(&b'/') => {
                     self.pos += 2;
@@ -83,7 +92,9 @@ impl Parser<'_> {
             Some(b'-') => {
                 self.pos += 1;
                 let value = self.unary()?;
-                value.checked_neg().ok_or_else(|| "integer overflow in expression".into())
+                value
+                    .checked_neg()
+                    .ok_or_else(|| "integer overflow in expression".into())
             }
             _ => self.atom(),
         }
@@ -103,7 +114,11 @@ impl Parser<'_> {
             Some(c) if c.is_ascii_digit() => self.number(),
             Some(c) if c.is_ascii_alphabetic() || c == b'_' => {
                 let start = self.pos;
-                while self.src.get(self.pos).is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_') {
+                while self
+                    .src
+                    .get(self.pos)
+                    .is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_')
+                {
                     self.pos += 1;
                 }
                 let name = std::str::from_utf8(&self.src[start..self.pos]).expect("ascii");
@@ -121,7 +136,10 @@ impl Parser<'_> {
     /// in a non-zero decimal literal.
     fn number(&mut self) -> crate::Result<i128> {
         let start = self.pos;
-        let (radix, skip) = match (self.src[start], self.src.get(start + 1).map(u8::to_ascii_lowercase)) {
+        let (radix, skip) = match (
+            self.src[start],
+            self.src.get(start + 1).map(u8::to_ascii_lowercase),
+        ) {
             (b'0', Some(b'x')) => (16, 2),
             (b'0', Some(b'o')) => (8, 2),
             (b'0', Some(b'b')) => (2, 2),
@@ -150,10 +168,18 @@ impl Parser<'_> {
             return Err("invalid number in expression".into());
         }
         // a letter or digit right after the literal (`12ab`, `0b12`) is a syntax error in Python
-        if self.src.get(self.pos).is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'.') {
+        if self
+            .src
+            .get(self.pos)
+            .is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'.')
+        {
             return Err(format!("invalid number {:?} in expression", self.rest()).into());
         }
-        if radix == 10 && digits.len() > 1 && digits.starts_with('0') && digits.bytes().any(|c| c != b'0') {
+        if radix == 10
+            && digits.len() > 1
+            && digits.starts_with('0')
+            && digits.bytes().any(|c| c != b'0')
+        {
             return Err("leading zeros in a decimal literal".into());
         }
         i128::from_str_radix(&digits, radix).map_err(|_| "integer literal too large".into())
@@ -192,7 +218,13 @@ mod tests {
             let got = eval(text, &constants);
             match row["value"].as_str() {
                 Some(expected) => {
-                    assert_eq!(got.as_ref().map(ToString::to_string).unwrap_or_else(|e| e.to_string()), expected, "{text:?}");
+                    assert_eq!(
+                        got.as_ref()
+                            .map(ToString::to_string)
+                            .unwrap_or_else(|e| e.to_string()),
+                        expected,
+                        "{text:?}"
+                    );
                 }
                 None => assert!(got.is_err(), "{text:?} should fail, got {got:?}"),
             }
@@ -205,7 +237,11 @@ mod tests {
         assert!(eval("170141183460469231731687303715884105727 + 1", &none).is_err());
         assert!(eval("170141183460469231731687303715884105728", &none).is_err());
         assert!(eval("-170141183460469231731687303715884105727 - 2", &none).is_err());
-        assert!(eval("(0 - 170141183460469231731687303715884105727 - 1) // -1", &none).is_err());
+        assert!(eval(
+            "(0 - 170141183460469231731687303715884105727 - 1) // -1",
+            &none
+        )
+        .is_err());
         assert_eq!(eval("-7 // 2", &none).unwrap(), -4);
         assert_eq!(eval("7 // -2", &none).unwrap(), -4);
         assert_eq!(eval("-7 // -2", &none).unwrap(), 3);

@@ -147,7 +147,7 @@ fn adjust_va(va: u32, section_alignment: u32, file_alignment: u32) -> u32 {
     }
 }
 
-pub(super) fn parse(raw: &[u8], lenient_imports: bool) -> Result<(Metadata, Layout)> {
+pub(super) fn parse(raw: &[u8]) -> Result<(Metadata, Layout)> {
     if raw.len() < 0x40 || &raw[..2] != b"MZ" {
         return refuse("not a PE file (no MZ header)");
     }
@@ -268,7 +268,7 @@ pub(super) fn parse(raw: &[u8], lenient_imports: bool) -> Result<(Metadata, Layo
         parse_imports(
             &reader,
             dir(DIR_IMPORT).0,
-            lenient_imports,
+            image_base,
             &mut imports,
             &mut import_thunks,
             &mut protected,
@@ -420,16 +420,18 @@ fn valid_dos_filename(name: &[u8]) -> bool {
 fn parse_imports(
     reader: &Reader,
     mut rva: u32,
-    lenient: bool,
+    image_base: u32,
     imports: &mut Vec<Import>,
     thunks: &mut Vec<(usize, u32)>,
     protected: &mut Vec<Range<usize>>,
 ) -> Result<()> {
     // py: pefile.py:5872 parse_import_directory, 5978 parse_imports
     //
-    // `lenient` reads the way pefile does after `relocate_image` has overwritten the lookup
-    // tables with VAs: a descriptor whose hint/name entries cannot be fetched is skipped and
-    // counted, and more than five skipped descriptors end the walk (pefile.py:5917-5932).
+    // The relocated shape (`prepare_module.py`'s output): `relocate_image` has overwritten every
+    // lookup-table thunk with `image_base + first_thunk + 4 * idx`. pefile cannot fetch those as
+    // hint/name RVAs, so it skips and counts the descriptor, and more than five skipped
+    // descriptors end the walk (pefile.py:5917-5932). Only exactly that shape is accepted; any
+    // other unreadable table is refused.
     let mut total = 0usize;
     let mut error_count = 0u32;
     let start = rva;
@@ -479,11 +481,21 @@ fn parse_imports(
             } else {
                 let hint = match reader.get_data(entry & 0x7fff_ffff, 2) {
                     Ok(hint) => hint,
-                    Err(_) if lenient => {
+                    Err(_) => {
+                        let shape = table.iter().enumerate().all(|(i, &v)| {
+                            v == image_base
+                                .wrapping_add(first_thunk)
+                                .wrapping_add(4 * i as u32)
+                        });
+                        if !shape {
+                            return refuse(
+                                "import lookup table entries are neither hint/name RVAs nor \
+                                 the VAs of their IAT slots",
+                            );
+                        }
                         failed = true;
                         break;
                     }
-                    Err(e) => return Err(e),
                 };
                 if hint.len() != 2 {
                     return refuse("import hint/name entry cut short");

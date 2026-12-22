@@ -215,16 +215,12 @@ impl Image {
         Self::parse(raw).map_err(|e| format!("{}: {e}", path.display()).into())
     }
 
+    /// Also reads the output of `prepare_module.py` / [`relocate_write_reopen`]: its import
+    /// lookup tables hold the VAs of their IAT slots (a pefile quirk), so pefile, and this parser,
+    /// skip those descriptors and `metadata().imports` is empty. Any other unreadable import
+    /// table is refused.
     pub fn parse(raw: Vec<u8>) -> Result<Self> {
-        let (meta, layout) = parse::parse(&raw, false)?;
-        Ok(Image { raw, meta, layout })
-    }
-
-    /// Parse a file written by [`relocate_write_reopen`]: its import lookup tables hold VAs
-    /// (pefile's `relocate_image` quirk), which pefile skips with a warning, so they are
-    /// read as pefile reads them.
-    pub(crate) fn parse_relocated(raw: Vec<u8>) -> Result<Self> {
-        let (meta, layout) = parse::parse(&raw, true)?;
+        let (meta, layout) = parse::parse(&raw)?;
         Ok(Image { raw, meta, layout })
     }
 
