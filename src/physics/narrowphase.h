@@ -45,8 +45,16 @@ double fo2_narrow_normal_speed(const unsigned char *base, uint32_t contact);
 
 /* The callees and callbacks. Calls that the original makes through registers
  * or the stack are named with the address of the callee. */
+/* The callee-saved registers the original has at a call. The callees save
+ * them on the stack, so an adapter that wants the same stack needs them. */
+typedef struct {
+    uint32_t ebx, esi, edi;
+} Fo2NarrowRegs;
+
 typedef struct {
     void *context;
+    /* The core updates these before every call when it is not NULL. */
+    Fo2NarrowRegs *registers;
     /* 0x005691C0: up to `limit` box contacts of the two bodies, at `contacts`.
      * Returns how many. */
     int (*collide_pair)(void *context, uint32_t world, uint32_t first, uint32_t second,

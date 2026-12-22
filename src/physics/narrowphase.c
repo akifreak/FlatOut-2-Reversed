@@ -144,6 +144,15 @@ typedef struct {
     const Fo2NarrowHooks *hooks;
 } Narrow;
 
+static void regs(const Narrow *n, uint32_t ebx, uint32_t esi, uint32_t edi)
+{
+    if (n->hooks->registers) {
+        n->hooks->registers->ebx = ebx;
+        n->hooks->registers->esi = esi;
+        n->hooks->registers->edi = edi;
+    }
+}
+
 /* A watched body (bit 0x40) is hit hard enough: its threshold is reset, the
  * other body's impact source is handed over, its group is dissolved, the watch
  * ends and its callback runs. */
@@ -231,8 +240,10 @@ static void keep_contact(const Narrow *n, uint32_t body, uint32_t other, uint32_
     const uint32_t vector = word(base, body + BODY_CONTACTS);
     const uint32_t end = word(base, vector + 4);
     set_word(base, vector + 4, end + CONTACT_BYTES);
-    if (end)
+    if (end) {
+        regs(n, body, vector, other);
         n->hooks->copy_record(n->hooks->context, end, record);
+    }
 }
 
 static bool has_room(const unsigned char *base, uint32_t body)
@@ -300,6 +311,7 @@ static void visit_contacts(const Narrow *n, uint32_t a, uint32_t b, int count)
     set_word(base, f + NF_RECORD_END, word(base, f + NF_CURSOR) + 0x14);
     for (int i = 0; i < count; ++i) {
         const uint32_t contact = f + NF_CONTACTS + CONTACT_BYTES * (uint32_t)i;
+        regs(n, a, contact + 0x14, b);
         fo2_narrow_point_velocity(base, a, contact, contact + 0x18, f + NF_LEVER_FIRST);
         fo2_narrow_point_velocity(base, b, contact, contact + 0x24, f + NF_LEVER_SECOND);
         const double speed = fo2_narrow_normal_speed(base, contact);
@@ -370,6 +382,7 @@ static void finish_pair(const Narrow *n, uint32_t a, uint32_t b)
         ((word(base, a + BODY_STATE) & STATE_EVENT) || (b_state & STATE_EVENT))) {
         set_half(base, f + NF_STRONG_IDS, half(base, a + BODY_ID));
         set_half(base, f + NF_STRONG_IDS + 2, half(base, b + BODY_ID));
+        regs(n, a, n->world, b);
         n->hooks->event(n->hooks->context, event, f + NF_STRONG);
     }
 }
@@ -385,6 +398,7 @@ static void visit_pair(const Narrow *n, int limit)
     set_word(base, f + NF_FIRST, a);
     set_word(base, f + NF_SECOND, b);
     set_word(base, f + NF_STRONG_VALUE, 0);
+    regs(n, a, a, b);
     const int count = n->hooks->collide_pair(n->hooks->context, n->world, a, b, f + NF_CONTACTS,
                                              limit);
     set_word(base, f + NF_COUNT, (uint32_t)count);
@@ -425,6 +439,7 @@ static void gather_body(const Narrow *n, uint32_t body)
         const int32_t wanted = used < 4 ? 4 : (used * 3) >> 1;
         if (room < wanted) {
             const uint32_t bytes = (uint32_t)wanted * 4;
+            regs(n, bytes, word(base, world + WORLD_FIRST_NODE), (uint32_t)used);
             const uint32_t block = n->hooks->resize(n->hooks->context, begin, bytes);
             set_word(base, world + WORLD_TOUCHED, block);
             set_word(base, world + WORLD_TOUCHED + 4, block + (uint32_t)used * 4);
@@ -452,6 +467,7 @@ static void release_watched(const Narrow *n)
          at += 4) {
         const uint32_t body = word(base, at);
         set_word(base, body + BODY_STATE, word(base, body + BODY_STATE) & ~(uint32_t)STATE_WATCH);
+        regs(n, body, at, world);
         n->hooks->detach_contacts(n->hooks->context, body);
         n->hooks->release_body(n->hooks->context, body);
     }
@@ -602,6 +618,7 @@ static void finish_mesh_contacts(const Narrow *n, uint32_t body, int count)
     if (!event || !(real(base, f + NF_EVENT_VALUE) >= real(base, world + WORLD_EVENT_LIMIT)))
         return;
     set_half(base, f + NF_EVENT_ID, half(base, body + BODY_SHAPE_ID));
+    regs(n, body, world, word(base, f + NF_NODE));
     n->hooks->event(n->hooks->context, event, f + NF_EVENT);
     const uint32_t at = word(base, world + WORLD_EVENT_LIST + 4);
     if (at == word(base, world + WORLD_EVENT_LIST + 8))
@@ -624,6 +641,7 @@ static void query_mesh(const Narrow *n, uint32_t body, uint32_t count)
     if (room > wanted)
         room = wanted;
     const uint32_t cursor = word(base, f + NF_CURSOR);
+    regs(n, body, world, word(base, f + NF_NODE));
     const int found = n->hooks->mesh_query(n->hooks->context, word(base, world + WORLD_GRID), body,
                                            cursor, word(base, world + WORLD_SURFACES), room,
                                            (state & STATE_FEW) ? 1 : 0);
@@ -633,6 +651,7 @@ static void query_mesh(const Narrow *n, uint32_t body, uint32_t count)
         set_word(base, f + NF_PAIR, cursor);
         set_word(base, f + NF_FIRST, (uint32_t)found);
         for (int i = 0; i < found; ++i) {
+            regs(n, body, flags, 0);
             n->hooks->add_joint(n->hooks->context, world, body, 0,
                                 cursor + CONTACT_BYTES * (uint32_t)i, flags);
             set_word(base, f + NF_PAIR, cursor + CONTACT_BYTES * (uint32_t)(i + 1));
@@ -671,6 +690,7 @@ static void visit_bodies(const Narrow *n)
             query_mesh(n, body, count);
         const uint32_t callback = word(base, body + BODY_TOUCH_CALLBACK);
         if (callback) {
+            regs(n, body, world, node);
             n->hooks->body_callback(n->hooks->context, callback, word(base, world + WORLD_STEP),
                                     word(base, body + BODY_ARGUMENT));
             set_word(base, f + NF_CURSOR,

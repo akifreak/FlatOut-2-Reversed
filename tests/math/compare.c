@@ -297,6 +297,7 @@ static void check_product(const char *name, int n, void (*lift)(void), void (*ad
 #include "compare_ldlt.inc"
 #include "compare_mesh.inc"
 #include "compare_meshcol.inc"
+#include "compare_narrowphase.inc"
 #include "compare_motor.inc"
 #include "compare_overlap.inc"
 #include "compare_player.inc"
@@ -412,6 +413,7 @@ int main(void)
         compare_mesh_contact(n, left, right);
         compare_mesh_reduce(n, left, right);
         compare_mesh_query(n, left, right);
+        compare_narrowphase(n);
         compare_motor(n, left, right);
         compare_overlap(n, left, right);
         compare_player(n, left, right);

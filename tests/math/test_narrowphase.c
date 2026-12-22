@@ -156,7 +156,7 @@ static int mock_mesh(void *context, uint32_t grid, uint32_t body, uint32_t conta
 }
 
 static const Fo2NarrowHooks hooks = {
-    NULL, mock_pair, mock_inherit, mock_group, mock_body_callback, mock_joint, mock_copy,
+    NULL, NULL, mock_pair, mock_inherit, mock_group, mock_body_callback, mock_joint, mock_copy,
     mock_event, mock_resize, mock_detach, mock_release, mock_mesh
 };
 
