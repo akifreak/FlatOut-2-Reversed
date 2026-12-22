@@ -1,9 +1,9 @@
 # Readable game code
 
-This directory holds 142 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
+This directory holds 143 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
 [math/](math/), the rigid-body physics under [physics/](physics/), the wheel, its tire and the car model under
 [vehicle/](vehicle/) and the camera paths under [camera/](camera/). For the same inputs, every function returns a bit-exact copy of
-the result of the generated code in `build/gen/`. The tests check this. All 142 functions
+the result of the generated code in `build/gen/`. The tests check this. All 143 functions
 replace their generated twin in the game.
 The generated code serves as the reference
 and can be overwritten by any new run of `lift.sh`.
@@ -62,6 +62,7 @@ names its address in the comment above it.
 | [contacts.c](physics/contacts.c) | 4 | `0x00566260`–`0x005691C0` | Select box pairs, generate edge or face contacts, clip and select points |
 | [contact_rows.c](physics/contact_rows.c) | 1 | `0x0056F2D0` | The rows of a contact joint for the constraint builder |
 | [narrowphase.c](physics/narrowphase.c) | 5 | `0x005692B0` | The narrowphase of the world step: pair limit, per-contact kernel, body bookkeeping, mesh pass |
+| [world_step.c](physics/world_step.c) | 2 | `0x0056C850` | The world step: contact scan, body callbacks, narrowphase, islands, sweep, queue, resting bodies |
 | [collide.c](physics/collide.c) | 3 | `0x0056A6B0`–`0x0056AA50` | The narrowphase's helpers: the impact's source, the pool of contact joints, the vector of contact records |
 | [hinge.c](physics/hinge.c) | 7 | `0x00565220`–`0x0056DDD0` | Hinge joint and its limit motor |
 | [constraints.c](physics/constraints.c) | 4 | `0x00564B40`–`0x005657C0` | Rows for the equation solver |
@@ -88,7 +89,7 @@ from the handling files. Fields whose meaning is still unclear are named
 
 ## Linked into the game
 
-Linux and Windows link in the 142 functions from
+Linux and Windows link in the 143 functions from
 [readable_targets.sh](../tools/recomp/readable_targets.sh). The adapters in
 [rotation_guest.c](../tools/recomp/rotation_guest.c),
 [matrix_guest.c](../tools/recomp/matrix_guest.c),
@@ -101,6 +102,7 @@ Linux and Windows link in the 142 functions from
 [collide_guest.c](../tools/recomp/collide_guest.c),
 [contact_rows_guest.c](../tools/recomp/contact_rows_guest.c),
 [narrowphase_guest.c](../tools/recomp/narrowphase_guest.c),
+[world_step_guest.c](../tools/recomp/world_step_guest.c),
 [mesh_collide_guest.c](../tools/recomp/mesh_collide_guest.c),
 [sweep_guest.c](../tools/recomp/sweep_guest.c),
 [contacts_guest.c](../tools/recomp/contacts_guest.c),
@@ -170,6 +172,7 @@ keep using the complete files from `build/gen/`.
 | `0x0056F2B0` | `fo2_pair_mode` |
 | `0x0056F2D0` | `fo2_contact_rows` |
 | `0x005692B0` | `fo2_narrowphase` |
+| `0x0056C850` | `fo2_world_step` |
 | `0x00570910` | `fo2_triangle_box_depth` |
 | `0x00571080` | `fo2_mesh_box_contact` |
 | `0x0056F7D0` | `fo2_mesh_reduce_contacts` |
@@ -628,6 +631,104 @@ can show the difference unless the sums cancel almost completely. Fixtures have 
 entries, SPD A with the exact factor of A(C, C), directions 1, 7, 0, -1, -3. Arrays hold garbage where the
 function writes, so every unread and unwritten byte is checked as well.
 
+### The world step (`0x0056C850`)
+
+`0x0056C850` (`fo2_world_step`, ret 8: the world and the time step as a float) is the last function of the physics
+that was lifted and not readable. One call is one step of the world. It runs seven phases:
+
+- P0: the contact count (`+0xF714`) and the joint count (`+0x20720`) are zeroed; the contact scan `0x00565F10` runs.
+- P1: for every body of the world's circular list (`+0x8DC`; nodes of `{previous, next, body}`; `+0x8E0` the first) the
+  chain of joints is rebuilt (`0x00564A20`), the mark at `+0xEC` is cleared, and the function at `+0x14C`, when there is
+  one, is called with the time step and the word at `+0x144` (cdecl).
+- P2: the narrowphase `0x005692B0`; then the two island vectors (`+0x8EC` bodies, `+0x8F8` joints) are emptied (their
+  end goes back to their begin).
+- P3: every body without a mark seeds an island. The bodies still to visit are on a stack of 512 words in the frame;
+  a body is marked when it is taken off (the seed) or put on (the others). A popped body goes into the body vector,
+  adds its state to the island's OR, and each link of its chain (`+0xFC`: `{joint, other body, next, previous}`) whose
+  joint has no one at `+0x0C` marks the joint, appends it to the joint vector and pushes the other body (when there is
+  one and it has no mark). With bit 1 of the byte at `+0x20748` an island is solved by `0x00573780` only when one of its
+  bodies has the bit `0x80` and its bodies then lose `0x20000`; the other islands are held (`0x20000` set, the force
+  at `+0xF0` and the torque at `+0x100` cleared). Without the bit every island is solved. The vectors are emptied after
+  every island.
+- P4: the sweep is updated (`0x0056EA50`, the list's sentinel as the second argument). Every body loses the bits `0x30`;
+  one with something at `+0x150` that is not queued gets `0x1000` and goes into the queue vector at `+0x8D0`.
+- P5: the first vector is emptied. A body with `0x4` or `0x10000` that has not `0x20000` counts: when its linear
+  velocity squared (`+0xD0`) is not above 0.0225 (the float at `0x0067E19C`) and its angular velocity squared (`+0xE0`)
+  not above 1.44 (`0x0067E198`), the word at `+0x114` goes up, else it is cleared; the word at `+0x116` goes up in
+  both cases. Without `0x10000` it joins the first vector when `+0x114` is above 12 or `+0x116` above 2000 (signed
+  16-bit words, so they stop at 0x7FFF and a wrapped counter does not count; NaN is not above a limit, so a NaN body
+  counts as slow). With bit 2 of `+0x20748` every body loses `0x20000`.
+- P6: the bodies of the first vector are released (`0x00565DC0`, eax the body, edi the world). The vector's length is
+  read again after every release.
+
+The vectors grow through the allocator `0x006035E0` (old block, size in bytes) exactly when they are full: to three
+halves of the length, but at least four words, and the old words move with it. The same code is at four sites (the body
+vector, the joint vector, the queue, the body vector in P5); the readable code has one function for it.
+
+Notes from the reconstruction:
+
+- **The stack of 512 words.** The original has no bound. Its stack starts at `esp + 0x24` of the frame and the slot
+  after the 512th is the return address, then the world argument. This is 512 and not 508 (WM's map): `0x24 + 4 * 512
+  = 0x824`, the return address. The readable code stops pushing at 512 (nothing then is lost for a world the original
+  survives; an island of more bodies on the stack at once made the original write over its own arguments). The
+  comparison has stars and chains of exactly 508 bodies (an island's stack peaks at 507 for a star).
+- **The runtime's hook.** The lifted function starts with `RECOMP_HOOK(0x0056C850)` (the race stamp for `fo2InRace`, and
+  `FO2_PHYSICS_HALF`: skip every other step, or run with 0.02 by writing `[esp+8]`). A call that reaches the adapter
+  would bypass it, so `__wrap_sub_0056C850` calls `recomp_hook(0x0056C850)` first, returns at once (`esp + 12`) when
+  `g_recomp_skip_function` is set, and reads the time step after the hook. `tests/adapters/link.c` and the comparison
+  define `recomp_hook` and `g_recomp_skip_function` (the comparison's hook skips or rewrites the time step in 6 % of the
+  cases).
+- **The allocator's exit registers do not matter.** The step does not read `edx` or `ecx` as the allocator left them:
+  at each of the four sites the registers are loaded again or computed (`edx = eax + edi * 4`, `ecx = [esp+0x20] + eax`)
+  before the first read. Only `eax` (the new block) is used. (WM's remark that the step reads the new end from edx or
+  ecx is not right; the harness's allocator mode 6 and 48 are enough.)
+- **eax, ecx, edx and the flags on return** are not reproduced. The only caller (`0x00472847`) loads `eax` and `edx`
+  before it reads them and does not read `ecx` or the flags. The comparison leaves them out, compares `esp ebx esi edi
+  ebp`, the x87 stack and control word, the allocator's calls, and every byte of the regions.
+- **Calls through the dispatch.** The adapter calls every callee with `call_guest(address)`: the game's dispatch reaches
+  the readable versions (`0x00565F10`, `0x00564A20`, `0x005692B0`, `0x00573780`, `0x0056EA50`, `0x00565DC0`) and the
+  lifted allocator and callbacks; in the comparison the dispatcher in `compare_triangles.inc` reaches stand-ins or the
+  readable adapters. The arguments are where the original has them (the frame is 0x814 bytes plus four pushes; the
+  callee's frames follow), so that the narrowphase and the sweep put their frames at the same addresses.
+
+### The comparison
+
+`compare_worldstep.inc` (prefix `ws_`) runs the lifted step and the adapter from one snapshot on a private stack (the
+stack's top is `0x780000`; the dead stack is filled with the word 3 and left out of the comparison). 10,000 cases:
+
+- three in four with stand-ins for the six callees (`ws_stub_*`): they log their arguments into a hash and change the
+  world where the step can see it (the visited bits of joints, flags, the vectors, counters). check.py rewrites the
+  lifted step's calls of those callees into `ws_lift_*` (a small, fixed clause, as for `0x00566C40`); the adapter's calls
+  come through the dispatcher (`ws_route_*`). Worlds have 0 to 508 bodies (stars, chains, rings, random graphs, track
+  joints, joints to bodies that are not in the list), flags with every bit the step reads, vectors with no block, full,
+  with room, speeds around both limits (including NaN and infinity), counters around 12, 2000 and the 16-bit wrap, the
+  three bits of `+0x20748`, queues that are full, and some shrinking release stand-ins (the vector read again);
+- one in four with the real callees: the lifted functions on the lift's side and the readable ones on the adapter's. These
+  worlds have one to four bodies in a sweep placed by the lifted code (eight meters apart, so there are no pairs), a
+  rigid body each (mass, inertia, velocity, force), up to four joints with their rings of attachments and the chain
+  built by `0x00564A20`, the node pool at `0x0069D2FC`, and the constants of the solver. Before each real callee the stack
+  below it is filled with the word 3 (the callee-saved registers differ between the lifted step and the adapter, and the
+  callees push them; a stale word a callee reads is then the same);
+- a replay of the whole guest memory in about 260 cases (what a callee writes or reads outside the regions: this is
+  what showed a fixture that had a joint without a first body, whose body at address 0 got written).
+
+Coverage: all 85 labels of the lifted function are reached (a build with a counter after every label, in `/tmp`, not
+committed). A mutation in each phase of the readable code fails the comparison (the 2000 limit, the growth, the freeze
+test, the order of the solver's vectors, the P5 test of `0x10000`).
+
+`WS_VERBOSE=1` lists the first 40 differing bytes; `WS_REAL_MASK=<bits>` (bit 0 the scan, then the chain, narrowphase,
+solver, sweep, release) makes only those callees real in the real cases, for bisecting.
+
+### Gaps
+
+- The real cases have at most four bodies and no pairs: the scan and the narrowphase run on empty pair lists (they are
+  compared with the lift on their own, `0x00565F10` and `0x005692B0`). A world with pairs would need the whole contact
+  path (surface table, joint pool, mesh) inside this comparison.
+- The body callbacks `+0x14C` are a stand-in in the comparison (as `+0x150`, `+0x154` and `+0x158` are for the other
+  functions): their real targets are not mapped (WM's list of unresolved edges).
+- The 512-slot guard (above) is the only difference from the original, and only where the original breaks.
+- The race count of `0x0056C850`: the integrator's counts build.
+
 ### The narrowphase (`0x005692B0`)
 
 `0x005692B0` (`fo2_narrowphase`) takes the world. A pair limit (phase A: 8/4/2/1 contacts, or 4/2/1 when bit 0 of
@@ -1068,7 +1169,7 @@ macros. The constants and tables from the EXE serve as the game's memory.
 [compare.c](../tests/math/compare.c) and the `compare_*.inc` files pass the
 inputs through the original registers and the stack and compare the results
 bitwise: 10,000 reproducible input sets, 1,220,008 comparisons in total. On top of that
-come 1,598,460 checks of the 142 adapters for registers, flags, stack and x87 state.
+come 1,598,460 checks of the 143 adapters for registers, flags, stack and x87 state.
 
 The tests compare finite inputs against the local recomp, not against the
 original Windows EXE at runtime. A linked-in function must therefore
