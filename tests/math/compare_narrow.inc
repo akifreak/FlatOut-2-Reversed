@@ -658,8 +658,8 @@ static void compare_narrow(int n, const float left[16], const float right[16])
     np_run(&c, sub_005692B0);
     np_collect_writes(&c);
     /* The readable narrowphase against the lift: the caller (0x0056C8C7) overwrites eax, ecx, edx and the flags.
-     * Off by default (NP_STRICT=1 turns it on); clean since the vertex reads stay out of the dead stack (NOTES-MF.md). */
-    if (getenv("NP_STRICT")) {
+     * On by default (NP_STRICT=0 turns it off); clean since the vertex reads stay out of the dead stack. */
+    if (!getenv("NP_STRICT") || strcmp(getenv("NP_STRICT"), "0") != 0) {
         NpCase r = c;
         r.ignore = NP_IGNORE_EAX | NP_IGNORE_ECX | NP_IGNORE_EDX | NP_IGNORE_FLAGS;
         np_run(&r, __wrap_sub_005692B0);
