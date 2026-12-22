@@ -17,6 +17,9 @@
   code-pointer seeds, both catalog passes and all five commands matched the
   Python files byte for byte. The synthetic window stream matched all 53
   Python records, including interior walks and dispatch closure.
+- A second synthetic sweep matched 64 catalogs and 41,936 trace records
+  against Python, including overlapping candidates, weak pointer probes,
+  prefixed returns, and empty reads at the interior walk's section boundary.
 - R1b dependency: when the synthetic DLL also imports a named function,
   `prepare-module` matches the Python bytes and seeds, but `Image::open`
   rejects its own earlier output on the rewritten import lookup thunk.
