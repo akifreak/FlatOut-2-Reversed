@@ -148,7 +148,13 @@ windows_tools() {
 }
 
 sdl() {
-    local version=3.4.22
+    local pin=$root/tools/release/sdl3.pin version sha256
+    version=$(sed -n 's/^SDL3_VERSION=\([0-9][0-9.]*\)[[:space:]]*$/\1/p' "$pin")
+    sha256=$(sed -n 's/^SDL3_SHA256=\([0-9a-f]\{64\}\)[[:space:]]*$/\1/p' "$pin")
+    if [[ -z $version || -z $sha256 ]]; then
+        echo "tools/release/sdl3.pin lacks a valid SDL3_VERSION or SDL3_SHA256" >&2
+        return 1
+    fi
     local name=SDL3-$version
     local compiler=(-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++)
     if [[ $target == win64 ]]; then
@@ -158,6 +164,10 @@ sdl() {
                   "-DCMAKE_RC_COMPILER=$MINGW/bin/x86_64-w64-mingw32-windres")
     fi
     fetch "https://github.com/libsdl-org/SDL/releases/download/release-$version/$name.tar.gz" "$name.tar.gz"
+    if ! printf '%s  %s\n' "$sha256" "$scratch/$name.tar.gz" | sha256sum --check --status; then
+        echo "$name.tar.gz does not match the SHA-256 in tools/release/sdl3.pin; refusing to build it" >&2
+        return 1
+    fi
     tar -xf "$scratch/$name.tar.gz" -C "$scratch"
     cmake -S "$scratch/$name" -B "$scratch/sdl-obj" -G Ninja "${compiler[@]}" \
         -DCMAKE_BUILD_TYPE=Release "-DCMAKE_INSTALL_PREFIX=$scratch/sdl" -DCMAKE_INSTALL_LIBDIR=lib \

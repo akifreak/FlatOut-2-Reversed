@@ -1,0 +1,8 @@
+# The SDL3 source release the kit and the launcher build against. KEY=VALUE, one per line.
+# SDL3_SHA256 is the SHA-256 of SDL3-<version>.tar.gz from
+# https://github.com/libsdl-org/SDL/releases/download/release-<version>/ (the same value GitHub shows as the asset's
+# digest). Changing the version means changing both lines; stage_deps.sh and launcher/ci/build_sdl3.sh refuse a
+# tarball that does not match, and the launcher's CMake refuses an SDL3 of another version when
+# FO2_LAUNCHER_REQUIRE_ALL=ON.
+SDL3_VERSION=3.4.22
+SDL3_SHA256=60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
