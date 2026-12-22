@@ -553,8 +553,20 @@ static void np_run_with_pattern(NpCase *c, NpEntry *second, uint32_t pattern)
     RecompCpu got = g_cpu, lift = expected;
     np_zero_popped(&lift, c->ignore);
     np_zero_popped(&got, c->ignore);
-    if (memcmp(&lift, &got, sizeof lift))
-        np_fail(c, "CPU", 0, 0, 0);
+    if (memcmp(&lift, &got, sizeof lift)) {
+        const unsigned char *x = (const unsigned char *)&lift, *y = (const unsigned char *)&got;
+        size_t at = 0;
+        while (x[at] == y[at])
+            ++at;
+        fprintf(stderr, "narrowphase %s case %d: CPU differs at byte %zu (esp %x/%x ebx %x/%x esi %x/%x edi %x/%x ebp %x/%x "
+                "eax %x/%x ecx %x/%x edx %x/%x fp_sp %u/%u)\n", c->name, c->n, at,
+                lift.r_esp, got.r_esp, lift.r_ebx, got.r_ebx, lift.r_esi, got.r_esi, lift.r_edi, got.r_edi,
+                lift.r_ebp, got.r_ebp, lift.r_eax, got.r_eax, lift.r_ecx, got.r_ecx, lift.r_edx, got.r_edx,
+                (unsigned)lift.fp_sp, (unsigned)got.fp_sp);
+        fprintf(stderr, "  offsets: esp %zu eax %zu flag_k %zu st_win %zu fp_sp %zu\n", offsetof(RecompCpu, r_esp),
+                offsetof(RecompCpu, r_eax), offsetof(RecompCpu, flag_k), offsetof(RecompCpu, st_win), offsetof(RecompCpu, fp_sp));
+        exit(EXIT_FAILURE);
+    }
     if (alloc_calls != expected_calls || alloc_cursor != np_alloc_cursor_expected ||
         memcmp(alloc_log, np_alloc_log_expected, sizeof np_alloc_log_expected))
         np_fail(c, "allocator calls", alloc_calls, expected_calls, alloc_calls);
@@ -640,6 +652,14 @@ static void compare_narrow(int n, const float left[16], const float right[16])
     NpCase c = {.name = names[n % NP_CLASSES], .n = n, .cls = (unsigned)(n % NP_CLASSES)};
     np_run(&c, sub_005692B0);
     np_collect_writes(&c);
+    /* The readable narrowphase against the lift: the caller (0x0056C8C7) overwrites eax, ecx, edx and the flags.
+     * Off by default (NP_STRICT=1 turns it on): the readable mesh query differs from the lift in some of these
+     * worlds (notes-NR.md, "Open"). */
+    if (getenv("NP_STRICT")) {
+        NpCase r = c;
+        r.ignore = NP_IGNORE_EAX | NP_IGNORE_ECX | NP_IGNORE_EDX | NP_IGNORE_FLAGS;
+        np_run(&r, __wrap_sub_005692B0);
+    }
     ++comparisons;
     if (n == NP_CASES - 1) {
         /* The self-check's coverage: every part of the function ran, in every class

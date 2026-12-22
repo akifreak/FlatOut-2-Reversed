@@ -23,9 +23,12 @@ typedef struct {
     Fo2NarrowRegs regs;
 } NarrowFrame;
 
-static void call_guest(uint32_t address)
+/* A direct call of the original (0x00436A30, 0x006035E0) does not touch
+ * icall_va; an indirect one records its target. */
+static void call_guest(uint32_t address, int indirect)
 {
-    g_cpu.icall_va = address;
+    if (indirect)
+        g_cpu.icall_va = address;
     recomp_func_t function = recomp_lookup_manual(address);
     if (!function)
         function = recomp_lookup(address);
@@ -83,7 +86,7 @@ static void hook_body_callback(void *context, uint32_t function, uint32_t step, 
     MEM32(f->top - 4) = argument;
     MEM32(f->top - 8) = step;
     enter(f, 2);
-    call_guest(function);
+    call_guest(function, 1);
 }
 
 static void hook_add_joint(void *context, uint32_t world, uint32_t body, uint32_t other,
@@ -105,7 +108,7 @@ static void hook_copy_record(void *context, uint32_t to, uint32_t from)
     g_eax = to;
     g_ecx = from;
     enter(f, 0);
-    call_guest(0x00436A30u);
+    call_guest(0x00436A30u, 0);
 }
 
 static void hook_event(void *context, uint32_t function, uint32_t event)
@@ -113,7 +116,7 @@ static void hook_event(void *context, uint32_t function, uint32_t event)
     const NarrowFrame *f = context;
     MEM32(f->top - 4) = event;
     enter(f, 1);
-    call_guest(function);
+    call_guest(function, 1);
 }
 
 static uint32_t hook_resize(void *context, uint32_t block, uint32_t bytes)
@@ -122,7 +125,7 @@ static uint32_t hook_resize(void *context, uint32_t block, uint32_t bytes)
     MEM32(f->top - 4) = bytes;
     MEM32(f->top - 8) = block;
     enter(f, 2);
-    call_guest(0x006035E0u);
+    call_guest(0x006035E0u, 0);
     return g_eax;
 }
 
