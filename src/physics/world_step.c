@@ -32,8 +32,10 @@ enum {
     WORLD_THAW_ALL = 0x4
 };
 
-/* P5's limits: more than 12 slow steps or more than 2000 steps in all. */
-enum { SLOW_STEPS_LIMIT = 12, STEPS_LIMIT = 2000 };
+/* P5's limits: more than 12 slow steps or more than 2000 steps in all (the
+ * counters are signed 16-bit words). The two speeds, squared, are the floats at
+ * 0x0067E19C (0.0225) and 0x0067E198 (1.44). */
+enum { SLOW_STEPS_LIMIT = 12, STEPS_LIMIT = 2000, SLOW_LINEAR_BITS = 0x3CB851EC, SLOW_ANGULAR_BITS = 0x3FB851EC };
 
 static uint32_t word(const unsigned char *base, uint32_t address)
 {
@@ -195,15 +197,62 @@ void fo2_world_step(unsigned char *base, uint32_t world, uint32_t step,
         empty_vector(base, islands_joints);
     }
 
-    (void)half;
-    (void)set_half;
-    (void)real;
-    (void)float_from_bits;
-    (void)push_word;
+    /* P4: the sweep, the moved bits, the queue. */
+    hooks->update_sweep(hooks->context, world, sentinel);
+    for (uint32_t node = word(base, world + WORLD_FIRST_BODY); node != sentinel;
+         node = word(base, node + 4)) {
+        const uint32_t body = word(base, node + 8);
+        uint32_t flags = word(base, body + BODY_STATE) & ~(uint32_t)STATE_MOVED;
+        const uint32_t attachment = word(base, body + BODY_QUEUE_FUNCTION);
+        set_word(base, body + BODY_STATE, flags);
+        if (attachment && !(flags & STATE_QUEUED)) {
+            flags |= STATE_QUEUED;
+            set_word(base, body + BODY_STATE, flags);
+            push_word(base, world + WORLD_QUEUE, body, hooks);
+        }
+    }
+
+    /* P5: the bodies that rest go into the first vector. */
+    empty_vector(base, islands_bodies);
+    for (uint32_t node = word(base, world + WORLD_FIRST_BODY); node != sentinel;
+         node = word(base, node + 4)) {
+        const uint32_t body = word(base, node + 8);
+        const uint32_t flags = word(base, body + BODY_STATE);
+        if ((flags & (STATE_RESTING | STATE_NO_SLEEP)) && !(flags & STATE_FROZEN)) {
+            if (fo2_body_is_slow(real(base, body + BODY_VELOCITY), real(base, body + BODY_VELOCITY + 4),
+                                 real(base, body + BODY_VELOCITY + 8), real(base, body + BODY_SPIN),
+                                 real(base, body + BODY_SPIN + 4), real(base, body + BODY_SPIN + 8)))
+                set_half(base, body + BODY_SLOW_STEPS, (uint16_t)(half(base, body + BODY_SLOW_STEPS) + 1));
+            else
+                set_half(base, body + BODY_SLOW_STEPS, 0);
+            set_half(base, body + BODY_STEPS, (uint16_t)(half(base, body + BODY_STEPS) + 1));
+            if (!(flags & STATE_NO_SLEEP) &&
+                ((int16_t)half(base, body + BODY_SLOW_STEPS) > SLOW_STEPS_LIMIT ||
+                 (int16_t)half(base, body + BODY_STEPS) > STEPS_LIMIT))
+                push_word(base, islands_bodies, body, hooks);
+        }
+        if (base[world + WORLD_FLAGS] & WORLD_THAW_ALL)
+            set_word(base, body + BODY_STATE, word(base, body + BODY_STATE) & ~(uint32_t)STATE_FROZEN);
+    }
+
+    /* P6: they leave the world. The vector is read again after every release. */
+    int32_t count = (int32_t)(word(base, islands_bodies + VECTOR_END) - word(base, islands_bodies)) >> 2;
+    if (count) {
+        uint32_t index = 0;
+        do {
+            const uint32_t body = word(base, word(base, islands_bodies) + 4 * index);
+            hooks->release_body(hooks->context, world, body);
+            ++index;
+            count = (int32_t)(word(base, islands_bodies + VECTOR_END) - word(base, islands_bodies)) >> 2;
+        } while (index < (uint32_t)count);
+    }
 }
 
 bool fo2_body_is_slow(float vx, float vy, float vz, float wx, float wy, float wz)
 {
-    (void)vx; (void)vy; (void)vz; (void)wx; (void)wy; (void)wz;
-    return false;
+    const double linear = ((double)vx * vx + (double)vy * vy) + (double)vz * vz;
+    if (linear > (double)float_from_bits(SLOW_LINEAR_BITS))
+        return false;
+    const double angular = ((double)wx * wx + (double)wy * wy) + (double)wz * wz;
+    return !(angular > (double)float_from_bits(SLOW_ANGULAR_BITS));
 }
