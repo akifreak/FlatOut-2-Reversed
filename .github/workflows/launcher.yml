@@ -1,0 +1,107 @@
+name: Launcher
+
+"on":
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Builds SDL3 from the pinned source (tools/release/sdl3.pin, checksum-verified), the launcher for Linux (tests
+  # included: parser, detection, runner against the fake builder, offscreen window) and, with the kit's llvm-mingw,
+  # for Windows. FO2_LAUNCHER_REQUIRE_ALL=ON: a missing dependency is an error, never a skipped target.
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Initialise Dear ImGui
+        run: |
+          git submodule update --init -- external/imgui
+          test -f external/imgui/backends/imgui_impl_sdlrenderer3.cpp
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build pkgconf \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev libudev-dev libdbus-1-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev libxtst-dev \
+            libxkbcommon-dev libwayland-dev wayland-protocols
+      - name: SDL3 for Linux (pinned source)
+        run: bash launcher/ci/build_sdl3.sh linux "$RUNNER_TEMP/sdl3-linux" "$RUNNER_TEMP/sdl3-linux-src"
+      - name: Build the Linux launcher
+        run: |
+          cmake -S launcher -B build/launcher -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DFO2_LAUNCHER_REQUIRE_ALL=ON "-DSDL3_DIR=$RUNNER_TEMP/sdl3-linux/lib/cmake/SDL3"
+          cmake --build build/launcher
+      - name: Test the Linux launcher (offscreen window included)
+        run: ctest --test-dir build/launcher --output-on-failure --no-tests=error
+      - name: Same tests through the bundle runner
+        run: |
+          cp launcher/tests/fake_builder.py build/launcher/
+          python launcher/ci/run_tests.py build/launcher
+      - name: llvm-mingw (the kit's compiler)
+        run: |
+          mingw=$(bash launcher/ci/fetch_llvm_mingw.sh "$RUNNER_TEMP/llvm-mingw" | tail -n 1)
+          test -x "$mingw/bin/x86_64-w64-mingw32-clang++"
+          echo "MINGW=$mingw" >> "$GITHUB_ENV"
+      - name: SDL3 for Windows (pinned source)
+        run: bash launcher/ci/build_sdl3.sh windows "$RUNNER_TEMP/sdl3-win" "$RUNNER_TEMP/sdl3-win-src"
+      - name: Cross-build the Windows launcher and its tests
+        run: |
+          cmake -S launcher -B build/launcher-win -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            "-DCMAKE_TOOLCHAIN_FILE=$PWD/launcher/ci/mingw-toolchain.cmake" \
+            -DFO2_LAUNCHER_REQUIRE_ALL=ON "-DSDL3_DIR=$RUNNER_TEMP/sdl3-win/lib/cmake/SDL3"
+          cmake --build build/launcher-win
+      - name: Collect the Windows test bundle
+        run: |
+          bundle=$RUNNER_TEMP/launcher-win-tests
+          mkdir -p "$bundle"
+          cp build/launcher-win/{progress_test,host_test,runner_test,fo2_launcher}.exe "$bundle/"
+          cp "$RUNNER_TEMP/sdl3-win/bin/SDL3.dll" "$bundle/"
+          cp launcher/tests/fake_builder.py launcher/ci/run_tests.py "$bundle/"
+          ls -l "$bundle"
+      # Only test binaries, SDL3 and two scripts: nothing derived from the game exists in this workflow.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: launcher-win-tests
+          if-no-files-found: error
+          retention-days: 3
+          path: ${{ runner.temp }}/launcher-win-tests
+
+  # The Windows binaries run natively: the runner against the fake builder (stop file, forced kill), detection and
+  # the real registry class, and the window on SDL's display-less driver.
+  windows:
+    needs: linux
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: launcher-win-tests
+          path: ${{ runner.temp }}/launcher-win-tests
+      - name: Run the launcher tests
+        run: |
+          $bundle = Join-Path $env:RUNNER_TEMP 'launcher-win-tests'
+          Get-ChildItem $bundle
+          python -I (Join-Path $bundle 'run_tests.py') $bundle
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
