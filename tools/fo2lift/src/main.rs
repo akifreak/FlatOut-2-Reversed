@@ -15,6 +15,7 @@ const COMMANDS: &[(&str, Command)] = &[
     ("prepare-module", fo2lift::prepare::run),
     ("reachable-filter", fo2lift::reachable::run),
     ("lift-patches", fo2lift::lift_patches::run),
+    ("lw", fo2lift::lw::run),
 ];
 
 fn version(args: &[OsString]) -> CommandResult {

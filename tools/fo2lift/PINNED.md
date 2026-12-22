@@ -56,3 +56,9 @@ Append one line per pinned behavior, with the Python file and line and a short d
 - `reachable_filter.py:80-94,106-137`: relocated data tables follow consecutive slots; exact entries take priority over block holders; own block starts do not add reachability; output is sorted.
 - `tools/recomp/lift_patches.py:94-156` scope of an annotated instruction (previous annotated line + 1 up to next annotated line - 1, cut at `void sub_`/`L_`/`}` lines and, below it, blank lines) and `code_*` helpers: `/* */` comments are never changed; `at` needs exactly one hit per copy, `re` counts instructions over all lifted copies (`lift_patches`)
 - `tools/recomp/lift_patches.py:175-204` `re` bookkeeping: per-VA `[copies seen, changed]` across files, the "applied already" fallback, `done`/`partial` error check; `\1`/`\g<n>` Python replacement templates are parsed by hand, the pattern is Rust `regex` (`lift_patches`)
+
+- `external/flatout2-portmaster/scripts/lw/analyze.py:12-14,38-71`: the BAD/FP tests see the raw function body, comments included; statements are cut at `/*`; `guess_icall` stops at a label, call, ITAIL, RETURN or jump (`lw`)
+- `analyze.py:72-109`: LIFO `work.pop()`, a repeated statement with another depth sets `merge`, a last `err` wins, unknown ITAIL targets are `unknown`, a guessed direct call is recorded once per statement (`lw`)
+- `analyze.py:110-122`: at most 20 passes, Gauss-Seidel updates, a later `None` never clears a known delta; stderr counter repr in insertion order (`lw`)
+- `annotate.py:21-62`: `strip`, then `apply` replaces the `n`-th `RECOMP_ICALL(` with the n-th `icd`, and the first remaining `RECOMP_CALL(f)` per `cgs` entry (duplicates in order); count mismatches fail; `header` scans both `RECOMP_CALL` regexes over all units, sorted names, `k` defaults to 8 (`lw`)
+- `*recomp_[0-9]*.c` glob, `sorted()`, text mode: UTF-8 with universal newlines in, LF out (`lw`)
