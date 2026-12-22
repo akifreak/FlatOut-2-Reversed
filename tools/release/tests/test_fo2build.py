@@ -434,6 +434,26 @@ class LiftOnlyTests(unittest.TestCase):
         for name, step in steps.items():
             self.assertEqual(step.call_count, 2 if name == interrupted_step else 1, name)
 
+    def test_a_stop_request_interrupts_a_lift_and_the_retry_resumes(self):
+        stop = self.root / "stop-1"
+        steps = {name: mock.Mock() for name in fo2build.LIFT_STEPS}
+        stopped_after = fo2build.LIFT_STEPS[1]
+        steps[stopped_after].side_effect = lambda *a: stop.touch()   # the launcher asks while this step ends
+        state = fo2build.State(self.work / "state")
+        args = self.args + self.lift_only
+        with (mock.patch.dict(fo2build.LIFT_FUNCTIONS, steps),
+              mock.patch.object(fo2build, "lift_key", return_value="key"),
+              mock.patch.object(fo2build, "lift_outputs_present", return_value=True)):
+            self.assertEqual(fo2build.main(args + ["--stop-file", str(stop)], self.progress), 130)
+            self.assertTrue(stop.exists())
+            self.assertIsNone(state.read("lift"))
+            self.assertFalse((state.directory / "lock").exists())
+            self.assertEqual(fo2build.main(args + ["--stop-file", str(self.root / "stop-2")], self.progress), 0)
+        self.assertTrue(state.is_done("lift", "key"))
+        for name, step in steps.items():
+            # the step that saw the stop finished (its marker stands) and is not repeated; the later ones ran once
+            self.assertEqual(step.call_count, 1, name)
+
     def test_dll_catalog_relocates_before_calling_cached_driver(self):
         ctx = fo2build.Context(self.kit, self.game, None, self.work, 1, self.progress)
         original = self.game / fo2build.DLL_NAME

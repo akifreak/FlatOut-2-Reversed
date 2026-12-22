@@ -5,6 +5,7 @@
     python3 fo2build.py --dry-run         # the stages and what each reads and writes; no game needed
     python3 fo2build.py --game <folder> --check-game
     python3 fo2build.py --game <folder> [--work <dir>] --stop-after lift   # developer option
+    python3 fo2build.py ... --stop-file <path>   # launchers: stop at once (exit 130) when the file exists
 
 Run it from the kit root (tools/release/fo2build.py). It needs no shell, git or patch tool: the kit carries the
 Python lifter, CMake, Ninja and the other dependencies (docs/release.md, "Player build"); the Linux kit expects a
@@ -15,7 +16,8 @@ Stages, each with its own key (a SHA-256 over its inputs) and an atomically writ
   lift      seeds, catalog, lift and lift patches of the EXE and the DLL, x87 annotations, the two generated headers
   compile   guest objects and the host, linked with the kit's CMake projects
   archive   the game specific fo2recomp/fo2recomp.bfs
-  install   exe, libraries and archive into --out
+  install   exe, libraries and archive into --out, and <out>/gamedata: hard links to the game's files (a copy where
+            linking is impossible), its own Savegame/. The installed exe started in <out> finds its data there.
 Progress goes to stdout as "[fo2build] <stage> <percent|-> <message>", one line each; everything else goes to the
 logs in <work>/logs (and, for a failure, to stderr). Nothing is written into the game folder, and nothing derived from
 the game is written outside --work and --out.
@@ -29,6 +31,7 @@ from pathlib import Path
 import re
 import shutil
 import signal
+import queue
 import subprocess
 import sys
 import threading
@@ -50,6 +53,13 @@ PREFIX = "[fo2build]"
 
 class BuildError(Exception):
     """A problem the player can act on; the message is shown as it is."""
+
+
+class Stopped(KeyboardInterrupt):
+    """The launcher asked for a stop (the stop file exists). Takes the same path as an interrupt: exit 130."""
+
+
+STOP_POLL = 0.25   # seconds between looks at the stop file while a tool runs
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -233,9 +243,10 @@ class Steps:
 # ---------------------------------------------------------------------------------------------------------------
 
 class Context:
-    def __init__(self, kit, game, out, work, jobs, progress):
+    def __init__(self, kit, game, out, work, jobs, progress, stop_file=None):
         self.kit, self.game, self.out, self.work = Path(kit), game, out, work
         self.jobs, self.progress = jobs, progress
+        self.stop_file = Path(stop_file) if stop_file else None
         self.platform = detect_platform(self.kit)
         self.windows = self.platform == "win-x64"
         self.state = State(work / "state") if work else None
@@ -293,8 +304,21 @@ class Context:
         env["PCRECOMP"] = str(self.tool("external/pcrecomp"))
         return env
 
+    def stop_requested(self):
+        return self.stop_file is not None and os.path.exists(self.stop_file)
+
+    def check_stop(self):
+        """Between steps: raise Stopped when the launcher wrote the stop file. The builder never deletes it."""
+        if self.stop_requested():
+            raise Stopped
+
     def run(self, argv, log, cwd=None, on_line=None, capture=False):
-        """Run a tool with its whole output in <work>/logs/<log>. Returns the output when `capture` is set."""
+        """Run a tool with its whole output in <work>/logs/<log>. Returns the output when `capture` is set.
+
+        A reader thread drains the tool's output into a queue; this thread waits on the queue for at most
+        STOP_POLL seconds at a time, so the tool's exit and the stop file are noticed even when the tool is silent
+        or has written only part of a line."""
+        self.check_stop()
         self.logs.mkdir(parents=True, exist_ok=True)
         self.tmp.mkdir(parents=True, exist_ok=True)
         logfile = self.logs / log
@@ -308,17 +332,24 @@ class Context:
             except OSError as error:
                 raise BuildError(f"cannot start {argv[0]}: {error}") from error
             track_tree(process)
+            output = queue.Queue()
+
+            def read():
+                try:
+                    for raw in process.stdout:
+                        output.put(raw)
+                except (OSError, ValueError):
+                    pass
+                finally:
+                    output.put(None)
+
+            reader = threading.Thread(target=read, daemon=True)
+            reader.start()
             try:
-                for raw in process.stdout:
-                    sink.write(raw)
-                    text = raw.decode("utf-8", "replace").rstrip("\r\n")
-                    if capture:
-                        lines.append(text)
-                    if on_line:
-                        on_line(text)
+                self.pump(process, output, sink, lines, on_line, capture)
                 code = process.wait()
             except BaseException:
-                # an interrupt (or a signal turned into one): no orphaned tool keeps writing into the work folder
+                # an interrupt, a stop request or a signal turned into one: no orphaned tool keeps writing
                 stop_tree(process, signal.SIGTERM)
                 try:
                     process.wait(timeout=10)
@@ -327,12 +358,40 @@ class Context:
                     process.wait()
                 raise
             finally:
+                stop_tree(process, getattr(signal, "SIGKILL", signal.SIGTERM))   # a grandchild may still hold the pipe
+                reader.join(5)
                 release_tree(process)
-                process.stdout.close()
+                if not reader.is_alive():
+                    process.stdout.close()
         if code:
             raise BuildError(f"{Path(str(argv[0])).name} failed (exit code {code}); see {logfile}\n"
                              + tail(logfile))
         return "\n".join(lines)
+
+    def pump(self, process, output, sink, lines, on_line, capture):
+        """Hand the tool's lines on until its output ends; raise Stopped when the stop file appears."""
+        exited_at = None
+        while True:
+            try:
+                raw = output.get(timeout=STOP_POLL)
+            except queue.Empty:
+                raw = b""
+            if raw is None:
+                return
+            if raw:
+                sink.write(raw)
+                text = raw.decode("utf-8", "replace").rstrip("\r\n")
+                if capture:
+                    lines.append(text)
+                if on_line:
+                    on_line(text)
+                continue
+            self.check_stop()
+            if process.poll() is not None:
+                # the tool is gone; a surviving grandchild may keep the pipe open: give the output a moment, then go on
+                exited_at = exited_at or time.monotonic()
+                if time.monotonic() - exited_at > 2:
+                    return
 
     def py(self, script, *args, log, capture=False):
         """One of the lift scripts, isolated (-I: no PYTHON* variables, no user site, no script directory)."""
@@ -532,7 +591,7 @@ def archive_list(game):
     return archives
 
 
-def check_game(game, bfstool=None, archive_script=None):
+def check_game(game, bfstool=None, archive_script=None, stop=None):
     """Stage 1. Returns the game's facts for the keys. Never touches the folder. Raises BuildError."""
     game = Path(game)
     if not game.is_dir():
@@ -558,15 +617,17 @@ def check_game(game, bfstool=None, archive_script=None):
             "no-CD executables) are not supported: the lift is made for exactly this file.")
     archives = archive_list(game)
     if bfstool is not None and Path(bfstool).is_file() and archive_script is not None:
-        check_archive_contents(archives, bfstool, archive_script)
+        check_archive_contents(archives, bfstool, archive_script, stop)
     return {"exe": exe, "dll": dll, "archives": archives}
 
 
-def check_archive_contents(archives, bfstool, archive_script):
+def check_archive_contents(archives, bfstool, archive_script, stop=None):
     """The menus and language files the archive script edits must be readable in the archives."""
     spec = importlib_load(archive_script)
     found = set()
     for archive in archives:
+        if stop:
+            stop()
         try:
             found.update(spec.archive_names(archive))
         except (subprocess.CalledProcessError, OSError) as error:
@@ -774,6 +835,7 @@ def run_lift(ctx, game_files):
             progress.emit("lift", LIFT_SHARE[name], f"{LIFT_TEXT[name]}: done earlier, resuming")
             previous = LIFT_SHARE[name]
             continue
+        ctx.check_stop()
         steps.begin(name)
         progress.emit("lift", previous, f"{LIFT_TEXT[name]}")
         with Heartbeat(progress, "lift", LIFT_TEXT[name]):
@@ -975,12 +1037,14 @@ def run_archive(ctx, game_files):
     if ctx.state.is_done("archive", key) and result.is_file():
         ctx.progress.emit("archive", 100, f"up to date (key {key[:12]})")
         return key, result
+    ctx.check_stop()
     ctx.state.invalidate("archive")
     ctx.progress.emit("archive", 0, "reading the game's menus and texts")
     script = ctx.tool("tools/recomp/data/make_recomp_archive.py")
     # the script's own folder argument is the folder that will hold fo2recomp.bfs; its temporary files go to
     # <work>/tmp (the environment of ctx.run), never to the game folder
     ctx.run([ctx.python, "-I", "-B", script, ctx.game, result.parent], "archive.log")
+    ctx.check_stop()
     if not result.is_file():
         raise BuildError(f"The archive script wrote no {result}; see {ctx.logs / 'archive.log'}")
     ctx.state.complete("archive", key)
@@ -1017,6 +1081,107 @@ def install_files(ctx, binary, archive):
     return items
 
 
+SPACE_MARGIN = 64 << 20   # bytes left free after a copy of the game files
+
+
+def game_tree(game, data):
+    """Every file of the game folder as (relative path, real source path, size), `Savegame` at any level left out
+    (the game's own saves are not ours; <out>/gamedata/Savegame is real and local). Symlinked folders are followed
+    like run.sh does, refusing a link into the launch output or a loop. Raises BuildError."""
+    game, data = Path(os.path.realpath(game)), Path(os.path.realpath(data))
+    files = []
+
+    def walk(directory, relative, ancestors):
+        ancestors = ancestors + [os.path.realpath(directory)]
+        try:
+            entries = sorted(os.scandir(directory), key=lambda entry: entry.name)
+        except OSError as error:
+            raise BuildError(f"Cannot read the game folder {directory}: {error}") from error
+        for entry in entries:
+            if entry.name.lower() == "savegame":
+                continue
+            real = Path(os.path.realpath(entry.path))
+            if entry.is_dir():                      # follows a link
+                if entry.is_symlink():
+                    if real == data or data in real.parents or real in data.parents:
+                        raise BuildError(f"Game directory link and launch output overlap: {entry.path}")
+                    if any(os.path.samefile(real, parent) for parent in ancestors):
+                        raise BuildError(f"Recursive game directory link: {entry.path}")
+                walk(entry.path, relative / entry.name, ancestors)
+            elif entry.is_file():
+                files.append((relative / entry.name, real, entry.stat().st_size))
+
+    walk(game, Path(), [])
+    return files
+
+
+def game_files_key(files):
+    """What the install of `gamedata` depends on: the names and sizes of the game's files (the contents are the
+    game's own; the lift and archive keys already cover what the build reads)."""
+    key = Key("fo2build gamedata 1")
+    key.add_text("files", "\n".join(f"{relative.as_posix()} {size}" for relative, _, size in files))
+    return key.hexdigest()
+
+
+def _same_file(source, target):
+    try:
+        if os.path.samefile(source, target):
+            return True
+        a, b = os.stat(source), os.stat(target)
+        return a.st_size == b.st_size and abs(a.st_mtime_ns - b.st_mtime_ns) < 2_000_000_000 and not os.path.islink(target)
+    except OSError:
+        return False
+
+
+def install_gamedata(ctx, out):
+    """<out>/gamedata as run.sh builds it: hard links to the game's files (the runtime refuses a symlink that leaves
+    its data root), a copy where linking is impossible (the space checked first), `Savegame/` real and local.
+    The game folder is only read. Returns the key of the game file list."""
+    data = out / "gamedata"
+    files = game_tree(ctx.game, data)
+    if data.is_symlink():
+        raise BuildError(f"{data} is a link; remove it so the install can make its own folder")
+    saves = data / "Savegame"
+    if saves.is_symlink() or (saves.exists() and not saves.is_dir()):
+        raise BuildError(f"{saves} is not a real folder; remove it so the saves stay local to this install")
+    saves.mkdir(parents=True, exist_ok=True)
+    pending = []
+    total = len(files)
+    for number, (relative, source, size) in enumerate(files, 1):
+        ctx.check_stop()
+        target = data / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if target.is_symlink():
+            target.unlink()                          # symlinks from an earlier version of the script
+        if target.is_dir():
+            raise BuildError(f"{target} is a folder, but the game has a file of that name")
+        if target.exists() and _same_file(source, target):
+            continue
+        temporary = target.with_name(target.name + f".{os.getpid()}.tmp")
+        temporary.unlink(missing_ok=True)
+        try:
+            os.link(source, temporary)
+        except OSError:
+            pending.append((source, target, size))
+        else:
+            os.replace(temporary, target)
+        if number % 200 == 0:
+            ctx.progress.emit("install", None, f"gamedata: {number}/{total} game files")
+    if pending:
+        needed = sum(size for _, _, size in pending)
+        probe = out
+        free = shutil.disk_usage(probe).free
+        if free < needed + SPACE_MARGIN:
+            raise BuildError(f"The game files cannot be linked into {data} (another drive?) and copying them needs "
+                             f"{needed >> 20} MiB, but only {free >> 20} MiB are free on {probe}. Free some space, or "
+                             "choose an install folder on the drive of the game.")
+        ctx.progress.emit("install", None, f"gamedata: copying {len(pending)} file(s), {needed >> 20} MiB (linking is not possible here)")
+        for source, target, _ in pending:
+            ctx.check_stop()
+            copy_atomic(source, target)
+    return game_files_key(files)
+
+
 def run_install(ctx, binary, archive, keys):
     progress = ctx.progress
     items = install_files(ctx, binary, archive)
@@ -1025,11 +1190,16 @@ def run_install(ctx, binary, archive, keys):
         raise BuildError("The kit lacks files the install needs: " + ", ".join(missing))
     ctx.out.mkdir(parents=True, exist_ok=True)
     for number, (source, relative) in enumerate(items, 1):
+        ctx.check_stop()
         copy_atomic(source, ctx.out / relative)
-        progress.emit("install", 100 * number // (len(items) + 1), f"installed {relative}")
+        progress.emit("install", 90 * number // (len(items) + 1), f"installed {relative}")
     if ctx.platform == "linux-x64":
         os.chmod(ctx.out / binary.name, 0o755)
-    record = {"platform": ctx.platform, "keys": keys, "executable": binary.name}
+    progress.emit("install", 90, "gamedata: linking the game's files (the game folder is not written)")
+    gamedata = install_gamedata(ctx, ctx.out)
+    ctx.check_stop()
+    record = {"platform": ctx.platform, "keys": {**keys, "gamedata": gamedata}, "executable": binary.name,
+              "gamedata": "gamedata"}
     write_atomic(ctx.out / "fo2build-install.json", json.dumps(record, indent=1, sort_keys=True) + "\n")
     progress.emit("install", 100, f"installed to {ctx.out}")
 
@@ -1056,9 +1226,11 @@ DRY_RUN = (
                          "<kit>/tools/bfstool"),
     ("archive", "writes", "<work>/archive/fo2recomp/fo2recomp.bfs, <work>/tmp, <work>/state/archive.json; key: the "
                           "lists, the archives' sizes and times, the script, the pad icons, the packer"),
-    ("install", "reads", "the executable, <work>/archive, <kit>/deps (libraries), <kit>/LICENSES.txt"),
+    ("install", "reads", "the executable, <work>/archive, <kit>/deps (libraries), <kit>/LICENSES.txt, the game's file "
+                         "list (to link it)"),
     ("install", "writes", "<out>/{fo2.x86_64|FlatOut2.exe, lib/ or the DLLs, fo2recomp/fo2recomp.bfs, "
-                          "LICENSES.txt, fo2build-install.json}"),
+                          "LICENSES.txt, fo2build-install.json, gamedata/ (hard links to the game's files, a copy where linking is "
+                          "impossible, and an own Savegame/)}"),
 )
 
 
@@ -1140,6 +1312,8 @@ def parse(argv):
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 4, help="parallel compile jobs")
     parser.add_argument("--dry-run", action="store_true", help="list the stages and what each reads and writes")
     parser.add_argument("--check-game", action="store_true", help="validate the game folder and stop")
+    parser.add_argument("--stop-file", type=Path, help="for launchers: stop at once (exit 130) when this file exists, "
+                        "now or later; the builder never deletes it")
     parser.add_argument("--stop-after", choices=("lift",), help="developer option: validate the game and run only the lift")
     args = parser.parse_args(argv)
     if args.stop_after == "lift":
@@ -1166,11 +1340,13 @@ def run(argv, progress=None):
     game = args.game.resolve()
     work = (args.work or KIT / "work").resolve()
     out = args.out.resolve() if args.out else None
-    ctx = Context(KIT, game, out, work, args.jobs, progress)
+    ctx = Context(KIT, game, out, work, args.jobs, progress, args.stop_file)
+    ctx.check_stop()    # a launcher's stop file that exists at the start: nothing is touched
     progress.emit("validate", 0, f"checking {game}")
     check_paths(game, out, work)
     bfstool = ctx.bfstool if ctx.bfstool.is_file() else None
-    game_files = check_game(game, bfstool, ctx.tool("tools/recomp/data/make_recomp_archive.py"))
+    game_files = check_game(game, bfstool, ctx.tool("tools/recomp/data/make_recomp_archive.py"), stop=ctx.check_stop)
+    ctx.check_stop()
     progress.emit("validate", 100, f"FlatOut2.exe 2.1.0.9, {len(game_files['archives'])} archive(s), "
                                     f"{DLL_NAME} present")
     if args.check_game:
@@ -1186,8 +1362,11 @@ def run(argv, progress=None):
         if lift_only:
             progress.emit("done", 100, "lift complete; the archive stage was not validated")
             return 0
+        ctx.check_stop()
         compile_key_value, binary = run_compile(ctx, lift)
+        ctx.check_stop()
         archive_key_value, archive = run_archive(ctx, game_files)
+        ctx.check_stop()
         run_install(ctx, binary, archive, {"lift": lift, "compile": compile_key_value, "archive": archive_key_value})
     progress.emit("done", 100, f"finished in {int(time.monotonic() - started)} s; run {ctx.out / binary.name}")
     return 0

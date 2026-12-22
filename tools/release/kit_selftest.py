@@ -33,6 +33,16 @@ with pefile.PE(sys.executable) as image:
 print("; ".join(f"{name}.__file__={path}" for name, path in modules.items()))
 """
 
+CANCEL_TEST = r"""
+import sys
+import unittest
+
+sys.path.insert(0, sys.argv[1])
+suite = unittest.defaultTestLoader.loadTestsFromName("tools.release.tests.test_cancel.StopFileTests")
+result = unittest.TextTestRunner(stream=sys.stdout, verbosity=1).run(suite)
+sys.exit(0 if result.wasSuccessful() else 1)
+"""
+
 HELLO_CMAKE = """\
 cmake_minimum_required(VERSION 3.21)
 project(KitHello LANGUAGES C CXX)
@@ -94,6 +104,11 @@ def selftest(kit, work):
     (wrong_game / "d3dx9_30.dll").write_bytes(b"synthetic nonempty DLL fixture\n")
     check("builder rejects the wrong executable", [*builder, "--check-game", "--game", wrong_game],
           cwd=kit, env=env, exit_code=1, expected="Wrong version of FlatOut2.exe")
+
+    # cancelling a build (--stop-file) with the kit's own Python: on Windows this is the Job Object path
+    repo = Path(__file__).resolve().parents[2]
+    check("builder cancel (stop file, silent tool, partial line, grandchild)",
+          [python, "-I", "-X", "utf8", "-c", CANCEL_TEST, repo], cwd=repo, env=env, expected="OK")
 
     configure = [cmake, "-G", "Ninja", f"-DCMAKE_MAKE_PROGRAM={ninja.as_posix()}",
                  f"-DCMAKE_C_COMPILER={clang.as_posix()}", f"-DCMAKE_CXX_COMPILER={clangxx.as_posix()}"]
