@@ -1512,3 +1512,9 @@ With `tools/recomp/dll_catalog.py` (the same discovery, decoded instructions cac
 identical to the old route's, so a player with 8 GB of RAM can lift. The remaining time is Python decoding and the exe catalog; the
 Rust lifter of stage 5 targets the rest. `FO2_DLL_CATALOG=full tools/recomp/lift.sh` keeps the old route as an oracle.
 
+## The Rust lifter route (round 4, developer only)
+
+`tools/fo2lift/` is the Rust port of the lift chain (stage 5). Build it yourself (`cargo build --locked --release --manifest-path tools/fo2lift/Cargo.toml`) and select it with `FO2_LIFTER=rust tools/recomp/lift.sh` (`FO2LIFT=<path>` overrides the binary). It handles seed merging, the catalog, jump-table seeds, DLL preparation and reachability, the lift patches and the four x87 window steps; the lifter core and the smaller seed, rescue, naming and header steps still run in Python (round 5). Python stays the default; `FO2_DLL_CATALOG=full` still selects the original uncached Python DLL catalog. Every output is checked byte for byte against a snapshot of the Python chain (`tools/fo2lift/oracle/`, dev only).
+
+Measured on the real game: the Rust catalog of the exe takes 6 s and 0.3 GB (Python about 4 min), of the DLL 30 s and 3.5 GB including the trace comparison (Python 415 s, 5.3 GB with the decode cache, 35 min and 26 GB before it). A cold `lift.sh` with the Rust route takes 79 s and peaks at 3.3 GB, against 757 s and 5.0 GB with Python, and its 65 generated files and 3 headers are identical. The Rust route is not in the kit or the builder yet.
+
