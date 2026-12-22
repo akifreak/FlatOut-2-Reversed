@@ -1,9 +1,9 @@
 # Readable game code
 
-This directory holds 141 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
+This directory holds 142 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
 [math/](math/), the rigid-body physics under [physics/](physics/), the wheel, its tire and the car model under
 [vehicle/](vehicle/) and the camera paths under [camera/](camera/). For the same inputs, every function returns a bit-exact copy of
-the result of the generated code in `build/gen/`. The tests check this. All 141 functions
+the result of the generated code in `build/gen/`. The tests check this. All 142 functions
 replace their generated twin in the game.
 The generated code serves as the reference
 and can be overwritten by any new run of `lift.sh`.
@@ -61,6 +61,7 @@ names its address in the comment above it.
 | [body.c](physics/body.c) | 3 | `0x00564ED0`–`0x005650C0` | Joint anchors and axes in body coordinates |
 | [contacts.c](physics/contacts.c) | 4 | `0x00566260`–`0x005691C0` | Select box pairs, generate edge or face contacts, clip and select points |
 | [contact_rows.c](physics/contact_rows.c) | 1 | `0x0056F2D0` | The rows of a contact joint for the constraint builder |
+| [narrowphase.c](physics/narrowphase.c) | 5 | `0x005692B0` | The narrowphase of the world step: pair limit, per-contact kernel, body bookkeeping, mesh pass |
 | [collide.c](physics/collide.c) | 3 | `0x0056A6B0`–`0x0056AA50` | The narrowphase's helpers: the impact's source, the pool of contact joints, the vector of contact records |
 | [hinge.c](physics/hinge.c) | 7 | `0x00565220`–`0x0056DDD0` | Hinge joint and its limit motor |
 | [constraints.c](physics/constraints.c) | 4 | `0x00564B40`–`0x005657C0` | Rows for the equation solver |
@@ -87,7 +88,7 @@ from the handling files. Fields whose meaning is still unclear are named
 
 ## Linked into the game
 
-Linux and Windows link in the 141 functions from
+Linux and Windows link in the 142 functions from
 [readable_targets.sh](../tools/recomp/readable_targets.sh). The adapters in
 [rotation_guest.c](../tools/recomp/rotation_guest.c),
 [matrix_guest.c](../tools/recomp/matrix_guest.c),
@@ -99,6 +100,7 @@ Linux and Windows link in the 141 functions from
 [mesh_guest.c](../tools/recomp/mesh_guest.c),
 [collide_guest.c](../tools/recomp/collide_guest.c),
 [contact_rows_guest.c](../tools/recomp/contact_rows_guest.c),
+[narrowphase_guest.c](../tools/recomp/narrowphase_guest.c),
 [mesh_collide_guest.c](../tools/recomp/mesh_collide_guest.c),
 [sweep_guest.c](../tools/recomp/sweep_guest.c),
 [contacts_guest.c](../tools/recomp/contacts_guest.c),
@@ -167,6 +169,7 @@ keep using the complete files from `build/gen/`.
 | `0x00565F10` | `fo2_world_scan_contacts` |
 | `0x0056F2B0` | `fo2_pair_mode` |
 | `0x0056F2D0` | `fo2_contact_rows` |
+| `0x005692B0` | `fo2_narrowphase` |
 | `0x00570910` | `fo2_triangle_box_depth` |
 | `0x00571080` | `fo2_mesh_box_contact` |
 | `0x0056F7D0` | `fo2_mesh_reduce_contacts` |
@@ -625,6 +628,45 @@ can show the difference unless the sums cancel almost completely. Fixtures have 
 entries, SPD A with the exact factor of A(C, C), directions 1, 7, 0, -1, -3. Arrays hold garbage where the
 function writes, so every unread and unwritten byte is checked as well.
 
+### The narrowphase (`0x005692B0`)
+
+`0x005692B0` (`fo2_narrowphase`) takes the world. A pair limit (phase A: 8/4/2/1 contacts, or 4/2/1 when bit 0 of
+`+0x20748` is set, by the number of pairs) is passed to the box tests of `0x005691C0` for each pair of `+0x904`.
+For every contact the kernel gives both bodies' velocity at the point (`spin x lever + velocity`, at contact
+`+0x18` and `+0x24`) and the speed along the normal. A body with bit `0x40` (watch) whose other body's point speed,
+scaled by the weights (`+0x10C`) and its factor (`+0xDC`), passes its threshold (`+0x120`) gets the threshold reset
+(`+0x124`), takes the other's impact source (`0x0056A6B0`), dissolves its group (`0x0056F770`), ends the watch and
+calls `+0x158`. A contact with |speed| > 0.01 may become the pressing contact (the most negative speed, below -0.01),
+the strongest one (event, `+0x6C` of the frame) and, while the world has fewer than 0x400, a contact joint
+(`0x0056A850`). The pressing contact goes, in each body's frame, to the vector at `+0x140` of each body that asks
+(bit `0x100`; bit `0x4000` needs the other's tag at `+0x128` to be 1000), with the shares `{0,2}`, `{2,0}` or
+`{r, 2-r}`, `r = 2 * second_speed / |speed|`, and the impulse `-(w1*w2/(w1+w2)) * speed`. The world's event
+function (`+0x2074C`) gets the strongest contact when its value reaches `+0x20750` and a body has bit `0x400`.
+Phase C gathers the watched bodies of the list at `+0x8DC`, in a vector at `+0x8EC`, and releases them
+(`0x00564AA0`, `0x00565DC0`). Phase D visits each body: bit `0x800` is cleared; a body in motion (bit 2, not
+`0x20000`, fewer than 0x3F8 contacts) asks the mesh (`0x00570040`, up to 5 contacts, 1 with more than 0x50 bodies
+or 5 with bit `0x01000000`), every contact becomes a joint against the track, then the body keeps the contacts in
+its frame (bit `0x2000`; vector full stops the loop), or only looks for the strongest (shape id at `+0x11C`); the
+strongest goes to the event function and to the world's list at `+0x20754` (0x24-byte records); `+0x154` runs last.
+
+Notes from the reconstruction:
+
+- The original's frame is used as storage: `fo2_narrowphase` takes `frame` (esp after the prologue) and reads and
+  writes the slots at the original's offsets (`NF_*`), because the callbacks and callees see the contact buffer
+  (`+0x170`), the strongest-contact event (`+0x6C`, 0x20 bytes) and the mesh event (`+0x38`, 0x24 bytes).
+- Unreachable code in the lift (the same comparison guards it twice): the growth call `0x00436A90` at `0x00569AA8`
+  and `0x00569CBC`, the in-line growth at `0x0056A2B0`, the call of `0x0056AA50` at `0x0056A608`. Omitted;
+  `sub_00436A90` is named in the `.inc` only so that the lift links.
+- Stale stack words: the first twelve bytes of the mesh event (`+0x38`) and the strongest event's unwritten fields
+  are read by the event function and keep whatever the stack held. Reproduced because the frame is the stack.
+- Constants: `0x0067DB6C` = 0.0, `0x0067DC2C` = 2.0, `0x0067DBB4` = 0.01, best speed starts at -0.01.
+- Float sums keep the original's order (`fo2_narrow_normal_speed` etc.); the unrolled scan of the mesh contacts
+  sums the third and fourth contact of each four in the other order (z, y, x); that is `consider_event`.
+- Callee-saved registers matter for the stack: the callees push ebx/esi/edi, so the core reports them per call
+  (`Fo2NarrowRegs`) and the adapter loads them.
+
+The adapter compares the whole region, esp, ebx, esi, edi and ebp against the lift in 10,000 random worlds (box pairs, box pairs with callbacks and the event function, a mesh body); eax, ecx, edx and the flags are not compared because the caller overwrites them.
+
 ### The rows of a contact joint (`0x0056F2D0`)
 
 Slot 1 of the contact joint's table (`0x0067BC0C`; slot 0 = `0x0056F2B0` the row count, slot 2 = `0x00565220`
@@ -1026,7 +1068,7 @@ macros. The constants and tables from the EXE serve as the game's memory.
 [compare.c](../tests/math/compare.c) and the `compare_*.inc` files pass the
 inputs through the original registers and the stack and compare the results
 bitwise: 10,000 reproducible input sets, 1,220,008 comparisons in total. On top of that
-come 1,598,460 checks of the 141 adapters for registers, flags, stack and x87 state.
+come 1,598,460 checks of the 142 adapters for registers, flags, stack and x87 state.
 
 The tests compare finite inputs against the local recomp, not against the
 original Windows EXE at runtime. A linked-in function must therefore
