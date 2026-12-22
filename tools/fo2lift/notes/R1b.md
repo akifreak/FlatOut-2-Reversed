@@ -66,3 +66,22 @@ Unmodified structures are assumed to re-pack to their original bytes (true for b
 - Seen in the DLL, handled: a security directory with a 6864-byte overlay (copied verbatim), resource
   and debug directories, load config, IAT directory, no TLS. In the exe: TLS (not relocated by this
   path), 28 ordinal imports, 306 ABSOLUTE padding entries.
+
+## Follow-up: `Image::open` reads the relocated shape
+
+- `Image::open` / `Image::parse` (frozen signatures) now accept `prepare_module.py`'s output. There is
+  no separate opener: `parse_relocated` is gone and `relocate_write_reopen` uses `Image::parse` too.
+- Rule: when a descriptor's hint/name RVA cannot be fetched (pefile's `PEFormatError`), the lookup table
+  must be exactly the relocated shape, every entry `image_base + first_thunk + 4 * idx`. Then the
+  descriptor is skipped and counted as pefile does (more than five end the walk); the file's
+  `metadata().imports` are empty. Any other unreadable table is refused ("neither hint/name RVAs nor
+  the VAs of their IAT slots"). Strictness elsewhere is unchanged.
+- Checked: the real DLL relocated by `prepare_module.py` (base 0xA00000) opens, its metadata dump equals
+  pefile's, and the Rust-written file is still byte-identical to Python's. Test:
+  `open_accepts_the_relocated_shape_and_still_refuses_malformed_files` (synthetic relocated PE, two
+  tampered lookup tables, a truncated file, PE32+).
+- `tools/fo2lift/NOTICES-pefile.md` holds the pefile MIT text; `tests/notices.rs` gained
+  `pefile_notice_covers_the_ordinal_tables` (text, copyright line, file name, and that the generated
+  tables still carry their provenance header). `notices.py` covers crates only and needed no change.
+- Consequence for R5: `prepare-module`'s second open of the analysis DLL yields no imports (as pefile);
+  the catalog's IAT map for the DLL is therefore empty, as in Python.

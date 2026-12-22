@@ -73,7 +73,10 @@ const SEGMENTS: [(u16, &str); 6] = [
 ];
 
 fn lookup(table: &[(u16, &'static str)], id: u16) -> Option<&'static str> {
-    table.iter().find(|(key, _)| *key == id).map(|(_, name)| *name)
+    table
+        .iter()
+        .find(|(key, _)| *key == id)
+        .map(|(_, name)| *name)
 }
 
 /// pcrecomp `reg_name`: the C name of a Capstone register id.
@@ -157,7 +160,8 @@ mod tests {
 
     #[test]
     fn numbers_match_python() {
-        let cases: Value = serde_json::from_str(include_str!("../../fixtures/py_fmt.json")).unwrap();
+        let cases: Value =
+            serde_json::from_str(include_str!("../../fixtures/py_fmt.json")).unwrap();
         let numbers = cases["numbers"].as_array().unwrap();
         assert!(numbers.len() > 50);
         for case in numbers {
@@ -190,7 +194,8 @@ mod tests {
 
     #[test]
     fn fmt_read_matches_python() {
-        let cases: Value = serde_json::from_str(include_str!("../../fixtures/py_fmt.json")).unwrap();
+        let cases: Value =
+            serde_json::from_str(include_str!("../../fixtures/py_fmt.json")).unwrap();
         let reads = cases["fmt_read"].as_array().unwrap();
         assert!(reads.len() > 50);
         for case in reads {
@@ -200,13 +205,21 @@ mod tests {
                 .as_array()
                 .map(|rows| {
                     rows.iter()
-                        .map(|row| (row[0].as_u64().unwrap() as u32, row[1].as_u64().unwrap() as u32))
+                        .map(|row| {
+                            (
+                                row[0].as_u64().unwrap() as u32,
+                                row[1].as_u64().unwrap() as u32,
+                            )
+                        })
                         .collect()
                 })
                 .unwrap_or_default();
             let lookup = |va: u32| table.iter().find(|(k, _)| *k == va).map(|(_, v)| *v);
-            let reloc: Option<&dyn Fn(u32) -> Option<u32>> =
-                if case["reloc"].is_null() { None } else { Some(&lookup) };
+            let reloc: Option<&dyn Fn(u32) -> Option<u32>> = if case["reloc"].is_null() {
+                None
+            } else {
+                Some(&lookup)
+            };
             let got = fmt_read(&op, patched, reloc, |mem, size| {
                 format!(
                     "MEM(seg={},base={},index={},scale={},disp={},size={size})",

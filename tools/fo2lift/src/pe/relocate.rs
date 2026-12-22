@@ -30,7 +30,7 @@ pub fn relocate_write_reopen(src: &Path, base: u32, dst: &Path) -> Result<Image>
     let out = relocate(&image, base).map_err(|e| format!("{}: {e}", src.display()))?;
     std::fs::write(dst, &out).map_err(|e| format!("{}: {e}", dst.display()))?;
     let raw = std::fs::read(dst).map_err(|e| format!("{}: {e}", dst.display()))?;
-    Image::parse_relocated(raw).map_err(|e| format!("{}: {e}", dst.display()).into())
+    Image::parse(raw).map_err(|e| format!("{}: {e}", dst.display()).into())
 }
 
 fn overlaps(protected: &[Range<usize>], start: usize, len: usize) -> bool {

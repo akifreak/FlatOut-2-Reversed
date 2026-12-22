@@ -108,7 +108,10 @@ pub fn exactly_one_flag(
     match found {
         [true, false] => Ok((0, rest)),
         [false, true] => Ok((1, rest)),
-        _ => Err(CommandError::Usage(format!("give exactly one of {}", flags.join(" or ")))),
+        _ => Err(CommandError::Usage(format!(
+            "give exactly one of {}",
+            flags.join(" or ")
+        ))),
     }
 }
 
@@ -155,7 +158,8 @@ fn python_int_base0(text: &str) -> Option<i128> {
     if clean.is_empty() || (!previous_digit && digits.ends_with('_')) {
         return None;
     }
-    if radix == 10 && clean.len() > 1 && clean.starts_with('0') && clean.bytes().any(|c| c != b'0') {
+    if radix == 10 && clean.len() > 1 && clean.starts_with('0') && clean.bytes().any(|c| c != b'0')
+    {
         return None;
     }
     let magnitude = i128::from_str_radix(&clean, radix).ok()?;
@@ -189,7 +193,9 @@ mod tests {
     #[test]
     fn positional_counts() {
         assert!(positionals(&os(&["a", "b"]), 2, 3, "x").is_ok());
-        assert!(matches!(positionals(&os(&["a"]), 2, 3, "x"), Err(CommandError::Usage(m)) if m == "usage: x"));
+        assert!(
+            matches!(positionals(&os(&["a"]), 2, 3, "x"), Err(CommandError::Usage(m)) if m == "usage: x")
+        );
         assert!(positionals(&os(&["a", "b", "c", "d"]), 2, 3, "x").is_err());
     }
 
@@ -203,13 +209,17 @@ mod tests {
         let args = os(&["list", "--dry-run"]);
         assert!(!leading_flag(&args, "--dry-run").0);
 
-        let (value, rest) = take_option(&os(&["i", "--window-trace", "t", "s"]), "--window-trace").unwrap();
+        let (value, rest) =
+            take_option(&os(&["i", "--window-trace", "t", "s"]), "--window-trace").unwrap();
         assert_eq!(value, Some(OsString::from("t")));
         assert_eq!(rest, os(&["i", "s"]));
         assert!(take_option(&os(&["i", "--window-trace"]), "--window-trace").is_err());
 
         let flags = ["--file-view", "--mapped"];
-        assert_eq!(exactly_one_flag(&os(&["x", "--mapped"]), flags).unwrap().0, 1);
+        assert_eq!(
+            exactly_one_flag(&os(&["x", "--mapped"]), flags).unwrap().0,
+            1
+        );
         assert!(exactly_one_flag(&os(&["x"]), flags).is_err());
         assert!(exactly_one_flag(&os(&["--file-view", "--mapped"]), flags).is_err());
         assert!(exactly_one_flag(&os(&["--mapped", "--mapped"]), flags).is_err());

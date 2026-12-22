@@ -634,11 +634,7 @@ fn real_image_dump() {
     };
     let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<String>();
     let opt = |b: &Option<Vec<u8>>| b.as_ref().map_or("-".to_string(), |b| hex(b));
-    let image = if std::env::var("FO2LIFT_PE_RELOCATED").is_ok() {
-        Image::parse_relocated(std::fs::read(&path).unwrap()).unwrap()
-    } else {
-        Image::open(Path::new(&path)).unwrap()
-    };
+    let image = Image::open(Path::new(&path)).unwrap();
     let m = image.metadata();
     let mut t = String::new();
     writeln!(
@@ -749,4 +745,37 @@ fn real_relocate() {
     let base = u32::from_str_radix(base.trim_start_matches("0x"), 16).unwrap();
     let image = relocate_write_reopen(Path::new(&path), base, Path::new(&out)).unwrap();
     assert_eq!(image.metadata().image_base, base);
+}
+
+#[test]
+fn open_accepts_the_relocated_shape_and_still_refuses_malformed_files() {
+    let dir = std::env::temp_dir().join(format!("fo2lift-pe-open-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // prepare-module's output shape: relocated by pefile's rules, then opened with `Image::open`
+    let relocated = relocate::relocate(&Image::parse(build()).unwrap(), 0xa0_0000).unwrap();
+    let path = dir.join("relocated.dll");
+    std::fs::write(&path, &relocated).unwrap();
+    let image = Image::open(&path).unwrap();
+    assert_eq!(image.metadata().image_base, 0xa0_0000);
+    assert!(image.metadata().imports.is_empty());
+    assert_eq!(image.metadata().exports.len(), 3);
+    assert_eq!(image.metadata().relocations.len(), 2);
+    assert_eq!(
+        Image::parse(relocated.clone()).unwrap().metadata(),
+        image.metadata()
+    );
+
+    // an unreadable lookup table that is not the relocated shape stays refused
+    let mut broken = relocated.clone();
+    put32(&mut broken, rdata(0x2080), 0x00a0_20a4);
+    assert!(refusal(broken, None).contains("neither"));
+    let mut broken = relocated.clone();
+    put32(&mut broken, rdata(0x2090), 0x7fff_0000);
+    assert!(refusal(broken, None).contains("neither"));
+    // other damage is refused as before
+    assert!(refusal(relocated[..0x300].to_vec(), None).contains("past the end"));
+    let mut broken = relocated;
+    put16(&mut broken, 0x98, 0x20b);
+    assert!(refusal(broken, None).contains("PE32"));
+    std::fs::remove_dir_all(&dir).unwrap();
 }

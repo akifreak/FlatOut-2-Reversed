@@ -127,7 +127,11 @@ impl Formatter for PyFormatter {
         Ok(())
     }
 
-    fn write_string_fragment<W: ?Sized + Write>(&mut self, w: &mut W, fragment: &str) -> io::Result<()> {
+    fn write_string_fragment<W: ?Sized + Write>(
+        &mut self,
+        w: &mut W,
+        fragment: &str,
+    ) -> io::Result<()> {
         // py: ensure_ascii: ESCAPE_ASCII `[^ -~]` also catches DEL (0x7f)
         let mut start = 0;
         for (i, c) in fragment.char_indices() {
@@ -144,7 +148,11 @@ impl Formatter for PyFormatter {
         w.write_all(&fragment.as_bytes()[start..])
     }
 
-    fn write_char_escape<W: ?Sized + Write>(&mut self, w: &mut W, escape: CharEscape) -> io::Result<()> {
+    fn write_char_escape<W: ?Sized + Write>(
+        &mut self,
+        w: &mut W,
+        escape: CharEscape,
+    ) -> io::Result<()> {
         // py: ESCAPE_DCT uses lowercase hex for \u00XX.
         match escape {
             CharEscape::AsciiControl(byte) => write!(w, "\\u{byte:04x}"),
@@ -177,7 +185,12 @@ impl Formatter for PyFormatter {
 /// `NaN`/`Infinity`, which no lifter output contains).
 pub fn float_repr(value: f64) -> String {
     if value == 0.0 {
-        return if value.is_sign_negative() { "-0.0" } else { "0.0" }.to_owned();
+        return if value.is_sign_negative() {
+            "-0.0"
+        } else {
+            "0.0"
+        }
+        .to_owned();
     }
     let sci = format!("{:e}", value.abs());
     let (mantissa, exp) = sci.split_once('e').expect("LowerExp has an exponent");
@@ -239,13 +252,19 @@ mod tests {
         let cases: Value = serde_json::from_str(text).unwrap();
         for case in cases["floats"].as_array().unwrap() {
             let bits = u64::from_str_radix(case["bits"].as_str().unwrap(), 16).unwrap();
-            assert_eq!(float_repr(f64::from_bits(bits)), case["repr"].as_str().unwrap());
+            assert_eq!(
+                float_repr(f64::from_bits(bits)),
+                case["repr"].as_str().unwrap()
+            );
         }
     }
 
     #[test]
     fn empty_containers_and_tuple_like_lists() {
-        assert_eq!(to_string(&Vec::<u8>::new(), Style::IndentOne).unwrap(), "[]");
+        assert_eq!(
+            to_string(&Vec::<u8>::new(), Style::IndentOne).unwrap(),
+            "[]"
+        );
         assert_eq!(
             to_string(&vec![vec![1, 2], vec![]], Style::IndentOne).unwrap(),
             "[\n [\n  1,\n  2\n ],\n []\n]"
