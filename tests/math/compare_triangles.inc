@@ -87,6 +87,9 @@ recomp_func_t recomp_lookup_manual(uint32_t va)
     case 0x00a00020: return queue_callback_stub;
     case 0x00a00030: return col_impact_stub;
     case 0x00a00040: return col_joint_stub;
+    case 0x00a00050: return np_callback_pre;
+    case 0x00a00060: return np_callback_post;
+    case 0x00a00070: return np_callback_world;
     }
     fprintf(stderr, "Unexpected indirect call to 0x%08x\n", va);
     exit(EXIT_FAILURE);
