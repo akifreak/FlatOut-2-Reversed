@@ -48,7 +48,7 @@ static uint16_t get16(uint32_t address)
 typedef struct {
     char calls[256];
     unsigned count, blocks;
-    uint32_t solved_bodies[8][16], solved_joints[8][16];
+    uint32_t solved_bodies[8][32], solved_joints[8][32];
     unsigned solved, solved_body_count[8], solved_joint_count[8];
     uint32_t callback_steps[4], callback_arguments[4];
     unsigned callbacks;
