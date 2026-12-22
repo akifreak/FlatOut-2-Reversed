@@ -10,3 +10,8 @@ Append one line per pinned behavior, with the Python file and line and a short d
 - `external/pcrecomp/tools/lift/lift32.py:153-173` (`reg_name`): ST0 is Capstone 5.0 id 114 (the source comment says 224), segment registers `_seg_*`, unknown ids `0 /* unknown reg N */` (`py_fmt::reg_name`)
 - `tools/recomp/lift_patches.py:36` (`eval`): `//` floors toward negative infinity, `ZeroDivisionError` is an error; the Rust subset takes literals (`0x`/`0o`/`0b`, `_`, no leading zeros), names from the constants, unary `+`/`-`, `+ - * //`, parentheses; anything else, and any literal or intermediate outside i128, is an error (`expr`)
 - Python `int(text, 0)` (`prepare_module.py` base argument): optional sign, `0x`/`0o`/`0b`, single `_` between digits or after the prefix, no leading zeros in a non-zero decimal, surrounding ASCII whitespace; Unicode digits are refused (a gap); the address must then fit `0..=0xFFFFFFFF` (`cli::address`)
+
+- `disasm32.py:235-242`: x86-32 decoders have independent detail and detail-free probe modes.
+- `disasm32.py:431-439`: retain the VA, bytes, mnemonic, operand text and native operand order before lifter rewrites.
+- `disasm32.py:244-254`: code membership uses raw section size and excludes `.bind`.
+- `disasm32.py:390-408`: translate a file window's start once and read a contiguous slice.
