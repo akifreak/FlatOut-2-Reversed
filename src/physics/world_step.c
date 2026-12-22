@@ -139,6 +139,42 @@ void fo2_world_step(unsigned char *base, uint32_t world, uint32_t step,
     empty_vector(base, islands_bodies);
     empty_vector(base, islands_joints);
 
+    /* P3: every body without a mark seeds an island. The bodies still to visit
+     * wait on a stack; a body is marked when it is taken off the stack (the
+     * seed) or when it is put on it (the others). */
+    uint32_t work[FO2_WORLD_STEP_WORKLIST];
+    for (uint32_t node = word(base, world + WORLD_FIRST_BODY); node != sentinel;
+         node = word(base, node + 4)) {
+        const uint32_t seed = word(base, node + 8);
+        if (word(base, seed + BODY_MARK))
+            continue;
+        uint32_t waiting = 0, flags = 0;
+        work[waiting++] = seed;
+        while (waiting) {
+            const uint32_t body = work[--waiting];
+            push_word(base, islands_bodies, body, hooks);
+            set_word(base, body + BODY_MARK, 1);
+            flags |= word(base, body + BODY_STATE);
+            for (uint32_t link = word(base, body + BODY_JOINTS); link;
+                 link = word(base, link + LINK_NEXT)) {
+                const uint32_t joint = word(base, link + LINK_JOINT);
+                if (word(base, joint + JOINT_VISITED))
+                    continue;
+                set_word(base, joint + JOINT_VISITED, 1);
+                push_word(base, islands_joints, joint, hooks);
+                const uint32_t other = word(base, link + LINK_OTHER);
+                if (other && !word(base, other + BODY_MARK) && waiting < FO2_WORLD_STEP_WORKLIST) {
+                    work[waiting++] = other;
+                    set_word(base, other + BODY_MARK, 1);
+                }
+            }
+        }
+        hooks->solve(hooks->context, world, islands_bodies, islands_joints);
+        empty_vector(base, islands_bodies);
+        empty_vector(base, islands_joints);
+        (void)flags;
+    }
+
     (void)half;
     (void)set_half;
     (void)real;
