@@ -7,13 +7,16 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <memory>
 #include <mutex>
 #include <string>
 
 #include "backends/imgui_impl_sdl3.h"
 #include "backends/imgui_impl_sdlrenderer3.h"
+#include "fo2/detect.h"
 #include "fo2/paths.h"
 #include "fo2/runner.h"
+#include "fo2/space.h"
 #include "imgui.h"
 
 namespace {
@@ -42,7 +45,7 @@ void SDLCALL folder_done(void *, const char *const *list, int) {
 }
 
 struct Options {
-    std::string builder, python, game, work, out, driver, autostart, shot;
+    std::string builder, python, game, work, out, driver, autostart, shot, report;
     bool dry_run = false;
     int frames = -1;
 };
@@ -63,6 +66,7 @@ bool parse_options(int argc, char **argv, Options &o) {
         else if (a == "--out") { if (!value(o.out)) return false; }
         else if (a == "--driver") { if (!value(o.driver)) return false; }
         else if (a == "--screenshot") { if (!value(o.shot)) return false; }
+        else if (a == "--report") { if (!value(o.report)) return false; }
         else if (a == "--autostart") { if (!value(o.autostart)) return false; }
         else if (a == "--frames") { if (!value(frames)) return false; o.frames = std::atoi(frames.c_str()); }
         else if (a == "--dry-run") o.dry_run = true;
@@ -87,6 +91,23 @@ struct App {
     bool log_follow = true;
     std::string start_error;
     std::string launch_error;
+    std::unique_ptr<fo2::Registry> registry = fo2::make_system_registry();
+    std::vector<fo2::Candidate> candidates;  // detected installs: they only fill the list, --check-game judges
+    fo2::SpaceReport space;
+    std::string space_key;
+    Uint64 space_tick = 0;
+
+    void detect() { candidates = fo2::detect_games(fo2::system_detect_env(registry.get())); }
+
+    // Free space for the two folders, recomputed when they change and every few seconds while idle.
+    void refresh_space(bool force) {
+        const std::string key = work.get() + '\n' + out.get();
+        const Uint64 now = SDL_GetTicks();
+        if (!force && key == space_key && now - space_tick < 3000) return;
+        space_key = key;
+        space_tick = now;
+        space = fo2::check_free_space(work.get(), out.get(), fo2::kProvisionalWorkBytes, fo2::kProvisionalInstallBytes);
+    }
 
     void pull() {
         settings.game = game.get();
@@ -102,8 +123,21 @@ struct App {
         std::string error;
         start_error.clear();
         std::vector<std::string> args;
-        if (dry_run && !check) args = {"--dry-run"};
-        else args = check ? fo2::check_args(settings) : fo2::build_args(settings);
+        settings.stop_file.clear();
+        if (dry_run && !check) {
+            args = {"--dry-run"};
+        } else if (check) {
+            args = fo2::check_args(settings);
+        } else {
+            // One unique stop file per invocation; Cancel writes it (docs/launcher.md, "Cancellation").
+            settings.stop_file = fo2::new_stop_file(settings.work, error);
+            if (settings.stop_file.empty()) {
+                start_error = error;
+                return false;
+            }
+            runner.set_stop_file(settings.stop_file);
+            args = fo2::build_args(settings);
+        }
         if (!check) fo2::save_settings(settings);
         if (check) checked_game = settings.game;
         std::error_code ec;
@@ -117,22 +151,7 @@ struct App {
 
     void play() {
         launch_error.clear();
-#ifdef _WIN32
-        const char *exe = "FlatOut2.exe";
-#else
-        const char *exe = "fo2.x86_64";
-#endif
-        std::string dir = out.get();
-        std::string path = (std::filesystem::u8path(dir) / exe).generic_u8string();
-        const char *args[] = {path.c_str(), nullptr};
-        SDL_PropertiesID props = SDL_CreateProperties();
-        SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, (void *)args);
-        SDL_SetStringProperty(props, SDL_PROP_PROCESS_CREATE_WORKING_DIRECTORY_STRING, dir.c_str());
-        SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN, true);
-        SDL_Process *p = SDL_CreateProcessWithProperties(props);
-        SDL_DestroyProperties(props);
-        if (p) SDL_DestroyProcess(p);
-        else launch_error = std::string("Cannot start the game: ") + SDL_GetError();
+        fo2::launch_game(out.get(), launch_error);  // the install folder as working directory, no arguments
     }
 };
 
@@ -214,6 +233,23 @@ void draw(App &app, SDL_Window *window) {
         if (fo2::game_folder_plausible(game) && !checked_this) app.start(true);
     }
 
+    if (ImGui::TreeNodeEx("Found on this PC", ImGuiTreeNodeFlags_DefaultOpen)) {
+        if (app.candidates.empty()) colored(kGrey, "%s", "Nothing found (Steam, GOG, Heroic, Lutris); use Browse.");
+        ImGui::BeginDisabled(busy);
+        for (size_t i = 0; i < app.candidates.size(); ++i) {
+            const fo2::Candidate &c = app.candidates[i];
+            ImGui::PushID((int)i);
+            if (ImGui::Selectable((c.source + ": " + c.path).c_str(), c.path == game)) {
+                app.game.set(c.path);
+                app.edit_tick = SDL_GetTicks();
+            }
+            ImGui::PopID();
+        }
+        if (ImGui::SmallButton("Search again")) app.detect();
+        ImGui::EndDisabled();
+        ImGui::TreePop();
+    }
+
     // --- folders
     ImGui::Separator();
     ImGui::TextUnformatted("2. Folders (outside the game folder)");
@@ -224,6 +260,8 @@ void draw(App &app, SDL_Window *window) {
     bool overlap = fo2::paths_overlap(app.settings.work, game) || fo2::paths_overlap(app.settings.out, game) ||
                    fo2::paths_overlap(app.settings.work, app.settings.out);
     if (overlap) colored(kRed, "%s", "The folders must not be the same or inside each other (the builder refuses this).");
+    if (!busy) app.refresh_space(false);
+    if (!app.space.message.empty()) colored(app.space.ok ? kGrey : kRed, "%s", app.space.message);
     if (ImGui::CollapsingHeader("Advanced")) {
         ImGui::BeginDisabled(busy);
         ImGui::TextUnformatted("Builder (fo2build.py)");
@@ -244,7 +282,7 @@ void draw(App &app, SDL_Window *window) {
     // --- build
     ImGui::Separator();
     ImGui::TextUnformatted("3. Build");
-    const bool can_build = !busy && !overlap && (app.dry_run || app.check_ok);
+    const bool can_build = !busy && !overlap && (app.dry_run || (app.check_ok && app.space.ok));
     ImGui::BeginDisabled(!can_build);
     if (ImGui::Button(app.dry_run ? "Show plan (dry run)" : "Build", ImVec2(160, 0))) app.start(false);
     ImGui::EndDisabled();
@@ -354,7 +392,7 @@ int main(int argc, char **argv) {
     if (!parse_options(argc, argv, opt)) {
         std::fprintf(stderr,
                      "usage: fo2_launcher [--builder fo2build.py] [--python interpreter] [--game dir] [--work dir]\n"
-                     "                    [--out dir] [--dry-run] [--frames N] [--driver name] [--autostart check|build]\n                    [--screenshot file.bmp]\n");
+                     "                    [--out dir] [--dry-run] [--frames N] [--driver name] [--autostart check|build]\n                    [--screenshot file.bmp] [--report file]\n");
         return 2;
     }
     if (!opt.driver.empty()) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, opt.driver.c_str());
@@ -405,6 +443,8 @@ int main(int argc, char **argv) {
         app.jobs = app.settings.jobs;
         app.log_path = (std::filesystem::u8path(fo2::config_dir()) / "builder-stderr.log").generic_u8string();
         app.edit_tick = app.game.text[0] ? SDL_GetTicks() : 0;
+        app.detect();
+        app.refresh_space(true);
         app.runner.set_cancel_timeout_ms(20000);
 
         bool running = true;
@@ -456,8 +496,19 @@ int main(int argc, char **argv) {
             }
         }
         if (opt.frames >= 0) {  // headless runs report what the builder did
-            std::printf("state=%s outcome=%d exit=%d lines=%d\n", fo2::state_name(app.runner.state()),
-                        (int)app.runner.result().outcome, app.runner.result().exit_code, (int)app.runner.log().size());
+            char text[160];
+            std::snprintf(text, sizeof text, "state=%s outcome=%d exit=%d lines=%d\n", fo2::state_name(app.runner.state()),
+                          (int)app.runner.result().outcome, app.runner.result().exit_code, (int)app.runner.log().size());
+            std::fputs(text, stdout);
+            // The Windows exe has no console: --report is how a test reads the result.
+            if (!opt.report.empty()) {
+                if (std::FILE *file = std::fopen(opt.report.c_str(), "wb")) {
+                    std::fputs(text, file);
+                    std::fclose(file);
+                }
+            }
+            // A smoke run that was told to build must have built.
+            if (opt.autostart == "build" && app.runner.state() != fo2::State::Done) status = 1;
         }
         if (!app.runner.running()) app.pull();
     }
