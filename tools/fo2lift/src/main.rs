@@ -9,6 +9,11 @@ const COMMANDS: &[(&str, Command)] = &[
     ("--version", version),
     ("selftest", selftest),
     ("decode-digest", cs::decode_digest),
+    ("merge-seeds", fo2lift::seeds::run),
+    ("catalog", fo2lift::catalog::run),
+    ("jump-table-seeds", fo2lift::jumptable::run),
+    ("prepare-module", fo2lift::prepare::run),
+    ("reachable-filter", fo2lift::reachable::run),
 ];
 
 fn version(args: &[OsString]) -> CommandResult {
