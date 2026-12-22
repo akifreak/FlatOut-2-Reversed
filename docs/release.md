@@ -174,6 +174,14 @@ the completeness check; updating to it costs one fresh lift per work folder. The
 
 The builder and `tools/recomp/lift.sh` catalog `d3dx9_30.dll` through `tools/recomp/dll_catalog.py`: pcrecomp's own discovery passes and Portmaster's reachable filter run unchanged, but decoded instruction data is cached and shared across passes. The output is identical to the old two passes (parsed JSON of the reachable catalog, byte for byte for the full catalog and the seeds), measured on the real DLL: discovery 415 s instead of 2,076 s and 5.3 GB peak instead of 25.9 GB. The kit ships the script; the lift key hashes its contents and the algorithm name. `FO2_DLL_CATALOG=full tools/recomp/lift.sh` selects the original passes as an oracle; switching routes clears the DLL catalogs, the merged and jump-table seeds and the x87 marker, keeps the relocated DLL, regenerates the DLL units and reapplies the x87 window (`build/lift_d3dx/catalog.mode` records the route).
 
+### The stable gate and promotion (round 4)
+
+A stable `vX.Y.Z` is promoted from a tested nightly, never rebuilt.
+
+- `tools/release/gate.sh <nightly tag> [game dir]` (dev only, never in a kit) downloads the nightly's files from the public release URLs, checks them against `SHA256SUMS` and with `promote_check.sh` and `check_kit.py`, builds the Linux kit with its `fo2build.py` on the real game (peak memory and disk sampled), runs `smoke.sh linux`/`race` on the installed game, then builds under Wine and runs `smoke.sh win64` (the race under Wine is a reported gap if Wine rejects the trace path), runs the installed game as the launcher starts it (`smoke.sh installed <out>`: working directory `<out>`, no arguments, `<out>/gamedata`, the game folder unchanged), and compares the two work folders' `gen`/`include` (counts only; any unexplained difference blocks). `GATE_BASE` must point to a real disk (the default `/tmp/opencode/gate` is a tmpfs; the gate wants 60 GB free); `GATE_SKIP_WINE=1` gives a partial gate (exit 3). `report.txt` stays local.
+- `tools/release/promote_check.sh <dir> <tag> <full sha>` checks the exact asset set, every hash, both manifests' `git_commit` and `dry_run`, and the in-archive manifests and LICENSES against the external ones.
+- `.github/workflows/promote.yml` runs on a `v*` tag: `verify` (read-only) requires an annotated tag with `nightly: <tag>` and `sha256sums: <digest>` in its message, the commit on main, the nightly's assets matching that digest, `promote_check.sh` passing and the commit's `win-dry-run` green; `publish` (the only job with `contents: write`) refuses if the release exists, creates a draft with `--verify-tag`, checks the draft's assets against the digest and only then publishes. Only nightlies built after `promote.yml` is on main can be promoted. Windows is tested under Wine and in the game-free native dry run, not on a Windows PC.
+
 ## Manifest and publication
 
 UTF-8 JSON with `kit_version` (integer format version, currently `1`),
