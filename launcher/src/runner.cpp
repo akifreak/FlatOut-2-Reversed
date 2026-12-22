@@ -165,7 +165,16 @@ void Runner::cancel() {
         if (asked) stop << "stop\n";
         asked = asked && bool(stop);
     }
-    if (!asked) SDL_KillProcess(child_->process, false);  // no stop file, or it cannot be written: SIGTERM
+    if (asked) return;
+#ifdef _WIN32
+    // No stop file (a --check-game run, or the file cannot be written). SDL's soft stop on Windows is a console
+    // control event that has never been verified there and may reach other processes sharing the console, so this
+    // path ends the run for good: those runs are short and write nothing.
+    forced_ = true;
+    SDL_KillProcess(child_->process, true);
+#else
+    SDL_KillProcess(child_->process, false);  // SIGTERM
+#endif
 }
 
 void Runner::apply(const Line &line) {

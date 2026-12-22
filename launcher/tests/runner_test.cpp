@@ -186,10 +186,8 @@ static void test_cancel() {
     CHECK(pump(runner));
     CHECK(runner.state() == fo2::State::Failed);
 #ifdef _WIN32
-    // Without a stop file the soft stop of a console child on Windows is unverified (docs/launcher.md); builds always
-    // have one (test_stop_file). Whatever happened, the run ended and is a failure state; the outcome is only shown.
-    std::fprintf(stderr, "note: soft stop without a stop file: outcome=%d exit=%d\n", (int)runner.result().outcome,
-                 runner.result().exit_code);
+    // Without a stop file Windows has no soft stop (runner.cpp): the run is ended for good.
+    CHECK(runner.result().outcome == fo2::Outcome::Forced);
 #else
     CHECK(runner.result().outcome == fo2::Outcome::Interrupted);
     CHECK(runner.result().exit_code == 130);
@@ -315,10 +313,8 @@ static void test_forced() {
     runner.cancel();
     CHECK(pump(runner));
     CHECK(runner.state() == fo2::State::Failed);
-#ifndef _WIN32  // on Windows the soft stop ends even an interpreter that ignores signals; see test_cancel
     CHECK(runner.result().outcome == fo2::Outcome::Forced);
     CHECK(runner.result().message == "Stopped without a clean exit");
-#endif
 
     // A second cancel kills at once
     CHECK(start(runner, false));
@@ -329,9 +325,7 @@ static void test_forced() {
     runner.cancel();
     runner.cancel();
     CHECK(pump(runner, 5000));
-#ifndef _WIN32  // a Windows soft stop may already have ended it before the second call
     CHECK(runner.result().outcome == fo2::Outcome::Forced);
-#endif
 }
 
 static void test_spawn_failure() {
@@ -380,20 +374,28 @@ static void test_paths() {
     CHECK(!fo2::game_folder_plausible("/nonexistent"));
 }
 
+// A crash or hang leaves the name of the running test as the last line of the log (CI shows only that).
+#define RUN(test)                                   \
+    do {                                            \
+        std::fprintf(stderr, "-- %s\n", #test);     \
+        std::fflush(stderr);                        \
+        test();                                     \
+    } while (0)
+
 int main() {
-    test_paths();
-    test_ok();
-    test_check();
-    test_fail_and_crash();
-    test_noisy();
-    test_cancel();
-    test_forced();
-    test_stop_file();
-    test_stop_file_exists_at_start();
-    test_args_stop_file();
-    test_play();
-    test_spawn_failure();
-    test_argv();
+    RUN(test_paths);
+    RUN(test_ok);
+    RUN(test_check);
+    RUN(test_fail_and_crash);
+    RUN(test_noisy);
+    RUN(test_cancel);
+    RUN(test_forced);
+    RUN(test_stop_file);
+    RUN(test_stop_file_exists_at_start);
+    RUN(test_args_stop_file);
+    RUN(test_play);
+    RUN(test_spawn_failure);
+    RUN(test_argv);
     if (failures) std::fprintf(stderr, "%d check(s) failed\n", failures);
     else std::puts("runner tests passed");
     return failures ? 1 : 0;

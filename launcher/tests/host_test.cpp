@@ -378,14 +378,21 @@ static void test_space() {
     CHECK(!r.ok);
 }
 
+#define RUN(test)                               \
+    do {                                        \
+        std::fprintf(stderr, "-- %s\n", #test); \
+        std::fflush(stderr);                    \
+        test();                                 \
+    } while (0)
+
 int main() {
-    test_vdf();
-    test_linux_roots();
-    test_windows_logic();
+    RUN(test_vdf);
+    RUN(test_linux_roots);
+    RUN(test_windows_logic);
 #ifdef _WIN32
-    test_real_registry();
+    RUN(test_real_registry);
 #endif
-    test_space();
+    RUN(test_space);
     if (failures) std::fprintf(stderr, "%d check(s) failed\n", failures);
     else std::puts("host tests passed");
     return failures ? 1 : 0;
