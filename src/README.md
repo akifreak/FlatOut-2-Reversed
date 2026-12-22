@@ -1,9 +1,9 @@
 # Readable game code
 
-This directory holds 140 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
+This directory holds 141 FlatOut 2 functions rebuilt by hand in C11: the 3D math under
 [math/](math/), the rigid-body physics under [physics/](physics/), the wheel, its tire and the car model under
 [vehicle/](vehicle/) and the camera paths under [camera/](camera/). For the same inputs, every function returns a bit-exact copy of
-the result of the generated code in `build/gen/`. The tests check this. All 140 functions
+the result of the generated code in `build/gen/`. The tests check this. All 141 functions
 replace their generated twin in the game.
 The generated code serves as the reference
 and can be overwritten by any new run of `lift.sh`.
@@ -60,6 +60,7 @@ names its address in the comment above it.
 | [joint_list.c](physics/joint_list.c) | 4 | `0x00564A20`–`0x00564AA0`, `0x005661F0` | Maintain a body's joint list and recycle nodes |
 | [body.c](physics/body.c) | 3 | `0x00564ED0`–`0x005650C0` | Joint anchors and axes in body coordinates |
 | [contacts.c](physics/contacts.c) | 4 | `0x00566260`–`0x005691C0` | Select box pairs, generate edge or face contacts, clip and select points |
+| [contact_rows.c](physics/contact_rows.c) | 1 | `0x0056F2D0` | The rows of a contact joint for the constraint builder |
 | [collide.c](physics/collide.c) | 3 | `0x0056A6B0`–`0x0056AA50` | The narrowphase's helpers: the impact's source, the pool of contact joints, the vector of contact records |
 | [hinge.c](physics/hinge.c) | 7 | `0x00565220`–`0x0056DDD0` | Hinge joint and its limit motor |
 | [constraints.c](physics/constraints.c) | 4 | `0x00564B40`–`0x005657C0` | Rows for the equation solver |
@@ -86,7 +87,7 @@ from the handling files. Fields whose meaning is still unclear are named
 
 ## Linked into the game
 
-Linux and Windows link in the 140 functions from
+Linux and Windows link in the 141 functions from
 [readable_targets.sh](../tools/recomp/readable_targets.sh). The adapters in
 [rotation_guest.c](../tools/recomp/rotation_guest.c),
 [matrix_guest.c](../tools/recomp/matrix_guest.c),
@@ -97,6 +98,7 @@ Linux and Windows link in the 140 functions from
 [ldlt_guest.c](../tools/recomp/ldlt_guest.c),
 [mesh_guest.c](../tools/recomp/mesh_guest.c),
 [collide_guest.c](../tools/recomp/collide_guest.c),
+[contact_rows_guest.c](../tools/recomp/contact_rows_guest.c),
 [mesh_collide_guest.c](../tools/recomp/mesh_collide_guest.c),
 [sweep_guest.c](../tools/recomp/sweep_guest.c),
 [contacts_guest.c](../tools/recomp/contacts_guest.c),
@@ -164,6 +166,7 @@ keep using the complete files from `build/gen/`.
 | `0x00565B90` | `fo2_world_destroy` |
 | `0x00565F10` | `fo2_world_scan_contacts` |
 | `0x0056F2B0` | `fo2_pair_mode` |
+| `0x0056F2D0` | `fo2_contact_rows` |
 | `0x00570910` | `fo2_triangle_box_depth` |
 | `0x00571080` | `fo2_mesh_box_contact` |
 | `0x0056F7D0` | `fo2_mesh_reduce_contacts` |
@@ -622,6 +625,44 @@ can show the difference unless the sums cancel almost completely. Fixtures have 
 entries, SPD A with the exact factor of A(C, C), directions 1, 7, 0, -1, -3. Arrays hold garbage where the
 function writes, so every unread and unwritten byte is checked as well.
 
+### The rows of a contact joint (`0x0056F2D0`)
+
+Slot 1 of the contact joint's table (`0x0067BC0C`; slot 0 = `0x0056F2B0` the row count, slot 2 = `0x00565220`
+the initialiser). The builder `0x00572FB0` calls it with `call [edx+4]` (`0x00573141`), ecx = joint, the block of
+eleven words (`info`) on the stack (`ret 4`). Done, bit-exact against the lift (10,000 cases, `contact rows`).
+Routed like `0x0056F2B0`: the name is in `readable_targets.sh`, the dispatch table reaches `__wrap_sub_0056F2D0`.
+
+**Joint fields read.** `+8` byte flags (bit 0 friction rows, bit 1 bounce, bit 3 softness), `+0x18` / `+0x28`
+bodies (second may be 0), `+0x38` contact (the 0x38-byte `Fo2MeshContact`: position, normal at +0xC, depth +0x30),
+`+0x3C` bounce factor, `+0x40` friction bound. (`src/README.md` calls `+0x3C` friction and `+0x40` "another word"; this
+routine uses `+0x3C` only to scale the approach speed and `+0x40` as the bound of rows 1 and 2, so the names in the
+pool section probably need swapping.) Body fields: position `+0x30`, linear velocity `+0xD0`, angular velocity `+0xE0`.
+
+**Rows** (`info`: fps +0, erp +4, linear A +8, angular A +0xC, linear B +0x10, angular B +0x14, rhs +0x18,
+softness +0x1C, lo +0x20, hi +0x24, friction index +0x28; rows are 32 bytes apart; the angular pointer is the linear
+one + 16 as in `fo2_joint_solve`, which the adapter relies on).
+- Row 0 A: linear = n, angular = d x n with d = contact - position of A (double subtraction, rounded to float; cross
+  products as double differences of exact float products, rounded once). Row 0 B: linear = -n, angular = d2 x (-n).
+- rhs[0] = float(clamp(depth, 0, 0.5) * (erp * fps)); NaN depth stays NaN. Bit 3: softness[0] = 1e-5.
+- Bit 1: speed = J.v of A (+ J.v of B, summed separately, then added) in double, in a fixed order (see the code).
+  If speed < -0.05 (ordered), target = -(speed * `+0x3C`); rhs[0] = float(target) when target > rhs[0] (ordered).
+- lo[0] = 0, hi[0] = +inf (`0x00698C14`). Bit 0 adds rows 1 and 2 from the two tangents of the normal that `0x005B1940`
+  returns (first at frame +0x3C, second at +0x30): linear = tangent (B: negated), angular as above; lo = -mu, hi = mu,
+  friction index 0 (for rows 1 and 2).
+- Constants: 0.0 (`0x67DB6C`), 0.5 (`0x67DB78`), -0.05 (`0x67DCF0`), +inf (`0x698C14`), 1e-5 as the literal word `0x3727C5AC`.
+
+**Callee.** `0x005B1940` (lifted) through `Fo2MeshPlaneBasis`; the adapter's hook sets ecx/edx/esi, the return slot at
+frame-4 and calls the lift. It writes only the two output vectors and 8 bytes below the call.
+
+**Adapter.** Frame 0x38 bytes under four saved registers (edi, esi, ebp, ebx at +0..+0xC). The original leaves in
+frame +0x10, +0x14 and +0x4C (the argument slot) guest addresses depending on the path (see the adapter), d at +0x24,
+d2 at +0x18, tangents at +0x30/+0x3C. Registers at the end: no friction: eax = hi, ecx = word at `0x698C14`, edx = lo;
+friction: eax = hi, ecx = lo, edx = frame +0x30 (no B) or linear B + 0x40. Flags `add esp, 0x38`. The x87 window below
+the stack pointer is not compared (same as the mesh functions), via `mesh_compare_cpu`.
+
+**Not modelled.** NaN operands in the sums (operand order differs between x87 and SSE), rows that alias each other or
+the bodies, an angular pointer other than linear + 16.
+
 ### The LCP solver (`0x00574A50`)
 
 `0x00574A50` (`fo2_lcp_solve`, ODE's `dSolveLCP`) in [lcp.c](physics/lcp.c):
@@ -985,7 +1026,7 @@ macros. The constants and tables from the EXE serve as the game's memory.
 [compare.c](../tests/math/compare.c) and the `compare_*.inc` files pass the
 inputs through the original registers and the stack and compare the results
 bitwise: 10,000 reproducible input sets, 1,220,008 comparisons in total. On top of that
-come 1,598,460 checks of the 140 adapters for registers, flags, stack and x87 state.
+come 1,598,460 checks of the 141 adapters for registers, flags, stack and x87 state.
 
 The tests compare finite inputs against the local recomp, not against the
 original Windows EXE at runtime. A linked-in function must therefore
