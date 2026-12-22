@@ -11,6 +11,8 @@ const COMMANDS: &[(&str, Command)] = &[
     ("merge-seeds", fo2lift::seeds::run),
     ("catalog", fo2lift::catalog::run),
     ("jump-table-seeds", fo2lift::jumptable::run),
+    ("prepare-module", fo2lift::prepare::run),
+    ("reachable-filter", fo2lift::reachable::run),
 ];
 
 fn version(args: &[OsString]) -> CommandResult {

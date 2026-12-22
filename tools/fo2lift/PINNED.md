@@ -26,3 +26,5 @@ Append one line per pinned behavior, with the Python file and line and a short d
 - `disasm32.py:1316-1321`: close dispatch targets in sorted rounds, snapshotting starts before the round's insertions.
 - `run_lift.py:64-70`: test for a rescued seed's prologue at raw offset `VA - image_base`.
 - `jump_table_seeds.py:30-52`: sorted unique blocks, forward then backward, retaining first provenance.
+- `prepare_module.py:38-45; reachable_filter.py:51-58`: match prologues based on preceding padding or returns; reachable filtering uses Python's negative indexes for look-behind.
+- `reachable_filter.py:80-94,106-137`: relocated data tables follow consecutive slots; exact entries take priority over block holders; own block starts do not add reachability; output is sorted.
