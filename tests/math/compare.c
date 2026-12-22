@@ -112,8 +112,40 @@ static void joint_fill_stub(void)
 /* The CRT's memmove jumps through tables in the code section, which the harness does not load. */
 void sub_005FFC40(void) { const uint32_t to = MEM32(g_esp + 4), from = MEM32(g_esp + 8), size = MEM32(g_esp + 12); memmove(memory + to, memory + from, size); g_eax = to; g_ecx = size + 1; g_edx = from; g_esp += 4; }
 
-/* The queue of bodies grows through realloc; hand out a fixed block. */
+/* The queue of bodies grows through realloc; hand out a fixed block.
+ * Mode 0 (the default) hands out one block. Mode n > 0 hands out up to n
+ * distinct blocks of alloc_stride bytes from alloc_base, copies the new size
+ * from the old block (when there is one), clobbers eax, ecx and edx and logs
+ * every call (old block, size). It stops the test when
+ * the n blocks are used. A case sets the mode and resets the cursor before
+ * every run. */
+static uint32_t alloc_mode, alloc_cursor, alloc_base, alloc_stride, alloc_calls;
+static uint32_t alloc_log[64][2];
+
 void sub_006035E0(void) {
+    if (alloc_mode) {
+        const uint32_t old = MEM32(g_esp + 4), size = MEM32(g_esp + 8);
+        if (alloc_cursor >= alloc_mode || size > alloc_stride) {
+            fprintf(stderr, "Allocator: call %u asks for %u bytes with %u of %u blocks used\n",
+                    alloc_calls, size, alloc_cursor, alloc_mode);
+            for (uint32_t i = 0; i < alloc_calls && i < 64; ++i)
+                fprintf(stderr, "  call %u: block 0x%x, %u bytes\n", i, alloc_log[i][0], alloc_log[i][1]);
+            exit(EXIT_FAILURE);
+        }
+        const uint32_t block = alloc_base + alloc_stride * alloc_cursor++;
+        if (old)
+            memmove(memory + block, memory + old, size);
+        if (alloc_calls < 64) {
+            alloc_log[alloc_calls][0] = old;
+            alloc_log[alloc_calls][1] = size;
+        }
+        ++alloc_calls;
+        g_eax = block;
+        g_ecx = 0x5a5a0001u ^ size;
+        g_edx = 0x5a5a0002u ^ old;
+        g_esp += 4;
+        return;
+    }
     memcpy(memory + 0x11400, memory + MEM32(g_esp + 4), 32);
     g_eax = 0x11400;
     g_esp += 4;
