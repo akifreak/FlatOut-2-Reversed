@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Build the release executable and check its direct shared-library imports.
 set -euo pipefail
+# Annotations make the cause readable in the run's summary without a token.
+trap 'echo "::error title=ci/build.sh::failed at line $LINENO: $BASH_COMMAND"' ERR
+# GitHub's Windows runners have LLVM here, but Git Bash does not always have it on PATH.
+PATH="$PATH:/c/Program Files/LLVM/bin"
 
 if [[ $# != 2 || ( $1 != linux && $1 != windows ) ]]; then
     echo "Usage: $0 <linux|windows> <out-dir>" >&2
@@ -40,12 +44,14 @@ fi
 
 if [[ -z $imports ]]; then
     echo "No shared-library imports found in $binary; check the inspection tool." >&2
+    echo "::error title=imports::no imports found in $binary (is the inspection tool installed?)"
     exit 1
 fi
 printf 'Direct imports for %s:\n%s\n' "$binary" "$imports" >&2
 unexpected=$(grep -Ev "$allowed" <<<"$imports" || true)
 if [[ -n $unexpected ]]; then
     printf 'Unexpected direct imports:\n%s\n' "$unexpected" >&2
+    echo "::error title=imports::unexpected direct imports: $(tr '\n' ' ' <<<"$unexpected")"
     exit 1
 fi
 
