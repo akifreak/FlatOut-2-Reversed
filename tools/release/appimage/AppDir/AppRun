@@ -1,0 +1,4 @@
+#!/bin/sh
+# The launcher is the only program in this AppDir. The system's Python and the kit stay outside of it.
+here=$(dirname "$(readlink -f "$0")")
+exec "$here/usr/bin/FlatOut2Recomp-Launcher" "$@"

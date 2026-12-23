@@ -1,0 +1,7 @@
+# Pinned inputs of the launcher release files. Format: <name> <sha256> <https url>
+# tools/release/appimage/build.sh downloads each URL once and refuses any file whose SHA-256 differs (no fallback).
+# To update: download the new release files into a new, empty directory, read them, compute the hashes, edit here.
+# appimagetool 1.9.1 (AppImage/appimagetool, tag 1.9.1) is itself an AppImage and runs with --appimage-extract-and-run.
+appimagetool ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0 https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+# The type-2 runtime embedded in every AppImage (AppImage/type2-runtime, tag 20251108, commit dd6cebedcbddde9c82f89b011e8e1d40b6e43868).
+runtime 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64

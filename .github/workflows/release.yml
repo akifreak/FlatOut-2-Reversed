@@ -134,19 +134,75 @@ jobs:
         with:
           persist-credentials: false
           submodules: false
-      - name: Build the launcher
+      - name: Install Linux build dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libfontconfig1-dev libfreetype6-dev libssl-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libwayland-dev
+      - name: Install the pinned Rust toolchain
+        working-directory: tools/fo2launcher
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          active=$(rustup show active-toolchain)
+          echo "$active"
+          grep -q '^1\.100\.0-' <<<"$active"
+          if [[ $PLATFORM == windows ]]; then rustup target add x86_64-pc-windows-msvc; fi
+          rustc -Vv
+      - name: Build the launcher and check its imports
         id: build
         env:
           PLATFORM: ${{ matrix.platform }}
           FILE: ${{ matrix.file }}
         run: |
+          bin="$RUNNER_TEMP/launcher-bin"
           out="$RUNNER_TEMP/launcher-out"
-          mkdir "$out"
-          built=$(bash tools/fo2launcher/ci/build.sh "$PLATFORM" "$out" | tail -n 1)
+          mkdir "$bin" "$out"
+          built=$(bash tools/fo2launcher/ci/build.sh "$PLATFORM" "$bin" | tail -n 1)
           built=${built//\\//}   # a Windows path with backslashes
           [[ -f $built && -s $built ]] || { echo "::error::build.sh did not print the path of a non-empty file: $built"; exit 1; }
-          [[ $(basename "$built") == "$FILE" ]] || { echo "::error::expected $FILE, build.sh produced $(basename "$built")"; exit 1; }
-          echo "path=$built" >> "$GITHUB_OUTPUT"
+          if [[ $PLATFORM == linux ]]; then
+            # the AppImage: pinned appimagetool and type-2 runtime, verified against tools/release/launcher_pins.txt
+            final=$(bash tools/release/appimage/build.sh "$built" "$out" | tail -n 1)
+          else
+            final="$out/$FILE"
+            cp -- "$built" "$final"
+          fi
+          [[ -f $final && -s $final && $(basename "$final") == "$FILE" ]] \
+            || { echo "::error::expected a non-empty $FILE, got $final"; exit 1; }
+          echo "path=$final" >> "$GITHUB_OUTPUT"
+      - name: Run the AppImage (--version, --self-check, --licenses)
+        if: matrix.platform == 'linux'
+        env:
+          APPIMAGE: ${{ steps.build.outputs.path }}
+        run: |
+          # the runner may lack FUSE: --appimage-extract-and-run is the documented fallback
+          run() { env -u DISPLAY -u WAYLAND_DISPLAY "$APPIMAGE" --appimage-extract-and-run "$@"; }
+          run --version | tee "$RUNNER_TEMP/version.txt"
+          grep -Eq '^FlatOut2Recomp-Launcher [0-9]+\.[0-9]+\.[0-9]+ \([0-9a-f]{40}\)$' "$RUNNER_TEMP/version.txt"
+          # the Python prerequisites message is expected on a runner without capstone and pefile (exit 1)
+          code=0
+          run --self-check > "$RUNNER_TEMP/self-check.txt" 2>&1 || code=$?
+          cat "$RUNNER_TEMP/self-check.txt"
+          grep -q '^Config: ' "$RUNNER_TEMP/self-check.txt"
+          if [[ $code != 0 ]]; then
+            [[ $code == 1 ]] && grep -Eq '^Python \(|python3' "$RUNNER_TEMP/self-check.txt" \
+              || { echo "::error::--self-check exited with $code without the Python prerequisites message"; exit 1; }
+          fi
+          run --licenses > "$RUNNER_TEMP/licenses.txt"
+          cmp "$RUNNER_TEMP/licenses.txt" tools/fo2launcher/NOTICES-crates.md
+          # the notices of the runtime that is embedded in the AppImage must be among them
+          grep -q 'type2-runtime' "$RUNNER_TEMP/licenses.txt" \
+            || { echo "::error::the embedded notices lack the AppImage runtime's notices (see tools/release/appimage/runtime-notices.md)"; exit 1; }
+          grep -q 'GNU LESSER GENERAL PUBLIC LICENSE' "$RUNNER_TEMP/licenses.txt"
+      - name: Run the Windows exe (--version, --self-check)
+        if: matrix.platform == 'windows'
+        env:
+          EXE: ${{ steps.build.outputs.path }}
+        run: |
+          "$EXE" --version
+          "$EXE" --self-check
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=FlatOut2Recomp Launcher
+Comment=Install and start the FlatOut 2 recompilation from your own game files
+Exec=FlatOut2Recomp-Launcher
+Icon=flatout2recomp-launcher
+Categories=Game;
+Terminal=false
