@@ -69,7 +69,8 @@ UA="release-check"
 line() { echo "$*" | tee -a "$report"; }
 fmt_result() {   # <result file> -> "time, peak RSS, peak disk" text
     jq -r '"\(.seconds) s, peak memory \((.peak_rss_kb/1048576*10|floor)/10) GB, lowest MemAvailable \((.min_mem_available_kb/1048576*10|floor)/10) GB" +
-           (if .peak_disk_bytes > 0 then ", peak disk \((.peak_disk_bytes/1073741824*10|floor)/10) GB" else "" end)' "$1"
+           (if .peak_disk_bytes > 0 then ", peak disk \((.peak_disk_bytes/1073741824*10|floor)/10) GB" else "" end) +
+           (if (.peak_disk_by_dir // [] | length) > 1 then " (" + ([.peak_disk_by_dir[] | "\(.dir|split("/")|last) \((.bytes/1073741824*10|floor)/10) GB"] | join(", ")) + ")" else "" end)' "$1"
 }
 finish() {
     local code=$1
