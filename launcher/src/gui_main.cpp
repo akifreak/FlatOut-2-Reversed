@@ -495,7 +495,9 @@ int main(int argc, char **argv) {
             SDL_RenderPresent(renderer);
 
             ++frame;
-            if (opt.frames >= 0 && frame >= opt.frames) running = false;
+            // A smoke run that builds waits for the builder (Python starts slowly on Windows), up to ~25 s.
+            const bool waiting = opt.autostart == "build" && app.runner.running() && frame < 3000;
+            if (opt.frames >= 0 && frame >= opt.frames && !waiting) running = false;
             else SDL_Delay(8);
         }
         if (app.runner.running()) {

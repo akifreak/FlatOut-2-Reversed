@@ -3,7 +3,9 @@
 Crates: `core/` (`fo2launcher-core`, no GUI dependency; L1a, L1b, L2) and `app/` (binary
 `FlatOut2Recomp-Launcher`; L0, then L3). Only the integrator edits `Cargo.toml`, `Cargo.lock`, this file,
 `core/Cargo.toml` and `core/src/lib.rs`. A package that needs a dependency asks the integrator with the crate, version,
-licence and reason. Allowed licences: MIT, Apache-2.0, BSD-2/3-Clause, Zlib, Unicode-3.0; anything else is a stop.
+licence and reason. Allowed licences: MIT, Apache-2.0, BSD-2/3-Clause, Zlib, Unicode-3.0 and, widened by the user on 2026-12-23 for the
+GPUI tree, ISC, CC0-1.0 and MPL-2.0 (only for crates we do not modify; the notices carry the licence text and the
+source location) and FTL for FreeType (chosen from `FTL OR GPL-2.0-or-later`). Anything else is a stop.
 Every cargo call uses `--locked` and `working-directory: tools/fo2launcher`.
 
 Modules and owners: `vdf detect paths space` L1a; `runner progress play flow` L1b; `feed download verify extract kits`
