@@ -4,11 +4,15 @@
 #   tools/release/promote_check.sh <dir> <tag> <full commit sha>
 #
 # <dir> holds the release's assets and nothing else. Checks, each failing with a message and exit code 1:
-#   - exactly the expected set: the nine files and SHA256SUMS, regular files only, no more, no fewer
-#   - SHA256SUMS lists exactly the nine files, and every hash matches (sha256sum -c)
+#   - exactly the expected set: the eleven files and SHA256SUMS (twelve assets), regular files only, no more, no fewer
+#   - the two launcher files are non-empty; the AppImage starts with the ELF magic and the AppImage type-2 magic
+#     (bytes 8-10 "AI\x02"); the .exe starts with "MZ" and its PE machine is x86-64 (0x8664)
+#   - SHA256SUMS lists exactly the eleven files, and every hash matches (sha256sum -c)
 #   - both external manifests: git_commit equals the full sha, dry_run is false, platform is right
 #   - the manifest.json and LICENSES.txt inside each archive are byte-identical to the external ones
 #     (the same comparison release.yml's publish job makes)
+# On success the last line ends with "assets <n>": the size of the verified set including SHA256SUMS. promote.yml
+# takes its asset counts from it, so the set is defined only here.
 # <tag> must look like nightly-YYYYMMDD-<sha prefix>, and the sha must start with that prefix.
 # Used by tools/release/gate.sh (dev) and by .github/workflows/promote.yml. The files are untrusted data: nothing
 # in them is executed; archives are only read member by member to stdout. Exit code 2: usage.
@@ -36,6 +40,7 @@ fixed=(
     fo2-kit-linux-x64-manifest.json fo2-kit-win-x64-manifest.json
     fo2-kit-linux-x64-LICENSES.txt fo2-kit-win-x64-LICENSES.txt
     ffmpeg-linux-x64-config.txt ffmpeg-win-x64-config.txt
+    FlatOut2Recomp-Launcher-x86_64.exe FlatOut2Recomp-Launcher-x86_64.AppImage
 )
 for entry in "${found[@]}"; do
     type=${entry%% *} name=${entry#* }
@@ -57,11 +62,36 @@ for f in "${expected[@]}" SHA256SUMS; do
 done
 ((fail)) && exit 1
 
-# 2. SHA256SUMS: exactly the nine files, then the hashes
+# 1b. the launcher files: non-empty, and the right kind of executable (only the first bytes are read)
+bytes_of() {   # <file> <offset> <count> -> lowercase hex
+    od -An -tx1 -v -j "$2" -N "$3" -- "$1" 2>/dev/null | tr -d ' \n'
+}
+for f in FlatOut2Recomp-Launcher-x86_64.exe FlatOut2Recomp-Launcher-x86_64.AppImage; do
+    [[ -s $f ]] || bad "$f is empty"
+done
+if [[ -s FlatOut2Recomp-Launcher-x86_64.AppImage ]]; then
+    f=FlatOut2Recomp-Launcher-x86_64.AppImage
+    [[ $(bytes_of "$f" 0 4) == 7f454c46 ]] || bad "$f does not start with the ELF magic"
+    [[ $(bytes_of "$f" 8 3) == 414902 ]] || bad "$f does not carry the AppImage type-2 magic (AI\\x02 at byte 8)"
+fi
+if [[ -s FlatOut2Recomp-Launcher-x86_64.exe ]]; then
+    f=FlatOut2Recomp-Launcher-x86_64.exe
+    [[ $(bytes_of "$f" 0 2) == 4d5a ]] || bad "$f does not start with MZ"
+    le=$(bytes_of "$f" 60 4)   # e_lfanew, little endian
+    if [[ $le =~ ^[0-9a-f]{8}$ ]]; then
+        off=$((16#${le:6:2}${le:4:2}${le:2:2}${le:0:2}))
+        [[ $(bytes_of "$f" "$off" 6) == 504500006486 ]] || bad "$f is not a PE file for x86-64 (machine 0x8664)"
+    else
+        bad "$f has no PE header"
+    fi
+fi
+((fail)) && exit 1
+
+# 2. SHA256SUMS: exactly the eleven files, then the hashes
 listed=$(sed -n 's/^[0-9a-f]\{64\}  \(.*\)$/\1/p' SHA256SUMS | LC_ALL=C sort)
 want=$(printf '%s\n' "${expected[@]}" | LC_ALL=C sort)
 [[ $(wc -l < SHA256SUMS) -eq ${#expected[@]} && $listed == "$want" ]] \
-    || bad "SHA256SUMS does not list exactly the nine assets"
+    || bad "SHA256SUMS does not list exactly the eleven files"
 ((fail)) && exit 1
 sha256sum --strict -c SHA256SUMS >/dev/null 2>&1 || { sha256sum -c SHA256SUMS >&2; bad "a hash does not match SHA256SUMS"; }
 
@@ -90,4 +120,4 @@ cmp_member "LICENSES.txt in the Windows archive" fo2-kit-win-x64-LICENSES.txt \
 
 ((fail)) && exit 1
 digest=$(sha256sum SHA256SUMS | cut -d' ' -f1)
-echo "promote_check: ok: $tag, commit $sha, SHA256SUMS digest $digest"
+echo "promote_check: ok: $tag, commit $sha, SHA256SUMS digest $digest, assets $((${#expected[@]} + 1))"
