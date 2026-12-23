@@ -10,11 +10,14 @@ gate_sums_hash() {
 }
 
 # gate_check_kit_download <SHA256SUMS> <launcher downloads dir> <tag> <asset name>: the file the launcher downloaded
-# (<downloads dir>/<tag>/<name>) is a regular file and hashes to the verified SHA256SUMS line.
+# (<downloads dir>/<tag>/<release identity>/<name>, exactly one) is a regular file and hashes to the verified SHA256SUMS line.
 gate_check_kit_download() {
-    local sums=$1 downloads=$2 tag=$3 name=$4 want got file=$2/$3/$4
+    local sums=$1 downloads=$2 tag=$3 name=$4 want got file found=()
     want=$(gate_sums_hash "$sums" "$name") || return 1
-    [[ -f $file && ! -L $file ]] || { echo "the launcher left no downloaded $name under $downloads/$tag" >&2; return 1; }
+    while IFS= read -r -d '' file; do found+=("$file"); done < <(find "$downloads/$tag" -mindepth 2 -maxdepth 2 -name "$name" -print0 2>/dev/null)
+    [[ ${#found[@]} == 1 ]] || { echo "expected one downloaded $name under $downloads/$tag, found ${#found[@]}" >&2; return 1; }
+    file=${found[0]}
+    [[ -f $file && ! -L $file ]] || { echo "the launcher's $name is not a regular file" >&2; return 1; }
     got=$(sha256sum -- "$file" | cut -d' ' -f1)
     [[ $got == "$want" ]] || { echo "the launcher's $name hashes to $got, SHA256SUMS says $want" >&2; return 1; }
     echo "the launcher's $name matches SHA256SUMS ($want)"

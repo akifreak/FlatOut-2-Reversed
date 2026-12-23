@@ -80,7 +80,7 @@ class GateLib(unittest.TestCase):
         self.kit = b"kit archive bytes"
         self.digest = hashlib.sha256(self.kit).hexdigest()
         (self.root / "SHA256SUMS").write_text(f"{self.digest}  fo2-kit-linux-x64.tar.zst\n{'1' * 64}  other.txt\n")
-        d = self.root / "downloads" / "nightly-20261223-abababababab"
+        d = self.root / "downloads" / "nightly-20261223-abababababab" / "dda8c0e5identity"
         d.mkdir(parents=True)
         (d / "fo2-kit-linux-x64.tar.zst").write_bytes(self.kit)
 
@@ -94,14 +94,14 @@ class GateLib(unittest.TestCase):
         self.assertIn(self.digest, r.stdout)
 
     def test_downloaded_kit_differs(self):
-        (self.root / "downloads/nightly-20261223-abababababab/fo2-kit-linux-x64.tar.zst").write_bytes(b"other")
+        (self.root / "downloads/nightly-20261223-abababababab/dda8c0e5identity/fo2-kit-linux-x64.tar.zst").write_bytes(b"other")
         r = self.check()
         self.assertEqual(r.returncode, 1)
         self.assertIn("SHA256SUMS says", r.stderr)
 
     def test_downloaded_kit_missing_or_wrong_release_or_symlink(self):
         self.assertEqual(self.check("nightly-20261223-cdcdcdcdcdcd").returncode, 1)
-        f = self.root / "downloads/nightly-20261223-abababababab/fo2-kit-linux-x64.tar.zst"
+        f = self.root / "downloads/nightly-20261223-abababababab/dda8c0e5identity/fo2-kit-linux-x64.tar.zst"
         real = self.root / "real"
         f.rename(real)
         f.symlink_to(real)
