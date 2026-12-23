@@ -108,8 +108,53 @@ jobs:
             kit-assets/ffmpeg-*.tar.xz
             kit-assets/ffmpeg-*-config.txt
 
+  # The launcher: tools/fo2launcher/ci/build.sh <linux|windows> <out-dir> builds the platform's single launcher file
+  # (the AppImage or the .exe) into <out-dir> and prints its path on the last line of stdout.
+  launcher:
+    if: github.event_name != 'schedule'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            runner: ubuntu-24.04
+            artifact: launcher-linux-x64
+            file: FlatOut2Recomp-Launcher-x86_64.AppImage
+          - platform: windows
+            runner: windows-latest
+            artifact: launcher-win-x64
+            file: FlatOut2Recomp-Launcher-x86_64.exe
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+      - name: Build the launcher
+        id: build
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          FILE: ${{ matrix.file }}
+        run: |
+          out="$RUNNER_TEMP/launcher-out"
+          mkdir "$out"
+          built=$(bash tools/fo2launcher/ci/build.sh "$PLATFORM" "$out" | tail -n 1)
+          built=${built//\\//}   # a Windows path with backslashes
+          [[ -f $built && -s $built ]] || { echo "::error::build.sh did not print the path of a non-empty file: $built"; exit 1; }
+          [[ $(basename "$built") == "$FILE" ]] || { echo "::error::expected $FILE, build.sh produced $(basename "$built")"; exit 1; }
+          echo "path=$built" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          if-no-files-found: error
+          path: ${{ steps.build.outputs.path }}
+
   win-dry-run:
-    needs: kit
+    needs: [kit, launcher]
     runs-on: windows-latest
     timeout-minutes: 20
     defaults:
@@ -124,6 +169,10 @@ jobs:
         with:
           name: kit-win-x64
           path: ${{ runner.temp }}/kit-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: launcher-win-x64
+          path: ${{ runner.temp }}/launcher
       - name: Exercise the unpacked Windows kit
         run: |
           $archive = Join-Path $env:RUNNER_TEMP 'kit-assets/fo2-kit-win-x64.zip'
@@ -132,6 +181,18 @@ jobs:
           $python = Join-Path $kit 'tools/python/python.exe'
           & $python -I -X utf8 tools/release/kit_selftest.py $kit
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run the launcher (--version and --self-check)
+        run: |
+          $exe = Join-Path $env:RUNNER_TEMP 'launcher/FlatOut2Recomp-Launcher-x86_64.exe'
+          foreach ($flag in '--version', '--self-check') {
+            # a GUI-subsystem exe has no console of its own: capture through files
+            $out = Join-Path $env:RUNNER_TEMP "launcher$flag.out"
+            $err = Join-Path $env:RUNNER_TEMP "launcher$flag.err"
+            $p = Start-Process -FilePath $exe -ArgumentList $flag -Wait -PassThru -NoNewWindow `
+              -RedirectStandardOutput $out -RedirectStandardError $err
+            Get-Content $out, $err | Write-Host
+            if ($p.ExitCode -ne 0) { Write-Host "::error::launcher $flag exited with $($p.ExitCode)"; exit 1 }
+          }
 
   prune:
     if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
@@ -151,10 +212,11 @@ jobs:
           echo "candidates=$candidates" >> "$GITHUB_OUTPUT"
 
   publish:
-    needs: [kit, win-dry-run, prune]
+    needs: [kit, launcher, win-dry-run, prune]
     if: >-
       always() && github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'push' && needs.kit.result == 'success' && needs.win-dry-run.result == 'success') ||
+      ((github.event_name == 'push' && needs.kit.result == 'success' && needs.launcher.result == 'success' &&
+        needs.win-dry-run.result == 'success') ||
        (github.event_name == 'schedule' && needs.prune.result == 'success' && needs.prune.outputs.candidates != '[]'))
     runs-on: ubuntu-24.04
     permissions:
@@ -193,8 +255,22 @@ jobs:
       - uses: actions/download-artifact@v4
         if: steps.nightly.outputs.existing == 'false' && steps.gate.outputs.cleared == 'true'
         with:
-          pattern: kit-*
-          merge-multiple: true
+          name: kit-linux-x64
+          path: kit-assets
+      - uses: actions/download-artifact@v4
+        if: steps.nightly.outputs.existing == 'false' && steps.gate.outputs.cleared == 'true'
+        with:
+          name: kit-win-x64
+          path: kit-assets
+      - uses: actions/download-artifact@v4
+        if: steps.nightly.outputs.existing == 'false' && steps.gate.outputs.cleared == 'true'
+        with:
+          name: launcher-linux-x64
+          path: kit-assets
+      - uses: actions/download-artifact@v4
+        if: steps.nightly.outputs.existing == 'false' && steps.gate.outputs.cleared == 'true'
+        with:
+          name: launcher-win-x64
           path: kit-assets
       - name: Verify and publish the nightly
         if: steps.nightly.outputs.existing == 'false' && steps.gate.outputs.cleared == 'true'
@@ -216,6 +292,7 @@ jobs:
             fo2-kit-linux-x64-manifest.json fo2-kit-win-x64-manifest.json
             fo2-kit-linux-x64-LICENSES.txt fo2-kit-win-x64-LICENSES.txt
             "${ffmpeg_source[0]}" ffmpeg-linux-x64-config.txt ffmpeg-win-x64-config.txt
+            FlatOut2Recomp-Launcher-x86_64.exe FlatOut2Recomp-Launcher-x86_64.AppImage
           )
           python3 ../tools/release/check_kit.py fo2-kit-linux-x64.tar.zst
           python3 ../tools/release/check_kit.py fo2-kit-win-x64.zip
@@ -230,8 +307,10 @@ jobs:
           unzip -p fo2-kit-win-x64.zip LICENSES.txt | cmp - fo2-kit-win-x64-LICENSES.txt
           sha256sum "${files[@]}" > SHA256SUMS
           sha256sum -c SHA256SUMS
+          notes="Experimental nightly built from commit $GITHUB_SHA."
+          notes+=$'\n\n'"Download FlatOut2Recomp-Launcher-x86_64.AppImage (Linux) or FlatOut2Recomp-Launcher-x86_64.exe (Windows) and run it."
           gh release create "$TAG" "${files[@]}" SHA256SUMS --target "$GITHUB_SHA" \
-            --title "$TAG" --notes "Experimental game-free kits built from $GITHUB_SHA." \
+            --title "$TAG" --notes "$notes" \
             --prerelease --draft
           gh release edit "$TAG" --draft=false
       - name: Remove eligible nightlies and their tags
