@@ -25,7 +25,15 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64
+      - name: Install the pinned Rust toolchain
+        working-directory: tools/fo2lift
+        run: |
+          rustup show active-toolchain
+          rustup show active-toolchain | grep -q '^1\.99\.1'
+          rustup component add clippy rustfmt
           rustup target add x86_64-pc-windows-gnu
+          rustc -Vv
+          cargo clippy -V
       - name: Build
         working-directory: tools/fo2lift
         run: cargo build --locked
@@ -35,6 +43,13 @@ jobs:
       - name: Clippy
         working-directory: tools/fo2lift
         run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Clippy diagnostics
+        if: failure()
+        working-directory: tools/fo2lift
+        run: |
+          cargo clippy --locked --all-targets --message-format=short 2>&1 |
+            grep -E '^[^ ]+:[0-9]+:[0-9]+: (error|warning)' | head -20 |
+            while IFS= read -r line; do echo "::error::${line}"; done || true
       - name: Crate notices are current
         run: python3 -I tools/fo2lift/notices.py --check
       - name: Cross-build for Windows
