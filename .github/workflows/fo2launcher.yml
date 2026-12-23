@@ -2,7 +2,7 @@ name: fo2launcher
 
 on:
   push:
-    branches: [main]
+    branches: [main, "ci/**"]
   workflow_dispatch:
 
 permissions:
