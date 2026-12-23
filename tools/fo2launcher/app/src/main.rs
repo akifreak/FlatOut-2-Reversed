@@ -1,13 +1,50 @@
-//! The launcher binary. Placeholder until L0 (the GPUI spike) and L3 (the UI) fill it.
-//! Owner: L0, then L3.
+mod cli;
+mod window;
 
-fn main() {
-    let arg = std::env::args().nth(1).unwrap_or_default();
-    match arg.as_str() {
-        "--version" => println!("FlatOut2Recomp-Launcher {}", env!("CARGO_PKG_VERSION")),
-        _ => {
-            eprintln!("usage: FlatOut2Recomp-Launcher --version");
-            std::process::exit(2);
+use std::io::{self, Write};
+use std::process::ExitCode;
+
+const NAME: &str = "FlatOut2Recomp-Launcher";
+
+fn main() -> ExitCode {
+    let args = std::env::args_os().skip(1);
+    let args: Result<Vec<_>, _> = args.map(|arg| arg.into_string()).collect();
+    let Ok(args) = args else {
+        eprintln!("Launcher arguments must be valid Unicode.");
+        return ExitCode::FAILURE;
+    };
+    match run(&args) {
+        Ok(code) => code,
+        Err(message) => {
+            eprintln!("{message}");
+            ExitCode::FAILURE
         }
     }
+}
+
+fn run(args: &[String]) -> Result<ExitCode, String> {
+    match args.first().map(String::as_str) {
+        None => window::run(false)?,
+        Some("--version") if args.len() == 1 => {
+            println!(
+                "{NAME} {} ({})",
+                env!("CARGO_PKG_VERSION"),
+                env!("FO2LAUNCHER_GIT_COMMIT")
+            );
+        }
+        Some("--licenses") if args.len() == 1 => io::stdout()
+            .lock()
+            .write_all(include_bytes!("../../NOTICES-crates.md"))
+            .map_err(|error| error.to_string())?,
+        Some("--self-check") if args.len() == 1 => cli::self_check()?,
+        Some("--smoke-window") if args.len() == 1 => window::run(true)?,
+        Some("--headless-install") => return cli::install(args),
+        _ => {
+            return Err(format!(
+                "Usage: {NAME} [--version | --licenses | --self-check | --smoke-window | \
+                 --headless-install --channel <stable|nightly> [--release <tag>] --game <dir> [--data-dir <dir>]]"
+            ));
+        }
+    }
+    Ok(ExitCode::SUCCESS)
 }

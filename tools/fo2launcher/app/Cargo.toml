@@ -19,4 +19,4 @@ raw-window-handle = "=0.6.2"
 wayland-backend = { version = "=0.3.17", features = ["client_system"] }
 wayland-client = "=0.31.15"
 wayland-protocols = { version = "=0.32.13", features = ["client"] }
-x11rb = { version = "=0.13.2", features = ["present"] }
+x11rb = { version = "=0.13.2", features = ["damage", "present"] }
