@@ -323,6 +323,7 @@ pub(crate) mod test_server {
                         }
                     }
                 };
+                stream.set_nonblocking(false).unwrap();
                 let request = read_request(&stream);
                 assert!(!request.contains("\nauthorization:"));
                 assert!(!request.contains("\ncookie:"));
