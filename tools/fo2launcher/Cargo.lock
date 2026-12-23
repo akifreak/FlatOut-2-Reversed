@@ -1447,6 +1447,11 @@ dependencies = [
  "fo2launcher-core",
  "gpui",
  "gpui_platform",
+ "raw-window-handle",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "x11rb",
 ]
 
 [[package]]
