@@ -9,22 +9,30 @@
 #   download   each asset of the public release into its own new, empty directory (generic User-Agent, no
 #              credentials), then all of them hard-linked into assets/
 #   verify     sha256sum -c against the release's SHA256SUMS, then promote_check.sh with the tag's commit
-#   check_kit  tools/release/check_kit.py on both archives; then each kit extracted into its own empty directory
-#   linux      the Linux kit's fo2build.py with the system Python (-I) under the sampler (peak memory, peak disk of
-#              work and out), limit 90 min; then smoke.sh linux, smoke.sh race and smoke.sh installed with the
-#              installed fo2.x86_64
-#   wine       the Windows kit's python.exe -I fo2build.py under Wine with an isolated WINEPREFIX, limit 6 h; then
-#              smoke.sh win64 and smoke.sh installed on the installed FlatOut2.exe; smoke.sh race under Wine is a
-#              "gap" step (reported, not blocking: the trace path is a Unix path, see NOTES-G.md)
+#              (promote_check.sh also checks the two launcher files: the AppImage and the exe)
+#   check_kit  tools/release/check_kit.py on both archives; then the Windows kit extracted into its own empty directory
+#   linux      the player's path: the verified AppImage (a checked copy, chmod +x) runs
+#              `--headless-install --channel nightly --release <tag> --game <abs> --data-dir <fresh abs>` under
+#              `env -i` with an explicit PATH (GATE_LAUNCHER_PATH, default /usr/bin:/bin: the system interpreter,
+#              no .venv) and an empty HOME, under the sampler (peak memory, peak disk of work and install
+#              separately), limit 90 min. It downloads the kit itself: that archive must hash to the verified
+#              SHA256SUMS line. Its install is the one Linux build of the gate: smoke.sh linux and smoke.sh race
+#              (FO2_EXE set to its fo2.x86_64) and smoke.sh installed run on it, and its work tree is compared.
+#              The AppImage mounts itself when FUSE is usable, else --appimage-extract-and-run is used (reported).
+#   wine       the Windows launcher exe's --version and --self-check under Wine; then the Windows kit's python.exe
+#              -I fo2build.py under an isolated WINEPREFIX, limit 6 h; then smoke.sh win64 and smoke.sh installed
+#              on the installed FlatOut2.exe; smoke.sh race under Wine is a "gap" step (reported, not blocking: the
+#              trace path is a Unix path, see NOTES-G.md). A headless install under Wine is not done yet.
 #   compare    tools/release/gate_compare.py on the two work folders' build/gen and build/include (counts only);
 #              anything unexplained fails
 #   game       the game folder is unchanged (file list, sizes and times) after the whole run
 # report.txt in the run directory (it stays local: it names no game content, but nothing is uploaded anywhere):
 # pass/fail per step, times, peak memory and disk, the verified SHA256SUMS digest. Exit code 0 only if every
 # blocking step passed. GATE_SKIP_WINE=1 skips the wine step and the comparison (a partial gate: the report says so
-# and the exit code is 3). GATE_PYTHON is the Python for the Linux build (needs capstone and pefile). GATE_LINUX_LIMIT / GATE_WINE_LIMIT are the build limits in seconds. GATE_MIN_FREE_GB
+# and the exit code is 3). The system Python (on GATE_LAUNCHER_PATH) needs capstone and pefile, as for a player. GATE_LINUX_LIMIT / GATE_WINE_LIMIT are the build limits in seconds. GATE_MIN_FREE_GB
 # (default 60) is the free disk space required at the start.
 set -uo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/gate_lib.sh"
 
 tag=${1:?usage: gate.sh <nightly tag> [game directory]}
 [[ $tag =~ ^nightly-[0-9]{8}-[0-9a-f]{7,40}$ ]] || { echo "not a nightly tag: $tag" >&2; exit 2; }
@@ -149,28 +157,38 @@ line "SHA256SUMS digest: $digest"
 cd "$G" || exit 2
 check check_kit_linux python3 -I "$root/tools/release/check_kit.py" "$G/assets/fo2-kit-linux-x64.tar.zst"
 check check_kit_win python3 -I "$root/tools/release/check_kit.py" "$G/assets/fo2-kit-win-x64.zip"
-mkdir "$G/linux" "$G/linux/kit" "$G/linux/work" "$G/linux/out" "$G/wine" "$G/wine/kit" "$G/wine/work" "$G/wine/out"
-check extract_linux tar --zstd -xf "$G/assets/fo2-kit-linux-x64.tar.zst" -C "$G/linux/kit" --no-same-owner --no-same-permissions
+mkdir "$G/linux" "$G/linux/data" "$G/linux/home" "$G/wine" "$G/wine/kit" "$G/wine/work" "$G/wine/out"
 check extract_win unzip -q "$G/assets/fo2-kit-win-x64.zip" -d "$G/wine/kit"
-lk=$G/linux/kit
 wk=$G/wine/kit
-# the builder's Python: GATE_PYTHON, else the system python3, else the .venv of this or the main checkout
-common=$(cd "$root" && cd "$(git rev-parse --git-common-dir 2>/dev/null)/.." 2>/dev/null && pwd)
-py=
-for candidate in "${GATE_PYTHON:-}" python3 "$root/.venv/bin/python" "$common/.venv/bin/python"; do
-    [[ -n $candidate ]] && "$candidate" -I -c 'import capstone, pefile' 2>/dev/null && { py=$candidate; break; }
-done
-[[ -n $py ]] || { line "FAIL  no Python with capstone and pefile (set GATE_PYTHON)"; finish 1; }
-echo "builder python: $py" >> "$report"
-
-# ---- Linux
-step linux_build blocking "${GATE_LINUX_LIMIT:-5400}" "$G/linux/work:$G/linux/out" - -- \
-    "$py" -I "$lk/tools/release/fo2build.py" --game "$game" --work "$G/linux/work" --out "$G/linux/out"
-[[ -x $G/linux/out/fo2.x86_64 ]] || { line "FAIL  linux_build left no fo2.x86_64"; finish 1; }
+# ---- Linux: the player's path. Absolute paths, taken before anything changes directory ($G, $game, $root are absolute).
+launcher_name=FlatOut2Recomp-Launcher-x86_64.AppImage
+launcher=$G/linux/$launcher_name
+ld=$G/linux/data    # --data-dir: <ld>/data/{work,install,kits}, <ld>/cache/downloads/<tag>/
+check launcher_copy gate_copy_verified "$G/assets/$launcher_name" "$launcher" "$(gate_sums_hash "$G/assets/SHA256SUMS" "$launcher_name")"
+chmod +x -- "$launcher"
+launch=("$launcher")
+if gate_fuse_usable; then
+    line "INFO  the AppImage mounts itself (FUSE is usable)"
+else
+    launch+=(--appimage-extract-and-run)
+    line "INFO  FUSE is not usable here: the AppImage runs with --appimage-extract-and-run"
+fi
+lpath=${GATE_LAUNCHER_PATH:-/usr/bin:/bin}
+lenv=(env -i "PATH=$lpath" "HOME=$G/linux/home" "LANG=C.UTF-8")
+check linux_python "${lenv[@]}" python3 -I -c 'import capstone, pefile'
+check launcher_version "${lenv[@]}" "${launch[@]}" --version
+line "launcher: $(head -n 1 "$G/logs/launcher_version.log")"
+step linux_build blocking "${GATE_LINUX_LIMIT:-5400}" "$ld/data/work:$ld/data/install" - -- \
+    "${lenv[@]}" "${launch[@]}" --headless-install --channel nightly --release "$tag" --game "$game" --data-dir "$ld"
+lwork=$ld/data/work
+linst=$ld/data/install
+check launcher_kit_hash gate_check_kit_download "$G/assets/SHA256SUMS" "$ld/cache/downloads" "$tag" fo2-kit-linux-x64.tar.zst
+line "$(tail -n 1 "$G/logs/launcher_kit_hash.log")"
+[[ -x $linst/fo2.x86_64 ]] || { line "FAIL  the launcher's install has no fo2.x86_64"; finish 1; }
 export FO2_GAME_DIR=$game
-FO2_EXE=$G/linux/out/fo2.x86_64 step linux_smoke blocking 600 - - -- bash "$root/tools/recomp/smoke.sh" linux "$game"
-FO2_EXE=$G/linux/out/fo2.x86_64 step linux_race blocking 900 - - -- bash "$root/tools/recomp/smoke.sh" race "$game"
-step linux_installed blocking 600 - - -- bash "$root/tools/recomp/smoke.sh" installed "$G/linux/out" "$game"
+FO2_EXE=$linst/fo2.x86_64 step linux_smoke blocking 600 - - -- bash "$root/tools/recomp/smoke.sh" linux "$game"
+FO2_EXE=$linst/fo2.x86_64 step linux_race blocking 900 - - -- bash "$root/tools/recomp/smoke.sh" race "$game"
+step linux_installed blocking 600 - - -- bash "$root/tools/recomp/smoke.sh" installed "$linst" "$game"
 
 # ---- Wine
 partial=0
@@ -180,6 +198,13 @@ if [[ $skip_wine == 1 ]]; then
 else
     export WINEPREFIX=$G/wineprefix WINEDEBUG=-all WINEARCH=win64
     check wine_prefix env WINEDLLOVERRIDES="mscoree,mshtml=d" wine wineboot -i
+    # the Windows launcher itself (a checked copy; the assets stay as downloaded)
+    wl=$G/wine/FlatOut2Recomp-Launcher-x86_64.exe
+    check wine_launcher_copy gate_copy_verified "$G/assets/FlatOut2Recomp-Launcher-x86_64.exe" "$wl" \
+        "$(gate_sums_hash "$G/assets/SHA256SUMS" FlatOut2Recomp-Launcher-x86_64.exe)"
+    check wine_launcher_version timeout 180 env WINEDLLOVERRIDES="mscoree,mshtml=d" wine "$wl" --version
+    line "wine launcher: $(head -n 1 "$G/logs/wine_launcher_version.log" | tr -d '\r')"
+    check wine_launcher_self_check timeout 180 env WINEDLLOVERRIDES="mscoree,mshtml=d" wine "$wl" --self-check
     wpy=$wk/tools/python/python.exe
     [[ -f $wpy ]] || { line "FAIL  no python.exe in the Windows kit"; finish 1; }
     w() { winepath -w "$1" 2>/dev/null | tr -d '\r'; }
@@ -193,7 +218,7 @@ else
     wineserver -k >/dev/null 2>&1 || true
 
     # ---- the two work folders' generated files
-    check compare python3 -I "$root/tools/release/gate_compare.py" "$G/linux/work" "$G/wine/work" --names "$G/compare-names.txt"
+    check compare python3 -I "$root/tools/release/gate_compare.py" "$lwork" "$G/wine/work" --names "$G/compare-names.txt"
     line "$(grep '^compare:' "$G/logs/compare.log")"
 fi
 
