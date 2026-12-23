@@ -1,49 +1,17 @@
+mod launcher;
 #[cfg(target_os = "linux")]
 mod presentation;
+mod text_field;
+mod worker;
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use gpui::{
-    div, prelude::*, px, rgb, size, App, Bounds, Context, Render, Window, WindowBounds,
-    WindowOptions,
-};
+use gpui::{px, size, App, AppContext, Bounds, Window, WindowBounds, WindowOptions};
+
+use launcher::Launcher;
 
 const SMOKE_COLOR: u32 = 0x1bc7d7;
-
-struct Launcher {
-    pressed: bool,
-    smoke: bool,
-}
-
-impl Render for Launcher {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .justify_center()
-            .items_center()
-            .gap_4()
-            .bg(rgb(if self.smoke { SMOKE_COLOR } else { 0x171b23 }))
-            .text_color(rgb(0xf0f0f0))
-            .child("FlatOut 2 Recomp Launcher")
-            .child(
-                div()
-                    .id("launcher-button")
-                    .cursor_pointer()
-                    .rounded_md()
-                    .px_4()
-                    .py_2()
-                    .bg(rgb(0x264f83))
-                    .on_click(cx.listener(|view, _, _, cx| {
-                        view.pressed = true;
-                        cx.notify();
-                    }))
-                    .child(if self.pressed { "Ready" } else { "Start" }),
-            )
-    }
-}
 
 pub fn run(smoke: bool) -> Result<(), String> {
     #[cfg(not(target_os = "linux"))]
@@ -59,11 +27,12 @@ pub fn run(smoke: bool) -> Result<(), String> {
     gpui_platform::application()
         .with_quit_mode(gpui::QuitMode::LastWindowClosed)
         .run(move |cx: &mut App| {
-            let bounds = Bounds::centered(None, size(px(420.), px(260.)), cx);
+            let bounds = Bounds::centered(None, size(px(760.), px(810.)), cx);
             let smoke_result = Rc::clone(&launch_result);
             let window = cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    window_min_size: Some(size(px(520.), px(360.))),
                     ..Default::default()
                 },
                 move |window, cx| {
@@ -71,10 +40,7 @@ pub fn run(smoke: bool) -> Result<(), String> {
                     if smoke {
                         start_smoke(window, cx, smoke_result);
                     }
-                    cx.new(|_| Launcher {
-                        pressed: false,
-                        smoke,
-                    })
+                    cx.new(|cx| Launcher::new(smoke, window, cx))
                 },
             );
             cx.spawn(async move |cx| {

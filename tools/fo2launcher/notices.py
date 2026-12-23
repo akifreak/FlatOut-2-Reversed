@@ -176,6 +176,10 @@ def render():
         fence = "`" * max(3, 1 + max(map(len, re.findall(r"`+", body)), default=0))
         lines += [f"### Licence text {index}", "", f"{fence}text",
                   "\n".join(line.rstrip() for line in body.split("\n")), fence, ""]
+    # The Linux AppImage embeds the type-2 runtime; its notices (and the libfuse LGPL source statement) ship in every
+    # copy of this file so that each artifact carries them. Written by tools/release/appimage (see NOTES-L4).
+    runtime = (HERE.parent / "release" / "appimage" / "runtime-notices.md").read_text(encoding="utf-8")
+    lines += ["# The AppImage runtime (Linux AppImage only)", "", runtime.rstrip("\n"), ""]
     return "\n".join(lines), problems, len(packages)
 
 

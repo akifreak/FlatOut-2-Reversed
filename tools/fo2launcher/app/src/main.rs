@@ -1,10 +1,12 @@
 mod cli;
+mod view_model;
 mod window;
 
 use std::io::{self, Write};
 use std::process::ExitCode;
 
 const NAME: &str = "FlatOut2Recomp-Launcher";
+const NOTICES: &str = include_str!("../../NOTICES-crates.md");
 
 fn main() -> ExitCode {
     let args = std::env::args_os().skip(1);
@@ -34,7 +36,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         }
         Some("--licenses") if args.len() == 1 => io::stdout()
             .lock()
-            .write_all(include_bytes!("../../NOTICES-crates.md"))
+            .write_all(NOTICES.as_bytes())
             .map_err(|error| error.to_string())?,
         Some("--self-check") if args.len() == 1 => cli::self_check()?,
         Some("--smoke-window") if args.len() == 1 => window::run(true)?,

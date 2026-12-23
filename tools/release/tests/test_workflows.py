@@ -64,6 +64,15 @@ class Workflows(unittest.TestCase):
         for name in ("launcher-linux-x64", "launcher-win-x64"):
             self.assertIn(f"artifact: {name}", job)
 
+    def test_launcher_job_builds_and_checks_the_appimage(self):
+        job = RELEASE[RELEASE.index("\n  launcher:"):RELEASE.index("\n  win-dry-run:")]
+        self.assertIn("tools/release/appimage/build.sh", job)
+        for flag in ("--appimage-extract-and-run", "--version", "--self-check", "--licenses"):
+            self.assertIn(flag, job)
+        self.assertIn("ci/build.sh", job)
+        self.assertIn('"$EXE" --version', job)
+        self.assertIn('"$EXE" --self-check', job)
+
     def test_promote_has_no_hard_coded_counts_or_file_lists(self):
         # a number compared with the asset count, or a literal file name of the set, would drift from the script
         self.assertNotRegex(PROMOTE, r"-eq \d{2,}")
