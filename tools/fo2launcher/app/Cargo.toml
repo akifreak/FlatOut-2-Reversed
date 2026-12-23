@@ -1,0 +1,12 @@
+[package]
+name = "fo2launcher"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "FlatOut2Recomp-Launcher"
+path = "src/main.rs"
+
+[dependencies]
+fo2launcher-core = { path = "../core" }
