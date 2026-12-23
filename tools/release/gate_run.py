@@ -8,7 +8,9 @@ group is killed (exit code 124). Memory: the sum of RSS over the command's desce
 with --env-match, every process of this user whose environment contains TEXT (a Wine prefix: wineserver is not a
 child). The sum counts shared pages more than once, so it is an upper bound. Also recorded: the lowest MemAvailable
 seen. Disk: the allocated size of every file under the --disk folders (hard links counted once), sampled every 20 s.
-FILE gets one JSON object: exit, seconds, peak_rss_kb, min_mem_available_kb, peak_disk_bytes, timed_out.
+FILE gets one JSON object: exit, seconds, peak_rss_kb, min_mem_available_kb, peak_disk_bytes (all --disk folders
+together), peak_disk_by_dir (the peak of each folder alone, a list of {"dir", "bytes"} in --disk order; the peaks
+need not occur at the same time), timed_out.
 The exit code is the command's."""
 
 import argparse
@@ -91,6 +93,12 @@ def disk_bytes(folders):
     return total
 
 
+def sample_disk(folders, peak, peak_by_dir):
+    """One sample: the combined size and each folder alone; returns the updated peaks."""
+    return (max(peak, disk_bytes(folders)),
+            [max(old, disk_bytes([f])) for f, old in zip(folders, peak_by_dir)])
+
+
 def mem_available_kb():
     for line in Path("/proc/meminfo").read_text().splitlines():
         if line.startswith("MemAvailable:"):
@@ -114,6 +122,7 @@ def main():
     peak_rss = 0
     min_avail = mem_available_kb()
     peak_disk = 0
+    peak_by_dir = [0] * len(args.disk)
     next_disk = 0.0
     timed_out = False
     while True:
@@ -130,7 +139,7 @@ def main():
         peak_rss = max(peak_rss, sum(rss_kb(p) for p in members))
         min_avail = min(min_avail, mem_available_kb())
         if args.disk and now >= next_disk:
-            peak_disk = max(peak_disk, disk_bytes(args.disk))
+            peak_disk, peak_by_dir = sample_disk(args.disk, peak_disk, peak_by_dir)
             next_disk = now + 20
         if now - start > args.limit:
             timed_out = True
@@ -142,9 +151,11 @@ def main():
             code = 124
             break
     if args.disk:
-        peak_disk = max(peak_disk, disk_bytes(args.disk))
+        peak_disk, peak_by_dir = sample_disk(args.disk, peak_disk, peak_by_dir)
     result = {"exit": code, "seconds": round(time.monotonic() - start), "peak_rss_kb": peak_rss,
-              "min_mem_available_kb": min_avail, "peak_disk_bytes": peak_disk, "timed_out": timed_out}
+              "min_mem_available_kb": min_avail, "peak_disk_bytes": peak_disk,
+              "peak_disk_by_dir": [{"dir": str(d), "bytes": b} for d, b in zip(args.disk, peak_by_dir)],
+              "timed_out": timed_out}
     args.result.write_text(json.dumps(result) + "\n")
     return code if code >= 0 else 128 - code
 

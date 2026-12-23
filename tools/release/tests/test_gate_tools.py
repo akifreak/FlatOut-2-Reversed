@@ -78,6 +78,24 @@ class Run(unittest.TestCase):
         self.assertGreaterEqual(r["peak_disk_bytes"], 100000)
         self.assertFalse(r["timed_out"])
 
+    def test_peak_disk_by_dir(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b = Path(tmp) / "work", Path(tmp) / "install"
+            a.mkdir()
+            b.mkdir()
+            (a / "f").write_bytes(b"x" * 300000)
+            (b / "g").write_bytes(b"y" * 100000)
+            result = Path(tmp) / "r.json"
+            subprocess.run([sys.executable, "-I", str(RELEASE / "gate_run.py"), "--limit", "30", "--result", str(result),
+                            "--disk", str(a), "--disk", str(b), "--", sys.executable, "-c", "pass"], check=True)
+            r = json.loads(result.read_text())
+        by = r["peak_disk_by_dir"]
+        self.assertEqual([e["dir"] for e in by], [str(a), str(b)])
+        self.assertGreaterEqual(by[0]["bytes"], 300000)
+        self.assertGreaterEqual(by[1]["bytes"], 100000)
+        self.assertLess(by[1]["bytes"], by[0]["bytes"])
+        self.assertGreaterEqual(r["peak_disk_bytes"], by[0]["bytes"] + by[1]["bytes"])
+
     def test_time_limit_kills_the_group(self):
         code, r = self.run_it(2, "bash", "-c", "sleep 60 & sleep 60")
         self.assertEqual(code, 124)
