@@ -1,0 +1,94 @@
+name: fo2launcher
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+    working-directory: tools/fo2launcher
+
+env:
+  CARGO_BUILD_JOBS: "6"
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Linux build and smoke dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libfontconfig1-dev libfreetype6-dev libssl-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libwayland-dev \
+            mesa-vulkan-drivers xvfb xauth
+      - name: Install the pinned Rust toolchain
+        run: |
+          active=$(rustup show active-toolchain)
+          echo "$active"
+          grep -q '^1\.100\.0-' <<<"$active"
+          rustup component add clippy rustfmt
+          rustc -Vv
+          cargo clippy -V
+      - name: Check crate notices
+        run: python3 -I notices.py --check
+      - name: Build and verify Linux imports
+        run: bash ci/build.sh linux dist
+      - name: Test
+        run: cargo test --workspace --locked
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Verify the embedded notices
+        run: env -u WAYLAND_DISPLAY -u DISPLAY dist/FlatOut2Recomp-Launcher --licenses | cmp - NOTICES-crates.md
+      - name: Present a frame on Xvfb with lavapipe
+        run: |
+          icd=$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)
+          test -n "$icd"
+          frame=$(env -u WAYLAND_DISPLAY VK_DRIVER_FILES="$icd" \
+            timeout 60s xvfb-run -a dist/FlatOut2Recomp-Launcher --smoke-window)
+          printf '%s\n' "$frame"
+          grep -Fq 'driver=llvmpipe;' <<<"$frame"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fo2launcher-linux-x64
+          path: tools/fo2launcher/dist/FlatOut2Recomp-Launcher
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: |
+          active=$(rustup show active-toolchain)
+          echo "$active"
+          grep -q '^1\.100\.0-' <<<"$active"
+          rustup component add clippy rustfmt
+          rustup target add x86_64-pc-windows-msvc
+          rustc -Vv
+          cargo clippy -V
+      - name: Build and verify Windows imports
+        run: bash ci/build.sh windows dist
+      - name: Test
+        run: cargo test --workspace --locked --target x86_64-pc-windows-msvc
+      - name: Check the headless interface
+        run: |
+          dist/FlatOut2Recomp-Launcher.exe --version
+          dist/FlatOut2Recomp-Launcher.exe --self-check
+      # GPUI 0.3.0 has no D3D11 presentation feedback accessible to the app.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fo2launcher-windows-x64
+          path: tools/fo2launcher/dist/FlatOut2Recomp-Launcher.exe
+          if-no-files-found: error
+          retention-days: 7
