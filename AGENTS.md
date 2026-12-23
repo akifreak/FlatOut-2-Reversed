@@ -43,6 +43,15 @@ last merge of a round: the game build, `check.py --lift --linked build/fo2.x86_6
 (`smoke.sh race`). The round closes when everything is green, docs are synchronised (README, `src/README.md`,
 `docs/plan.md`) and what was deferred is written into the next plan.
 
+## Red CI and the GitHub API
+
+- Red CI on main is a priority package for the integrator, ahead of everything else in the round: read the log, fix
+  the pipeline, push the fix. Stop and report only after 3 failed fix attempts for the same failure, or when the fix
+  needs repository settings or secrets. A failing check is never "fixed" by deleting or weakening it without saying so.
+- The GitHub API token (a fine-grained, read-only PAT for this repository) lives in `~/.config/fo2recomp/github-token`
+  (mode 600). Send it only as an `Authorization` header to `api.github.com`; never print, log, commit or pass it to
+  another service. Without the file, use the anonymous API sparingly (60 requests per hour).
+
 ## Hard limits
 
 - Nothing derived from the game leaves the machine: no `build/gen`, `build/lift`, `assets/`, generated C, the Ghidra
@@ -53,5 +62,5 @@ last merge of a round: the game build, `check.py --lift --linked build/fo2.x86_6
 - Stop and report to the user on: an unresolved mismatch against the lift or a suspected lifter bug; a race-test
   failure that bisecting does not isolate; a plan that leaves the two tracks, removes code or changes the global
   configuration; licensing uncertainty, off-allowlist archive content, failed release verification; a diverged
-  remote or CI failing twice on main; 5 rounds in one run, or 3 in a row with nothing a player or the progress
+  remote; 5 rounds in one run, or 3 in a row with nothing a player or the progress
   table would notice; a finished track.
