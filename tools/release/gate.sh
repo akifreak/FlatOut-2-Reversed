@@ -212,6 +212,9 @@ else
         env WINEDLLOVERRIDES="mscoree,mshtml=d" wine "$wpy" -I "$(w "$wk/tools/release/fo2build.py")" \
             --game "$(w "$game")" --work "$(w "$G/wine/work")" --out "$(w "$G/wine/out")"
     [[ -f $G/wine/out/FlatOut2.exe ]] || { line "FAIL  wine_build left no FlatOut2.exe"; finish 1; }
+    # The build's wineserver may still be shutting down (the sampler stops what is left of the prefix): wait for it, so the
+    # smoke tests start with a clean server (the first gate run failed here after 1 s).
+    timeout 60 wineserver -k 2>/dev/null; timeout 120 wineserver -w 2>/dev/null; sleep 2
     FO2_EXE=$G/wine/out/FlatOut2.exe step wine_smoke blocking 900 - - -- bash "$root/tools/recomp/smoke.sh" win64 "$game"
     FO2_WINE=1 FO2_EXE=$G/wine/out/FlatOut2.exe step wine_race gap 1800 - - -- bash "$root/tools/recomp/smoke.sh" race "$game"
     step wine_installed blocking 900 - - -- bash "$root/tools/recomp/smoke.sh" installed "$G/wine/out" "$game"
