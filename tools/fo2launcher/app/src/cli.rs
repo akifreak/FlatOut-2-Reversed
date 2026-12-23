@@ -15,13 +15,13 @@ use fo2launcher_core::paths::{self, Dirs, Settings};
 use fo2launcher_core::runner::ProcessBuildRunner;
 use fo2launcher_core::verify::{ArchiveKitVerifier, KitPlatform};
 
-fn settings(dirs: &Dirs) -> Settings {
+pub(crate) fn settings(dirs: &Dirs) -> Settings {
     let mut settings = paths::default_settings(dirs, "");
     paths::load_settings(dirs, &mut settings);
     settings
 }
 
-fn prerequisites(settings: &Settings) -> Result<(), String> {
+pub(crate) fn prerequisites(settings: &Settings) -> Result<(), String> {
     let missing = check_prerequisites(&settings.interpreter, cfg!(windows), &RealSystem);
     if missing.is_empty() {
         Ok(())
