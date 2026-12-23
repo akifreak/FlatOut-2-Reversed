@@ -1,5 +1,7 @@
 #!/bin/bash
 # Run the core crate's tests as Windows executables under Wine (developer check; needs llvm-mingw and wine).
+# The runner tests need a Windows Python: set FO2_TEST_PYTHON to one that works under Wine, for example
+#   FO2_TEST_PYTHON='Z:\path\to\build\deps\llvm-mingw-*\python\bin\python.exe' (the one inside llvm-mingw).
 # usage: ci/wine-test.sh [cargo test args...]      The gnu target needs libgcc, which llvm-mingw lacks: use gnullvm.
 set -e
 cd "$(dirname "$0")/.."
