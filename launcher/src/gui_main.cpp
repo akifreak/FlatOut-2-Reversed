@@ -385,6 +385,15 @@ void draw(App &app, SDL_Window *window) {
     ImGui::End();
 }
 
+// The Windows exe has no console, so stderr is lost: with --report every failure also goes into the report file.
+void report_text(const Options &opt, const std::string &text) {
+    if (opt.report.empty()) return;
+    if (std::FILE *file = std::fopen(opt.report.c_str(), "ab")) {
+        std::fputs(text.c_str(), file);
+        std::fclose(file);
+    }
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -398,6 +407,7 @@ int main(int argc, char **argv) {
     if (!opt.driver.empty()) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, opt.driver.c_str());
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+        report_text(opt, std::string("SDL_Init failed: ") + SDL_GetError() + "\n");
         return 1;
     }
     SDL_Window *window = nullptr;
@@ -405,6 +415,7 @@ int main(int argc, char **argv) {
     if (!SDL_CreateWindowAndRenderer("FlatOut 2 Recomp", 900, 720, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY,
                                      &window, &renderer)) {
         std::fprintf(stderr, "window: %s\n", SDL_GetError());
+        report_text(opt, std::string("window failed: ") + SDL_GetError() + "\n");
         SDL_Quit();
         return 1;
     }
@@ -509,6 +520,10 @@ int main(int argc, char **argv) {
                     std::fputs(text, file);
                     std::fclose(file);
                 }
+                // The tail of the builder's log says why a build did not finish.
+                const auto &lines = app.runner.log();
+                const size_t first = lines.size() > 12 ? lines.size() - 12 : 0;
+                for (size_t i = first; i < lines.size(); ++i) report_text(opt, "log: " + lines[i] + "\n");
             }
             // A smoke run that was told to build must have built.
             if (opt.autostart == "build" && app.runner.state() != fo2::State::Done) status = 1;

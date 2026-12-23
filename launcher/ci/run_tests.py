@@ -149,6 +149,8 @@ def main(argv):
                             level="warning" if driver == "offscreen" else "error")
             text = report.read_text(errors="replace") if report.exists() else ""
             print(f"window report ({driver}):", text.strip() or "(none)", flush=True)
+            if runner.on_github and not ok:  # annotations are what can be read without a token
+                print(f"::warning title=report {driver}::{escape_data(text.strip() or '(none)')}", flush=True)
             if ok and not text.startswith("state=done outcome=1 exit=0"):
                 runner.failed.append(label)
                 ok = False
