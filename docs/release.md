@@ -206,7 +206,7 @@ plus `SHA256SUMS` (the AppImage must carry the ELF and AppImage type-2 magic, th
 - `tools/release/launcher_pins.txt` pins appimagetool and the type-2 runtime with SHA-256 values (a mismatch fails the job).
   To update a pin: download the files into an empty directory, read them, compute the hashes, edit the file.
 - The runtime's notices (including libfuse under LGPL-2.1, with the source and replacement statement) are part of `--licenses`.
-- The gate (`gate.sh`) follows the player's path through the AppImage: `--headless-install` against the nightly, with a clean
+- The first stable release, `v0.1.0`, was promoted from `nightly-20261223-e648f8682f54` (commit `e648f86`) after a full gate pass (Linux build through the AppImage, Linux smoke, race and installed run; the Windows exe's `--version` and `--self-check`, the Windows kit's build, `smoke.sh win64`, the race (a reported gap step) and the installed run under Wine; `gen`/`include` of both builds equal up to CRLF; the game folder unchanged). Peaks: 13.6 GB memory, 3.4 GB disk; the Linux build took 14 min, the Windows build under Wine 17 min. `promote.yml` published it and its `SHA256SUMS` equals the nightly's. Windows was not tested on a real PC. The gate (`gate.sh`) follows the player's path through the AppImage: `--headless-install` against the nightly, with a clean
   environment and absolute paths; its install runs `smoke.sh linux`, `race` and `installed`. The gate has not run on a
   candidate yet.
 

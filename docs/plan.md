@@ -221,4 +221,5 @@ produces. That data has to be recoverable from the game code:
   tests check both transitions. Frame pacing with immediate present and the runtime limiter still needs
   testing on more setups.
 - Phase 4 (more players): done beyond the plan, 24 cars in a race and 24 players on a LAN (`recomp-build.md`, patches 0019 and 0032).
+- Releases: the first stable release `v0.1.0` (2026-12-23) with the Rust launcher as an exe and an AppImage; nightlies on every main push (one a day).
 - Readable source: 143 functions (2.5 % of the code by size). The physics range 0x562000-0x576000 is the current track; see the section above.
