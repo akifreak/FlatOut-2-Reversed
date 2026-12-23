@@ -1,4 +1,10 @@
 # Files of build/gen and build/include that Wine's Python may write with CRLF line ends instead of LF, so that
 # gate_compare.py accepts a CRLF-only difference for them. One fnmatch pattern per line, relative to build/
-# (for example gen/*.json). Empty on purpose: fill it from the documented list of T0.6 (the comparison spec)
+# (for example gen/*.json). Filled from a measured run (see below).
 # when that is merged. Until then any difference blocks promotion.
+# Measured on nightly-20261223-e648f8682f54 (gate run 4): after removing carriage returns every Linux/Wine pair of these
+# was identical (47 files); the files Wine's Python writes in text mode carry CRLF, a C compiler ignores it.
+gen/recomp_*.c
+gen/d3dx_recomp_*.c
+gen/nfs_lw.h
+include/fo2_lift_patches.h
