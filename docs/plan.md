@@ -114,7 +114,7 @@ the first pieces of the per-object transforms and camera data that the rebuild's
 tests/math/check.py --lift` compares each with its lifted twin, bit for bit. All 143 run in the game through
 `--wrap` adapters (`tools/recomp/readable_targets.sh`). The comparison found a
 lifter bug (pcrecomp patch 0017, `recomp-build.md`; a second, NaN in `fcomi` conditions, is patch 0018) that had changed the hinge stops and the AI's look at the
-other cars. Since then the work went on through the rest of the physics range (0x562000-0x576000): the sweep and prune boxes, the world's handling of bodies, the scan for touching bodies, the solver's step and the constraint of a joint. About 30 KB of that range are still lifted, among them the LCP solver `0x00574A50`, the mesh collision top (`0x00570040`, `0x0056F7D0`), the narrowphase at `0x005692B0` and the world step at `0x0056C850`, which is the goal of this track. `tools/recomp/smoke.sh race` plays an automated race against the readable functions and counts how often the game calls each (`docs/recomp-build.md`).
+other cars. Since then the work went on through the rest of the physics range (0x562000-0x576000): the sweep and prune boxes, the world's handling of bodies, the scan for touching bodies, the solver's step and the constraint of a joint. The track is finished: the world step `0x0056C850` and the narrowphase `0x005692B0` are readable, linked in and called by the game in the race test (6,817 calls in one race). What stays lifted under the step are the targets it reaches through callbacks and vtables (the body callbacks, other joint classes). `tools/recomp/smoke.sh race` plays an automated race against the readable functions and counts how often the game calls each (`docs/recomp-build.md`).
 
 Where things stand (2026-12-06): 2,213 of 7,818 functions have a Ghidra name (28 %), about 20 % of the code
 by size; only ~1,640 are real names (the rest is compiler plumbing: `Unwind@`, `Catch@`). The lifted C
@@ -159,7 +159,7 @@ Agents run the work in rounds: Opus plans, Astra (GPT-6.3) reviews the plan, Son
 
 ## Automatic releases (decided 2026-12-21)
 
-Players download a small launcher (C++ with SDL3 and Dear ImGui, like Longshot), point it at their own FlatOut 2 folder, and it builds the game on their PC from a kit that contains nothing from the game. The kit and nightly pre-releases are built by GitHub Actions; stable releases promote a tested nightly. Later the lift is ported from Python to C++ (checked byte for byte against the Python lift), so the kit needs no Python. Details and stages: the roadmap in `~/.opencode/plan/roadmap.md`, and `docs/release.md` once it exists.
+Players download a small launcher (Rust with GPUI, like Longshot; an exe on Windows and an AppImage on Linux), point it at their own FlatOut 2 folder, and it builds the game on their PC from a kit that contains nothing from the game. The kit and nightly pre-releases are built by GitHub Actions; stable releases promote a tested nightly. Later the lift is ported from Python to Rust (`tools/fo2lift`, checked byte for byte against the Python lift; the catalog, lift-patches and lw steps are done), so the kit needs no Python. Details and stages: the roadmap in `~/.opencode/plan/roadmap.md`, and `docs/release.md` once it exists.
 
 ## Long term: the rebuild
 

@@ -12,6 +12,13 @@ everything derived from it are built on your machine into `build/`.
 
 > Work in progress. It boots and plays menus and races, mostly tested on Linux. See [Status](#status).
 
+## Download
+
+Get the launcher from the [Releases page](../../releases): `FlatOut2Recomp-Launcher-x86_64.exe` (Windows, unsigned: SmartScreen
+will warn) or `FlatOut2Recomp-Launcher-x86_64.AppImage` (Linux). Pick your own FlatOut 2 folder and the launcher downloads the
+game-free kit and builds the game on your PC. Linux needs `python3` with `capstone` and `pefile` and `clang`. Nothing from the
+game is ever uploaded. See [docs/launcher.md](docs/launcher.md) and [docs/release.md](docs/release.md).
+
 ## What it is built on
 
 | Project | Role |

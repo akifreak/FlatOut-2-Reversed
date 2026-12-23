@@ -188,6 +188,28 @@ A stable `vX.Y.Z` is promoted from a tested nightly, never rebuilt.
 - The install builds `<out>/gamedata`: hard links to every game file (a copy when linking is impossible, with the free space checked first), `Savegame` real and local; the game folder is only read. The key `keys.gamedata` in `fo2build-install.json` hashes the game's file names and sizes. **Starting the game:** `<out>/<executable named in fo2build-install.json>` (`fo2.x86_64` or `FlatOut2.exe`), working directory `<out>`, no path arguments (known flags: `--windowed`, `--cap30/--cap60/--cap=N`, `--lang=xx`), the launcher's environment, no `LD_LIBRARY_PATH` needed on Linux. Do not write into `gamedata/` except `Savegame/`.
 - Linux: each tool runs under a supervisor (`fo2build.py --supervise <tool>`) that holds a pipe to the builder; EOF (the builder was killed) makes it SIGTERM the tool's process group, SIGKILL after 10 s. Not covered: a tool that starts its own session, or the supervisor being SIGKILLed. `FO2_NO_SUPERVISOR=1` disables it. Windows relies on the Job Object. The lift key changed with this, so a cached lift is redone once.
 
+### The launcher assets (round 5)
+
+Every release has two files for players, `FlatOut2Recomp-Launcher-x86_64.exe` (Windows) and
+`FlatOut2Recomp-Launcher-x86_64.AppImage` (Linux); the release notes point only to them. The kits, manifests, LICENSES and the
+FFmpeg source stay as assets in the same release (the launcher downloads the kit; the FFmpeg source is there for the LGPL).
+`publish` makes a nightly only when both launcher files exist (`release.yml`), and `promote_check.sh` expects exactly 11 files
+plus `SHA256SUMS` (the AppImage must carry the ELF and AppImage type-2 magic, the exe `MZ` and PE machine x86-64).
+`promote.yml` takes the asset count from `promote_check.sh`, so the two cannot drift apart.
+
+- The Windows exe is **unsigned**: SmartScreen will warn ("Windows protected your PC"; More info, Run anyway). It is one
+  statically linked file (`crt-static`); CI checks its direct imports against a list of Windows system DLLs, `--version` and
+  `--self-check`.
+- The AppImage needs FUSE 2 or 3 to start by double click. Without FUSE:
+  `./FlatOut2Recomp-Launcher-x86_64.AppImage --appimage-extract-and-run`. It needs the system `python3` with `capstone` and
+  `pefile` (and clang) to build the game; `--self-check` says what is missing.
+- `tools/release/launcher_pins.txt` pins appimagetool and the type-2 runtime with SHA-256 values (a mismatch fails the job).
+  To update a pin: download the files into an empty directory, read them, compute the hashes, edit the file.
+- The runtime's notices (including libfuse under LGPL-2.1, with the source and replacement statement) are part of `--licenses`.
+- The gate (`gate.sh`) follows the player's path through the AppImage: `--headless-install` against the nightly, with a clean
+  environment and absolute paths; its install runs `smoke.sh linux`, `race` and `installed`. The gate has not run on a
+  candidate yet.
+
 ## Manifest and publication
 
 UTF-8 JSON with `kit_version` (integer format version, currently `1`),
