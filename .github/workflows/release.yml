@@ -203,6 +203,12 @@ jobs:
         working-directory: kit-assets
         run: |
           shopt -s nullglob
+          for f in FlatOut2Recomp-Launcher-x86_64.exe FlatOut2Recomp-Launcher-x86_64.AppImage; do
+            if [ ! -s "$f" ]; then
+              echo "::notice::No launcher artifacts ($f missing): nothing is published."
+              exit 0
+            fi
+          done
           ffmpeg_source=(ffmpeg-*.tar.xz)
           test "${#ffmpeg_source[@]}" -eq 1
           files=(
