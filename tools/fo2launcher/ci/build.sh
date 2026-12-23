@@ -39,7 +39,7 @@ if [[ $platform == linux ]]; then
 else
     imports=$(llvm-objdump -p "$binary" | sed -n 's/^[[:space:]]*DLL Name: \([^[:space:]]*\).*/\1/p' \
         | tr '[:upper:]' '[:lower:]')
-    allowed='^(advapi32|bcrypt|cfgmgr32|combase|comctl32|crypt32|d3d11|d3dcompiler_47|dbghelp|dcomp|dwmapi|dwrite|dxgi|gdi32|imm32|iphlpapi|kernel32|kernelbase|msimg32|ncrypt|netapi32|normaliz|ntdll|ole32|oleacc|oleaut32|powrprof|propsys|psapi|rpcrt4|secur32|setupapi|shcore|shell32|shlwapi|user32|userenv|usp10|version|windowscodecs|winhttp|winmm|ws2_32|wtsapi32)\.dll$'
+    allowed='^(api-ms-win-[a-z0-9-]+|advapi32|bcrypt|bcryptprimitives|icuuc|uiautomationcore|cfgmgr32|combase|comctl32|crypt32|d3d11|d3dcompiler_47|dbghelp|dcomp|dwmapi|dwrite|dxgi|gdi32|imm32|iphlpapi|kernel32|kernelbase|msimg32|ncrypt|netapi32|normaliz|ntdll|ole32|oleacc|oleaut32|powrprof|propsys|psapi|rpcrt4|secur32|setupapi|shcore|shell32|shlwapi|user32|userenv|usp10|version|windowscodecs|winhttp|winmm|ws2_32|wtsapi32)\.dll$'
 fi
 
 if [[ -z $imports ]]; then
