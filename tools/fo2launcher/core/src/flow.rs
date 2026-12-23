@@ -60,7 +60,10 @@ pub struct FlowError {
 
 impl FlowError {
     pub fn new(kind: ErrorKind, message: impl Into<String>) -> Self {
-        FlowError { kind, message: message.into() }
+        FlowError {
+            kind,
+            message: message.into(),
+        }
     }
     pub fn cancelled() -> Self {
         Self::new(ErrorKind::Cancelled, "cancelled")
@@ -177,7 +180,8 @@ pub trait FeedSource {
     /// Resolve `request` to one release. With no explicit channel the implementation applies the default (stable if
     /// one exists, else nightly) and reports it through `Release::fell_back`. Errors: `Network`, or `Other` when the
     /// tag does not exist or does not match the channel's pattern.
-    fn resolve(&self, request: &ReleaseRequest, cancel: &CancelToken) -> Result<Release, FlowError>;
+    fn resolve(&self, request: &ReleaseRequest, cancel: &CancelToken)
+        -> Result<Release, FlowError>;
 }
 
 /// Downloads one asset to a file. Implementations resume, check `Content-Range` and enforce hard size limits.
@@ -285,7 +289,12 @@ pub struct BuildProgress {
 pub trait BuildRunner {
     /// `fo2build.py --game <g> --check-game`; the verdict is `Success` (message: the builder's validate line) or
     /// `Problem` (message: its `failed` line).
-    fn check_game(&self, kit: &KitHandle, game: &Path, cancel: &CancelToken) -> Result<RunResult, FlowError>;
+    fn check_game(
+        &self,
+        kit: &KitHandle,
+        game: &Path,
+        cancel: &CancelToken,
+    ) -> Result<RunResult, FlowError>;
     /// The full build. `on_progress` gets every parsed line; `cancel` triggers the stop file protocol. Returns
     /// `Err` only when the builder cannot be started at all; every ending of a started run is a `RunResult`.
     fn build(
@@ -333,11 +342,19 @@ pub enum Event {
     /// A step begins.
     StepStarted(Step),
     /// The feed answered. The UI always shows which channel is in use (`fell_back` says it was not asked for).
-    Resolved { tag: String, channel: Channel, fell_back: bool },
+    Resolved {
+        tag: String,
+        channel: Channel,
+        fell_back: bool,
+    },
     /// The kit already existed and verified: download, verify and extract are skipped.
     KitReused { tag: String },
     /// Download progress of one asset.
-    Downloading { asset: String, done: u64, total: Option<u64> },
+    Downloading {
+        asset: String,
+        done: u64,
+        total: Option<u64>,
+    },
     /// The builder's `--check-game` verdict. `ok` false stops the flow with a `Game` error.
     GameChecked { ok: bool, message: String },
     /// One builder progress line.
@@ -353,9 +370,17 @@ pub enum Event {
 pub enum FlowState {
     Idle,
     Running(Step),
-    Ready { exe: PathBuf },
-    Failed { step: Step, kind: ErrorKind, message: String },
-    Cancelled { step: Step },
+    Ready {
+        exe: PathBuf,
+    },
+    Failed {
+        step: Step,
+        kind: ErrorKind,
+        message: String,
+    },
+    Cancelled {
+        step: Step,
+    },
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -384,15 +409,15 @@ pub struct Flow<'a> {
 }
 
 fn is_full_commit(text: &str) -> bool {
-    text.len() == 40 && text.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+    text.len() == 40
+        && text
+            .bytes()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
 }
 
 /// An asset name becomes a file name in the downloads folder: no separators, no `..`.
 fn is_plain_file_name(name: &str) -> bool {
-    !name.is_empty()
-        && name != "."
-        && name != ".."
-        && !name.contains(['/', '\\', ':', '\0'])
+    !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', ':', '\0'])
 }
 
 impl Flow<'_> {
@@ -404,7 +429,12 @@ impl Flow<'_> {
     /// * A kit of the same identity that is already verified is reused: download, verify and extract are skipped.
     /// * After a failed or cancelled build (and a cancelled check-game) the store's `rollback` runs, so `active`
     ///   returns to the previous kit. A game folder that `--check-game` rejects does not roll back: the kit is fine.
-    pub fn run(&self, cfg: &FlowConfig, on_event: &mut dyn FnMut(&Event), cancel: &CancelToken) -> FlowState {
+    pub fn run(
+        &self,
+        cfg: &FlowConfig,
+        on_event: &mut dyn FnMut(&Event),
+        cancel: &CancelToken,
+    ) -> FlowState {
         let mut step = Step::Resolve;
         let mut activated = false;
         let outcome = self.steps(cfg, on_event, cancel, &mut step, &mut activated);
@@ -413,16 +443,24 @@ impl Flow<'_> {
             Err(error) => {
                 let mut message = error.message.clone();
                 let rollback = activated
-                    && (step == Step::Build || (step == Step::CheckGame && error.kind == ErrorKind::Cancelled));
+                    && (step == Step::Build
+                        || (step == Step::CheckGame && error.kind == ErrorKind::Cancelled));
                 if rollback {
                     if let Err(e) = self.store.rollback() {
-                        message = format!("{message} (and the previous kit could not be restored: {})", e.message);
+                        message = format!(
+                            "{message} (and the previous kit could not be restored: {})",
+                            e.message
+                        );
                     }
                 }
                 if error.kind == ErrorKind::Cancelled {
                     FlowState::Cancelled { step }
                 } else {
-                    FlowState::Failed { step, kind: error.kind, message }
+                    FlowState::Failed {
+                        step,
+                        kind: error.kind,
+                        message,
+                    }
                 }
             }
         };
@@ -459,17 +497,29 @@ impl Flow<'_> {
         if !is_full_commit(&release.git_commit) {
             return Err(FlowError::new(
                 ErrorKind::Verify,
-                format!("The release {} names no valid commit (expected 40 lowercase hex characters).", release.tag),
+                format!(
+                    "The release {} names no valid commit (expected 40 lowercase hex characters).",
+                    release.tag
+                ),
             ));
         }
-        on_event(&Event::Resolved { tag: release.tag.clone(), channel: release.channel, fell_back: release.fell_back });
+        on_event(&Event::Resolved {
+            tag: release.tag.clone(),
+            channel: release.channel,
+            fell_back: release.fell_back,
+        });
         on_event(&Event::StepFinished(Step::Resolve));
-        let id = KitId { git_commit: release.git_commit.clone(), platform: cfg.platform.clone() };
+        let id = KitId {
+            git_commit: release.git_commit.clone(),
+            platform: cfg.platform.clone(),
+        };
 
         let existing = self.store.find(&id)?;
         let mut staging = None;
         if existing.is_some() {
-            on_event(&Event::KitReused { tag: release.tag.clone() });
+            on_event(&Event::KitReused {
+                tag: release.tag.clone(),
+            });
         } else {
             begin(Step::Download, step, cancel, on_event)?;
             let dir = self.store.downloads_dir(&release)?;
@@ -477,14 +527,23 @@ impl Flow<'_> {
                 if !is_plain_file_name(&asset.name) {
                     return Err(FlowError::new(
                         ErrorKind::Verify,
-                        format!("The release lists an asset with an unsafe name: {:?}.", asset.name),
+                        format!(
+                            "The release lists an asset with an unsafe name: {:?}.",
+                            asset.name
+                        ),
                     ));
                 }
                 let name = asset.name.clone();
                 self.downloader.download(
                     &asset,
                     &dir.join(&asset.name),
-                    &mut |done, total| on_event(&Event::Downloading { asset: name.clone(), done, total }),
+                    &mut |done, total| {
+                        on_event(&Event::Downloading {
+                            asset: name.clone(),
+                            done,
+                            total,
+                        })
+                    },
                     cancel,
                 )?;
             }
@@ -492,7 +551,10 @@ impl Flow<'_> {
 
             begin(Step::Verify, step, cancel, on_event)?;
             let made = self.store.new_staging(&id)?;
-            match self.verifier.verify_and_extract(&release, &id, &dir, &made, cancel) {
+            match self
+                .verifier
+                .verify_and_extract(&release, &id, &dir, &made, cancel)
+            {
                 Ok(()) => staging = Some(made),
                 Err(e) => {
                     self.store.discard_staging(made);
@@ -511,7 +573,12 @@ impl Flow<'_> {
         let kit = match (staging.take(), existing) {
             (Some(s), _) => self.store.activate(s, &id)?,
             (None, Some(_)) => self.store.activate_existing(&id)?,
-            (None, None) => return Err(FlowError::new(ErrorKind::Store, "internal: no kit to activate")),
+            (None, None) => {
+                return Err(FlowError::new(
+                    ErrorKind::Store,
+                    "internal: no kit to activate",
+                ))
+            }
         };
         *activated = true;
         on_event(&Event::StepFinished(Step::Activate));
@@ -519,24 +586,41 @@ impl Flow<'_> {
         begin(Step::CheckGame, step, cancel, on_event)?;
         let verdict = self.runner.check_game(&kit, &cfg.game, cancel)?;
         match verdict.outcome {
-            Outcome::Success => on_event(&Event::GameChecked { ok: true, message: verdict.message }),
+            Outcome::Success => on_event(&Event::GameChecked {
+                ok: true,
+                message: verdict.message,
+            }),
             Outcome::Problem => {
-                on_event(&Event::GameChecked { ok: false, message: verdict.message.clone() });
+                on_event(&Event::GameChecked {
+                    ok: false,
+                    message: verdict.message.clone(),
+                });
                 return Err(FlowError::new(ErrorKind::Game, verdict.message));
             }
-            Outcome::Interrupted | Outcome::Forced if cancel.is_cancelled() => return Err(FlowError::cancelled()),
+            Outcome::Interrupted | Outcome::Forced if cancel.is_cancelled() => {
+                return Err(FlowError::cancelled())
+            }
             _ => return Err(FlowError::new(ErrorKind::Build, verdict.message)),
         }
         on_event(&Event::StepFinished(Step::CheckGame));
 
         begin(Step::Build, step, cancel, on_event)?;
-        let paths = BuildPaths { game: cfg.game.clone(), work: cfg.work.clone(), out: cfg.out.clone() };
-        let result = self
-            .runner
-            .build(&kit, &paths, &mut |p| on_event(&Event::Build(p.clone())), cancel)?;
+        let paths = BuildPaths {
+            game: cfg.game.clone(),
+            work: cfg.work.clone(),
+            out: cfg.out.clone(),
+        };
+        let result = self.runner.build(
+            &kit,
+            &paths,
+            &mut |p| on_event(&Event::Build(p.clone())),
+            cancel,
+        )?;
         match result.outcome {
             Outcome::Success => {}
-            Outcome::Interrupted | Outcome::Forced if cancel.is_cancelled() => return Err(FlowError::cancelled()),
+            Outcome::Interrupted | Outcome::Forced if cancel.is_cancelled() => {
+                return Err(FlowError::cancelled())
+            }
             _ => return Err(FlowError::new(ErrorKind::Build, result.message)),
         }
         on_event(&Event::StepFinished(Step::Build));
@@ -570,7 +654,10 @@ pub struct HeadlessArgs {
 
 impl HeadlessArgs {
     pub fn request(&self) -> ReleaseRequest {
-        ReleaseRequest { channel: self.channel, tag: self.release.clone() }
+        ReleaseRequest {
+            channel: self.channel,
+            tag: self.release.clone(),
+        }
     }
 }
 
@@ -591,7 +678,10 @@ pub fn parse_headless_args(args: &[String]) -> Result<HeadlessArgs, String> {
         if flag == "--headless-install" {
             continue;
         }
-        if !matches!(flag.as_str(), "--channel" | "--release" | "--game" | "--data-dir") {
+        if !matches!(
+            flag.as_str(),
+            "--channel" | "--release" | "--game" | "--data-dir"
+        ) {
             return Err(format!("Unknown argument: {flag}"));
         }
         let value = match inline {
@@ -604,7 +694,10 @@ pub fn parse_headless_args(args: &[String]) -> Result<HeadlessArgs, String> {
         };
         match flag.as_str() {
             "--channel" => {
-                channel = Some(Channel::parse(&value).ok_or_else(|| "--channel must be stable or nightly".to_string())?)
+                channel = Some(
+                    Channel::parse(&value)
+                        .ok_or_else(|| "--channel must be stable or nightly".to_string())?,
+                )
             }
             "--release" => release = Some(value),
             "--game" => game = Some(PathBuf::from(value)),
@@ -612,12 +705,22 @@ pub fn parse_headless_args(args: &[String]) -> Result<HeadlessArgs, String> {
         }
     }
     let game = game.ok_or_else(|| "--game <dir> is required".to_string())?;
-    Ok(HeadlessArgs { channel, release, game, data_dir })
+    Ok(HeadlessArgs {
+        channel,
+        release,
+        game,
+        data_dir,
+    })
 }
 
 /// Run `flow` with progress as plain lines on `out` (stdout in the app) and return the process exit code: 0 when the
 /// game is installed, 1 otherwise (a failure, or a cancel through `cancel`). Never panics on a broken `out`.
-pub fn headless_install(flow: &Flow, cfg: &FlowConfig, cancel: &CancelToken, out: &mut dyn std::io::Write) -> i32 {
+pub fn headless_install(
+    flow: &Flow,
+    cfg: &FlowConfig,
+    cancel: &CancelToken,
+    out: &mut dyn std::io::Write,
+) -> i32 {
     let mut last_percent: Option<(String, Option<u8>)> = None;
     let mut last_download_mark = 0u64;
     let mut last_heartbeat = 0u32;
@@ -629,12 +732,22 @@ pub fn headless_install(flow: &Flow, cfg: &FlowConfig, cancel: &CancelToken, out
         cfg,
         &mut |event| match event {
             Event::StepStarted(step) => say(format!("step {}", step.name())),
-            Event::Resolved { tag, channel, fell_back } => say(format!(
+            Event::Resolved {
+                tag,
+                channel,
+                fell_back,
+            } => say(format!(
                 "release {tag} on the {} channel{}",
                 channel.name(),
-                if *fell_back { " (no stable release exists yet)" } else { "" }
+                if *fell_back {
+                    " (no stable release exists yet)"
+                } else {
+                    ""
+                }
             )),
-            Event::KitReused { tag } => say(format!("the kit for {tag} is already installed and verified")),
+            Event::KitReused { tag } => say(format!(
+                "the kit for {tag} is already installed and verified"
+            )),
             Event::Downloading { asset, done, total } => {
                 // at most one line per 10 percent, or per 16 MiB when the size is unknown
                 let mark = match total {
@@ -649,7 +762,10 @@ pub fn headless_install(flow: &Flow, cfg: &FlowConfig, cancel: &CancelToken, out
                     }
                 }
             }
-            Event::GameChecked { ok, message } => say(format!("game folder {}: {message}", if *ok { "ok" } else { "rejected" })),
+            Event::GameChecked { ok, message } => say(format!(
+                "game folder {}: {message}",
+                if *ok { "ok" } else { "rejected" }
+            )),
             Event::Build(p) => {
                 if let Some(seconds) = p.heartbeat_seconds {
                     if seconds >= last_heartbeat + 60 || seconds < last_heartbeat {

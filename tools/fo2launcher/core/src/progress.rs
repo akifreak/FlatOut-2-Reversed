@@ -92,7 +92,11 @@ fn heartbeat_seconds(message: &[u8]) -> Option<u32> {
     if !head.ends_with(MARKER) {
         return None;
     }
-    Some(number.iter().fold(0u32, |v, c| v * 10 + u32::from(c - b'0')))
+    Some(
+        number
+            .iter()
+            .fold(0u32, |v, c| v * 10 + u32::from(c - b'0')),
+    )
 }
 
 /// Parse one line without its terminator (a trailing CR is tolerated).
@@ -169,7 +173,10 @@ pub struct LineParser<F: FnMut(Line)> {
 
 impl<F: FnMut(Line)> LineParser<F> {
     pub fn new(sink: F) -> Self {
-        LineParser { sink, pending: Vec::new() }
+        LineParser {
+            sink,
+            pending: Vec::new(),
+        }
     }
 
     fn emit(&mut self, text: &[u8]) {
@@ -183,7 +190,8 @@ impl<F: FnMut(Line)> LineParser<F> {
                 if self.pending.len() + chunk.len() > MAX_LINE {
                     // an endless line is not ours: hand it over as garbage and start again
                     let room = MAX_LINE.saturating_sub(self.pending.len());
-                    self.pending.extend_from_slice(&chunk[..room.min(chunk.len())]);
+                    self.pending
+                        .extend_from_slice(&chunk[..room.min(chunk.len())]);
                     let full = std::mem::take(&mut self.pending);
                     self.emit(&full);
                 } else {
@@ -281,7 +289,11 @@ impl Tracker {
                 for s in &mut self.stages {
                     s.finished = true;
                 }
-                self.stages.push(StageInfo { name: line.stage.clone(), percent: None, finished: false });
+                self.stages.push(StageInfo {
+                    name: line.stage.clone(),
+                    percent: None,
+                    finished: false,
+                });
                 self.stages.len() - 1
             }
         };
@@ -289,7 +301,10 @@ impl Tracker {
         if line.percent.is_some() {
             self.stages[index].percent = line.percent;
             self.percent = line.percent;
-        } else if line.kind == Kind::Info && self.percent.is_some() && self.stages[index].percent.is_none() {
+        } else if line.kind == Kind::Info
+            && self.percent.is_some()
+            && self.stages[index].percent.is_none()
+        {
             self.percent = None;
         }
         if !line.message.is_empty() {
@@ -303,7 +318,11 @@ impl Tracker {
         let (outcome, mut message) = if forced {
             (Outcome::Forced, "Stopped without a clean exit".to_string())
         } else if exit_code == 0 {
-            let m = if self.done_message.is_empty() { "finished".to_string() } else { self.done_message.clone() };
+            let m = if self.done_message.is_empty() {
+                "finished".to_string()
+            } else {
+                self.done_message.clone()
+            };
             (Outcome::Success, m)
         } else if exit_code == 1 && self.saw_failed {
             (Outcome::Problem, self.failed_message.clone())
@@ -315,12 +334,19 @@ impl Tracker {
             };
             (Outcome::Interrupted, m)
         } else {
-            (Outcome::Unexpected, format!("The builder stopped unexpectedly (exit code {exit_code})"))
+            (
+                Outcome::Unexpected,
+                format!("The builder stopped unexpectedly (exit code {exit_code})"),
+            )
         };
         if check && outcome == Outcome::Success {
             message = self.message.clone();
         }
-        RunResult { outcome, exit_code, message }
+        RunResult {
+            outcome,
+            exit_code,
+            message,
+        }
     }
 }
 
@@ -356,7 +382,9 @@ mod tests {
         let l = p("[fo2build] compile 42 compiling 12/30");
         assert!(l.kind == Kind::Progress && l.stage == "compile" && l.percent == Some(42));
         let l = p("[fo2build] plan - validate: reads the game");
-        assert!(l.kind == Kind::Info && l.percent.is_none() && l.message == "validate: reads the game");
+        assert!(
+            l.kind == Kind::Info && l.percent.is_none() && l.message == "validate: reads the game"
+        );
         let l = p("[fo2build] done 100 finished in 12 s; run /out/fo2.x86_64");
         assert!(l.kind == Kind::Done && l.percent == Some(100));
         let l = p("[fo2build] lift 7 ");
@@ -370,10 +398,15 @@ mod tests {
     #[test]
     fn heartbeats() {
         let l = p("[fo2build] lift - lifting the exe (running, 30 s)");
-        assert!(l.kind == Kind::Heartbeat && l.heartbeat_seconds == Some(30) && l.percent.is_none());
+        assert!(
+            l.kind == Kind::Heartbeat && l.heartbeat_seconds == Some(30) && l.percent.is_none()
+        );
         let l = p("[fo2build] compile - building (running, 3600 s)");
         assert!(l.kind == Kind::Heartbeat && l.heartbeat_seconds == Some(3600));
-        assert_eq!(p("[fo2build] lift - (running, 5 s) is not at the end").kind, Kind::Info);
+        assert_eq!(
+            p("[fo2build] lift - (running, 5 s) is not at the end").kind,
+            Kind::Info
+        );
         let l = p("[fo2build] lift - waiting (running, x s)");
         assert!(l.kind == Kind::Info && l.heartbeat_seconds.is_none());
     }
@@ -383,7 +416,10 @@ mod tests {
         let l = p("[fo2build] failed - FlatOut2.exe is not version 2.1.0.9");
         assert!(l.kind == Kind::Failed && l.stage == "failed" && l.percent.is_none());
         assert_eq!(l.message, "FlatOut2.exe is not version 2.1.0.9");
-        assert_eq!(p("[fo2build] failed - interrupted; run again to resume").kind, Kind::Failed);
+        assert_eq!(
+            p("[fo2build] failed - interrupted; run again to resume").kind,
+            Kind::Failed
+        );
     }
 
     #[test]
@@ -414,7 +450,10 @@ mod tests {
             assert!(l.percent.is_none() && l.stage.is_empty());
         }
         assert_eq!(parse_line(b"[fo2build] lift 5 a\0b").kind, Kind::Progress); // NUL inside a message
-        assert_eq!(parse_line(b"[fo2build] lift 5 \xff\xfe bytes").kind, Kind::Progress);
+        assert_eq!(
+            parse_line(b"[fo2build] lift 5 \xff\xfe bytes").kind,
+            Kind::Progress
+        );
     }
 
     #[test]
@@ -439,10 +478,19 @@ mod tests {
 
     #[test]
     fn crlf() {
-        let out = run(&[b"[fo2build] lift 10 one\r\n[fo2build] lift 20 two\r", b"\n", b"plain\r\n"], true);
+        let out = run(
+            &[
+                b"[fo2build] lift 10 one\r\n[fo2build] lift 20 two\r",
+                b"\n",
+                b"plain\r\n",
+            ],
+            true,
+        );
         assert_eq!(out.len(), 3);
         assert!(out[0].kind == Kind::Progress && out[0].message == "one");
-        assert!(out[1].kind == Kind::Progress && out[1].message == "two" && out[1].percent == Some(20));
+        assert!(
+            out[1].kind == Kind::Progress && out[1].message == "two" && out[1].percent == Some(20)
+        );
         assert!(out[2].kind == Kind::Other && out[2].message == "plain");
         let last = run(&[b"[fo2build] done 100 ok\r"], true);
         assert!(last.len() == 1 && last[0].kind == Kind::Done && last[0].message == "ok");
@@ -450,7 +498,10 @@ mod tests {
 
     #[test]
     fn missing_final_newline() {
-        let out = run(&[b"[fo2build] lift 10 one\n[fo2build] failed - the end"], true);
+        let out = run(
+            &[b"[fo2build] lift 10 one\n[fo2build] failed - the end"],
+            true,
+        );
         assert_eq!(out.len(), 2);
         assert!(out[1].kind == Kind::Failed && out[1].message == "the end");
         let mut seen = Vec::new();
@@ -501,22 +552,39 @@ mod tests {
         assert_eq!(t.percent, Some(100));
         let r = t.finish(0, false, false, false);
         assert!(r.outcome == Outcome::Success && r.message.starts_with("finished"));
-        assert_eq!(t.finish(3, false, false, false).outcome, Outcome::Unexpected);
-        assert_eq!(t.finish(130, false, true, false).message, "interrupted; run again to resume");
-        assert_eq!(t.finish(130, false, false, false).outcome, Outcome::Unexpected);
+        assert_eq!(
+            t.finish(3, false, false, false).outcome,
+            Outcome::Unexpected
+        );
+        assert_eq!(
+            t.finish(130, false, true, false).message,
+            "interrupted; run again to resume"
+        );
+        assert_eq!(
+            t.finish(130, false, false, false).outcome,
+            Outcome::Unexpected
+        );
         assert_eq!(t.finish(0, true, true, false).outcome, Outcome::Forced);
     }
 
     #[test]
     fn tracker_failed_and_check() {
         let mut t = Tracker::new();
-        t.apply(&p("[fo2build] validate 100 FlatOut2.exe 2.1.0.9, 1 archive(s)"));
+        t.apply(&p(
+            "[fo2build] validate 100 FlatOut2.exe 2.1.0.9, 1 archive(s)",
+        ));
         let r = t.finish(0, false, false, true);
         assert!(r.outcome == Outcome::Success && r.message.starts_with("FlatOut2.exe 2.1.0.9"));
         t.apply(&p("[fo2build] failed - boom"));
         let r = t.finish(1, false, false, false);
         assert!(r.outcome == Outcome::Problem && r.message == "boom");
-        assert_eq!(t.finish(130, false, false, false).outcome, Outcome::Interrupted);
-        assert_eq!(Tracker::new().finish(1, false, false, false).outcome, Outcome::Unexpected);
+        assert_eq!(
+            t.finish(130, false, false, false).outcome,
+            Outcome::Interrupted
+        );
+        assert_eq!(
+            Tracker::new().finish(1, false, false, false).outcome,
+            Outcome::Unexpected
+        );
     }
 }

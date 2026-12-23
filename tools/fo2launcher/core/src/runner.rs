@@ -54,7 +54,14 @@ pub struct RunSpec {
 
 impl RunSpec {
     pub fn new(argv: Vec<OsString>) -> Self {
-        RunSpec { argv, env: Vec::new(), stop_file: None, stderr_log: None, cancel_grace: CANCEL_GRACE, check: false }
+        RunSpec {
+            argv,
+            env: Vec::new(),
+            stop_file: None,
+            stderr_log: None,
+            cancel_grace: CANCEL_GRACE,
+            check: false,
+        }
     }
 }
 
@@ -91,7 +98,9 @@ mod tree {
     }
 
     pub fn adopt(child: &Child) -> Result<Tree, String> {
-        Ok(Tree { pgid: child.id() as i32 })
+        Ok(Tree {
+            pgid: child.id() as i32,
+        })
     }
 
     impl Tree {
@@ -197,7 +206,10 @@ mod tree {
         unsafe {
             let job = CreateJobObjectW(std::ptr::null_mut(), std::ptr::null());
             if job.is_null() {
-                return Err(format!("CreateJobObject failed: {}", std::io::Error::last_os_error()));
+                return Err(format!(
+                    "CreateJobObject failed: {}",
+                    std::io::Error::last_os_error()
+                ));
             }
             let mut info: ExtendedLimit = std::mem::zeroed();
             info.basic.limit_flags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
@@ -232,7 +244,10 @@ mod tree {
             unsafe {
                 let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
                 if snapshot as isize == -1 {
-                    return Err(format!("cannot list threads: {}", std::io::Error::last_os_error()));
+                    return Err(format!(
+                        "cannot list threads: {}",
+                        std::io::Error::last_os_error()
+                    ));
                 }
                 let mut entry: ThreadEntry = std::mem::zeroed();
                 entry.size = std::mem::size_of::<ThreadEntry>() as u32;
@@ -326,17 +341,28 @@ pub fn run(
     let Some(program) = spec.argv.first() else {
         return Err(FlowError::new(ErrorKind::Other, "no program to run"));
     };
-    let start_error = |e: String| FlowError::new(ErrorKind::Other, format!("cannot start {}: {e}", program.to_string_lossy()));
+    let start_error = |e: String| {
+        FlowError::new(
+            ErrorKind::Other,
+            format!("cannot start {}: {e}", program.to_string_lossy()),
+        )
+    };
 
     let mut command = Command::new(program);
-    command.args(&spec.argv[1..]).stdin(Stdio::null()).stdout(Stdio::piped());
+    command
+        .args(&spec.argv[1..])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped());
     for (key, value) in &spec.env {
         command.env(key, value);
     }
-    let log = spec
-        .stderr_log
-        .as_ref()
-        .and_then(|p| std::fs::OpenOptions::new().append(true).create(true).open(p).ok());
+    let log = spec.stderr_log.as_ref().and_then(|p| {
+        std::fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(p)
+            .ok()
+    });
     command.stderr(match log {
         Some(file) => Stdio::from(file),
         None => Stdio::null(),
@@ -352,7 +378,11 @@ pub fn run(
             return Err(start_error(e));
         }
     };
-    let mut running = Running { child, tree, reaped: false };
+    let mut running = Running {
+        child,
+        tree,
+        reaped: false,
+    };
     if let Err(e) = running.tree.resume(&running.child) {
         return Err(start_error(e)); // `Running::drop` kills it
     }
@@ -455,7 +485,11 @@ pub fn run(
     }
     let code = exit_status.map_or(-1, exit_code_of);
     let result = tracker.finish(code, forced, cancelled, spec.check);
-    Ok(RunReport { result, tracker, cancelled })
+    Ok(RunReport {
+        result,
+        tracker,
+        cancelled,
+    })
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -468,7 +502,10 @@ pub fn new_stop_file(work: &Path) -> Result<PathBuf, FlowError> {
     if std::fs::create_dir_all(&dir).is_err() || !dir.is_dir() {
         return Err(FlowError::new(
             ErrorKind::Other,
-            format!("Cannot create the folder {} for the stop file.", dir.display()),
+            format!(
+                "Cannot create the folder {} for the stop file.",
+                dir.display()
+            ),
         ));
     }
     let pid = std::process::id();
@@ -486,7 +523,10 @@ pub fn new_stop_file(work: &Path) -> Result<PathBuf, FlowError> {
     }
     Err(FlowError::new(
         ErrorKind::Other,
-        format!("Cannot find a free name for the stop file in {}.", dir.display()),
+        format!(
+            "Cannot find a free name for the stop file in {}.",
+            dir.display()
+        ),
     ))
 }
 
@@ -501,7 +541,11 @@ pub fn default_interpreter(kit: &KitHandle) -> PathBuf {
 
 /// `<python> -I <builder> <args...>`; never a shell string.
 pub fn builder_argv(interpreter: &Path, builder: &Path, args: &[OsString]) -> Vec<OsString> {
-    let mut argv = vec![interpreter.as_os_str().to_owned(), OsString::from("-I"), builder.as_os_str().to_owned()];
+    let mut argv = vec![
+        interpreter.as_os_str().to_owned(),
+        OsString::from("-I"),
+        builder.as_os_str().to_owned(),
+    ];
     argv.extend(args.iter().cloned());
     argv
 }
@@ -544,11 +588,23 @@ fn to_progress(line: &Line) -> Option<BuildProgress> {
 
 impl ProcessBuildRunner {
     fn interpreter_for(&self, kit: &KitHandle) -> PathBuf {
-        self.interpreter.clone().unwrap_or_else(|| default_interpreter(kit))
+        self.interpreter
+            .clone()
+            .unwrap_or_else(|| default_interpreter(kit))
     }
 
-    fn spec(&self, kit: &KitHandle, args: Vec<OsString>, stop_file: Option<PathBuf>, check: bool) -> RunSpec {
-        let mut spec = RunSpec::new(builder_argv(&self.interpreter_for(kit), &kit.builder_script(), &args));
+    fn spec(
+        &self,
+        kit: &KitHandle,
+        args: Vec<OsString>,
+        stop_file: Option<PathBuf>,
+        check: bool,
+    ) -> RunSpec {
+        let mut spec = RunSpec::new(builder_argv(
+            &self.interpreter_for(kit),
+            &kit.builder_script(),
+            &args,
+        ));
         spec.stop_file = stop_file;
         spec.stderr_log = self.stderr_log.clone();
         spec.cancel_grace = self.cancel_grace;
@@ -558,8 +614,17 @@ impl ProcessBuildRunner {
 }
 
 impl BuildRunner for ProcessBuildRunner {
-    fn check_game(&self, kit: &KitHandle, game: &Path, cancel: &CancelToken) -> Result<RunResult, FlowError> {
-        let args = vec![OsString::from("--game"), game.as_os_str().to_owned(), OsString::from("--check-game")];
+    fn check_game(
+        &self,
+        kit: &KitHandle,
+        game: &Path,
+        cancel: &CancelToken,
+    ) -> Result<RunResult, FlowError> {
+        let args = vec![
+            OsString::from("--game"),
+            game.as_os_str().to_owned(),
+            OsString::from("--check-game"),
+        ];
         let spec = self.spec(kit, args, None, true);
         // A game check is short and writes nothing: no stop file.
         Ok(run(&spec, &mut |_| {}, cancel, &self.kill)?.result)

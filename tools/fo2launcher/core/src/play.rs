@@ -27,11 +27,18 @@ pub fn launch_game(out: &Path, exe_name: Option<&str>) -> Result<(), FlowError> 
     if out.as_os_str().is_empty() || !exe.is_file() {
         return Err(FlowError::new(
             ErrorKind::Game,
-            format!("The game is not installed yet: {} does not exist.", exe.display()),
+            format!(
+                "The game is not installed yet: {} does not exist.",
+                exe.display()
+            ),
         ));
     }
     let mut command = Command::new(&exe);
-    command.current_dir(out).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    command
+        .current_dir(out)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
@@ -62,14 +69,19 @@ mod tests {
         let err = launch_game(dir.path(), None).unwrap_err();
         assert_eq!(err.kind, ErrorKind::Game);
         assert!(err.message.contains("not installed"));
-        assert!(game_exe_path(Path::new("x")).to_string_lossy().contains(game_exe_name()));
+        assert!(game_exe_path(Path::new("x"))
+            .to_string_lossy()
+            .contains(game_exe_name()));
     }
 
     #[cfg(unix)]
     #[test]
     fn starts_in_out_without_arguments() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = tempfile::Builder::new().prefix("spiele mit leerzeichen ö").tempdir().unwrap();
+        let dir = tempfile::Builder::new()
+            .prefix("spiele mit leerzeichen ö")
+            .tempdir()
+            .unwrap();
         let exe = dir.path().join("fake-game.sh");
         std::fs::write(&exe, "#!/bin/sh\n{ pwd; echo \"args=$#\"; } > record.txt\n").unwrap();
         std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
