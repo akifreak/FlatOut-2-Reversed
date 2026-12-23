@@ -1,8 +1,8 @@
-# L0: GPUI needs a newer compiler
+# L0: GPUI launcher spike
 
-The application pins GPUI 0.3.0 on the spike branch. Both audited target trees
-pass the widened crate allowlist. The workspace check on Rust 1.99.1 stops at
-GPUI's use of `str::trim_prefix`, stabilized in Rust 1.100.0. See
-`tools/fo2launcher/SPIKE.md` for the check results, native licence findings,
-and what still needs verification. L0 awaits a toolchain decision before
-implementation; L3 and release artifacts cannot use the spike yet.
+GPUI 0.3.0 builds locally on Rust 1.100.0. The spike includes the application,
+headless CLI, embedded crate notices, release build script, and Linux/Windows
+workflow. Desktop X11, Xvfb with software GL, and virtual KWin reported a
+presented frame. See
+`tools/fo2launcher/SPIKE.md` for the cold-build measurements, exact smoke
+coverage, the GPUI test-platform cache gap and the open MSVC CRT question.
