@@ -30,6 +30,7 @@ jobs:
       nightly: ${{ steps.tag.outputs.nightly }}
       digest: ${{ steps.tag.outputs.digest }}
       commit: ${{ steps.tag.outputs.commit }}
+      count: ${{ steps.check.outputs.count }}
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -90,6 +91,7 @@ jobs:
           jq -e '.prerelease == true and .draft == false and .published_at != null' <<< "$release" >/dev/null \
             || { echo "::error::$NIGHTLY is not a published prerelease"; exit 1; }
       - name: The nightly's assets match the digest and pass promote_check.sh
+        id: check
         env:
           NIGHTLY: ${{ steps.tag.outputs.nightly }}
           DIGEST: ${{ steps.tag.outputs.digest }}
@@ -100,7 +102,12 @@ jobs:
           gh release download "$NIGHTLY" --dir "$assets"
           [[ $(sha256sum "$assets/SHA256SUMS" | cut -d' ' -f1) == "$DIGEST" ]] \
             || { echo "::error::SHA256SUMS does not have the digest named in the tag"; exit 1; }
-          bash tools/release/promote_check.sh "$assets" "$NIGHTLY" "$COMMIT"
+          bash tools/release/promote_check.sh "$assets" "$NIGHTLY" "$COMMIT" | tee "$RUNNER_TEMP/check.out"
+          # the number of assets is the size of the set promote_check.sh verified, not a number written here
+          count=$(sed -n 's/^promote_check: ok: .*, assets \([0-9]\{1,3\}\)$/\1/p' "$RUNNER_TEMP/check.out")
+          [[ $count =~ ^[0-9]+$ && $(find "$assets" -type f | wc -l) -eq $count ]] \
+            || { echo "::error::promote_check.sh did not report the size of the verified set"; exit 1; }
+          echo "count=$count" >> "$GITHUB_OUTPUT"
       - name: win-dry-run of that commit's release.yml run succeeded
         env:
           COMMIT: ${{ steps.tag.outputs.commit }}
@@ -140,6 +147,7 @@ jobs:
       NIGHTLY: ${{ needs.verify.outputs.nightly }}
       DIGEST: ${{ needs.verify.outputs.digest }}
       COMMIT: ${{ needs.verify.outputs.commit }}
+      COUNT: ${{ needs.verify.outputs.count }}
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -153,14 +161,15 @@ jobs:
           [[ $(sha256sum SHA256SUMS | cut -d' ' -f1) == "$DIGEST" ]]
           sha256sum -c SHA256SUMS
           mapfile -t files < <(printf '%s\n' * | LC_ALL=C sort)
-          [[ ${#files[@]} -eq 10 ]]
+          [[ $COUNT =~ ^[0-9]+$ && ${#files[@]} -eq $COUNT ]]
           # a release (draft or published) for this tag already exists: fail and change nothing
           if gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" \
                | jq -e --arg tag "$TAG" 'any(.[][]; .tag_name == $tag)' >/dev/null; then
             echo "::error::$TAG already has a release"
             exit 1
           fi
-          notes="Stable release $TAG: the files of $NIGHTLY (commit $COMMIT), unchanged; SHA256SUMS digest $DIGEST."
+          notes="Stable release $TAG, built from commit $COMMIT (SHA256SUMS digest $DIGEST)."
+          notes+=$'\n\n'"Download FlatOut2Recomp-Launcher-x86_64.AppImage (Linux) or FlatOut2Recomp-Launcher-x86_64.exe (Windows) and run it."
           notes+=$'\n\n'"Windows was tested under Wine and in a game-free native dry run, not on a Windows PC."
           gh release create "$TAG" "${files[@]}" --verify-tag --draft --latest \
             --title "$TAG" --notes "$notes"
@@ -171,7 +180,7 @@ jobs:
           check=$RUNNER_TEMP/draft
           mkdir "$check"
           release=$(gh api "repos/$GH_REPO/releases/$id")
-          [[ $(jq -r '.assets | length' <<< "$release") -eq 10 ]]
+          [[ $(jq -r '.assets | length' <<< "$release") -eq $COUNT ]]
           while IFS=$'\t' read -r aid name; do
             [[ $name =~ ^[A-Za-z0-9._+-]+$ ]]
             gh api -H 'Accept: application/octet-stream' "repos/$GH_REPO/releases/assets/$aid" > "$check/$name"
