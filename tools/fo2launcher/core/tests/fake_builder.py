@@ -32,7 +32,7 @@ stop_file = args[args.index("--stop-file") + 1] if "--stop-file" in args[:-1] el
 
 
 def stop_requested():
-    return scenario != "stubborn" and stop_file is not None and os.path.exists(stop_file)
+    return scenario not in ("stubborn", "tree", "orphan") and stop_file is not None and os.path.exists(stop_file)
 
 
 def out(text, end="\n"):
