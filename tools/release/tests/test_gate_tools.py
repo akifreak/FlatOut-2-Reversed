@@ -1,7 +1,9 @@
 """gate_compare.py and gate_run.py (dev tools of the stable gate), on small synthetic trees."""
 
+import hashlib
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -59,6 +61,105 @@ class Compare(unittest.TestCase):
         # names go to the file, not to stdout
         self.assertNotIn("f.c", r.stdout)
         self.assertIn("gen/f.c", (self.root / "n").read_text())
+
+
+LIB = RELEASE / "gate_lib.sh"
+
+
+def lib(script, *args, env=None):
+    return subprocess.run([shutil.which("bash"), "-c", f'source "{LIB}"; {script}', "_", *args], capture_output=True, text=True, env=env)
+
+
+class GateLib(unittest.TestCase):
+    """The offline-testable parts of the launcher steps in gate.sh (gate.sh itself is a heavy job and is not run)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.kit = b"kit archive bytes"
+        self.digest = hashlib.sha256(self.kit).hexdigest()
+        (self.root / "SHA256SUMS").write_text(f"{self.digest}  fo2-kit-linux-x64.tar.zst\n{'1' * 64}  other.txt\n")
+        d = self.root / "downloads" / "nightly-20261223-abababababab"
+        d.mkdir(parents=True)
+        (d / "fo2-kit-linux-x64.tar.zst").write_bytes(self.kit)
+
+    def check(self, tag="nightly-20261223-abababababab"):
+        return lib('gate_check_kit_download "$@"', str(self.root / "SHA256SUMS"), str(self.root / "downloads"), tag,
+                   "fo2-kit-linux-x64.tar.zst")
+
+    def test_downloaded_kit_matches(self):
+        r = self.check()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(self.digest, r.stdout)
+
+    def test_downloaded_kit_differs(self):
+        (self.root / "downloads/nightly-20261223-abababababab/fo2-kit-linux-x64.tar.zst").write_bytes(b"other")
+        r = self.check()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("SHA256SUMS says", r.stderr)
+
+    def test_downloaded_kit_missing_or_wrong_release_or_symlink(self):
+        self.assertEqual(self.check("nightly-20261223-cdcdcdcdcdcd").returncode, 1)
+        f = self.root / "downloads/nightly-20261223-abababababab/fo2-kit-linux-x64.tar.zst"
+        real = self.root / "real"
+        f.rename(real)
+        f.symlink_to(real)
+        self.assertEqual(self.check().returncode, 1)
+
+    def test_sums_line_must_be_unique(self):
+        sums = self.root / "SHA256SUMS"
+        sums.write_text(sums.read_text() + f"{'2' * 64}  fo2-kit-linux-x64.tar.zst\n")
+        self.assertEqual(self.check().returncode, 1)
+        sums.write_text("")
+        self.assertEqual(self.check().returncode, 1)
+
+    def test_copy_verified(self):
+        src = self.root / "src"
+        src.write_bytes(b"abc")
+        good = hashlib.sha256(b"abc").hexdigest()
+        self.assertEqual(lib('gate_copy_verified "$@"', str(src), str(self.root / "dst"), good).returncode, 0)
+        self.assertEqual((self.root / "dst").read_bytes(), b"abc")
+        self.assertEqual(lib('gate_copy_verified "$@"', str(src), str(self.root / "dst2"), "0" * 64).returncode, 1)
+
+    def test_fuse_check_needs_the_device_and_a_fusermount(self):
+        r = lib("gate_fuse_usable; echo $?", env={"PATH": "/nonexistent"})
+        self.assertEqual(r.stdout.strip(), "1")
+
+
+class GateScript(unittest.TestCase):
+    """What gate.sh must do for the player's path, checked on its text (the run itself is a heavy job)."""
+
+    text = (RELEASE / "gate.sh").read_text()
+
+    def test_syntax(self):
+        for name in ("gate.sh", "gate_lib.sh"):
+            self.assertEqual(subprocess.run(["bash", "-n", str(RELEASE / name)]).returncode, 0, name)
+
+    def test_headless_install_arguments_and_clean_environment(self):
+        t = self.text
+        self.assertIn("--headless-install --channel nightly --release \"$tag\" --game \"$game\" --data-dir \"$ld\"", t)
+        self.assertIn('lenv=(env -i "PATH=$lpath" "HOME=$G/linux/home"', t)
+        self.assertIn("GATE_LAUNCHER_PATH:-/usr/bin:/bin", t)
+        self.assertNotIn(".venv", t.split("# ---- Linux", 1)[1].split("# ---- Wine", 1)[0].replace("no .venv", ""))
+        self.assertIn("chmod +x", t)
+
+    def test_launcher_install_replaces_the_separate_linux_build(self):
+        t = self.text
+        self.assertNotIn("extract_linux", t)
+        self.assertNotIn("fo2build.py\" --game \"$game\" --work \"$G/linux", t)
+        for needle in ('FO2_EXE=$linst/fo2.x86_64 step linux_smoke', 'FO2_EXE=$linst/fo2.x86_64 step linux_race',
+                       'smoke.sh" installed "$linst"', 'gate_compare.py" "$lwork"', 'gate_check_kit_download',
+                       '"$ld/data/work:$ld/data/install"'):
+            self.assertIn(needle, t)
+
+    def test_wine_launcher_and_skip_wine(self):
+        t = self.text
+        wine = t.split("# ---- Wine", 1)[1]
+        self.assertIn("--version", wine.split("wpy=", 1)[0])
+        self.assertIn("--self-check", wine.split("wpy=", 1)[0])
+        self.assertIn("GATE_SKIP_WINE", t)
+        self.assertIn("((partial)) && finish 3", t)
 
 
 class Run(unittest.TestCase):
