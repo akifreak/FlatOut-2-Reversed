@@ -1,0 +1,19 @@
+"libraryfolders"
+{
+	// a comment
+	"0"
+	{
+		"path"		"/home/u/.local/share/Steam"
+		"label"		""
+		"apps"
+		{
+			"228980"		"123"
+		}
+	}
+	"1"
+	{
+		"path"		"D:\\SteamLibrary"
+		"apps" { "2990" "5" }
+	}
+	"contentstatsid"		"-12345"
+}
