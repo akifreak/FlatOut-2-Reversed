@@ -1,4 +1,53 @@
-# GPUI 0.3.0 spike: stopped at the licence inventory
+# GPUI 0.3.0 spike: waiting on the Rust toolchain decision
+
+The workspace now pins `gpui` and `gpui_platform` to 0.3.0 in `app/Cargo.toml`,
+with Wayland and X11 enabled, on top of the merged core crate. The launcher
+toolchain remains pinned to Rust 1.99.1.
+
+`cargo check --offline --locked --workspace` fails on 1.99.1 with E0658:
+`gpui-macros 0.3.0` calls `str::trim_prefix` in
+`src/derive_inspector_reflection.rs:169`. The Linux platform crate also calls it
+in `src/linux/platform.rs`. The API was stabilized in
+[Rust 1.100.0](https://raw.githubusercontent.com/rust-lang/rust/1.100.0/RELEASES.md).
+That is the minimum for this error; the full graph has not been built with it.
+The failed check took 15 seconds and peaked at 2,350,084 KiB aggregate RSS
+with six jobs under `nice`. No successful cold build time or binary size is
+available. Implementation is paused pending the integrator's toolchain decision.
+
+The merged core's `ci/wine-test.sh` passed 93 tests with `FO2_TEST_PYTHON`
+pointing to the Windows Python bundled with llvm-mingw. Two subprocess
+fixtures are ignored when discovered as standalone tests. Without
+`FO2_TEST_PYTHON`, runner tests could not start Python under Wine.
+
+## Licence recheck after the allowlist change
+
+With ISC, CC0-1.0 and MPL-2.0 now allowed for unmodified crates, the merged
+workspace had no disallowed crate-level expression in the audited GNU Linux
+or MSVC Windows dependency trees (`cargo tree --locked -e normal,build,dev`
+cross-checked with locked, target-filtered `cargo metadata`). This covers the
+core dependencies, including ureq, zip and ICU. The Linux tree uses 475
+registry crate versions and Windows 295, with 498 distinct versions across the
+two. The lock lists 679 registry crate versions across platforms and features.
+`cbindgen`, `libfuzzer-sys` and `dwrote` are absent from both target trees.
+The GPUI-specific `test-support` dev configuration is still unaudited.
+
+FTL was selected for the FreeType fallback. For KDE, `wayland-protocols-plasma`
+passes `blur.xml` to `wayland-scanner` at compile time. The scanner generates
+Rust client proxy types and request dispatch (e.g. blur creation/commit) and
+interface metadata such as protocol names, opcodes and signatures. GPUI
+references those generated definitions from its Wayland window and client.
+The XML is a build input, not a resource the crate embeds or loads at runtime.
+Which generated sections survive release linking has not been checked.
+
+Microsoft's [Visual Studio 2022 redistribution list](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution#visual-c-runtime-files)
+allows licensed users to redistribute the listed unmodified CRT
+redistributables with the application, under the applicable Visual Studio
+terms. The list identifies redistributable files and excludes Debug CRT; it
+does not identify the static retail archives by name. Permission for the
+actual hosted runner's static CRT objects linked into this exe has not been
+confirmed. No Windows executable was produced or cleared for redistribution.
+
+## Initial licence inventory (before the allowlist change)
 
 The proposed pins were `gpui = "=0.3.0"` and `gpui_platform = "=0.3.0"` with
 both `wayland` and `x11`. Rust and Cargo were 1.99.1. The highest declared
@@ -9,7 +58,7 @@ after the stop.
 
 ## Licence exceptions
 
-The crate allowlist is MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, Zlib, and
+The original crate allowlist was MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, Zlib, and
 Unicode-3.0. Each `OR` needs one allowed branch, and each `AND` needs all its
 terms. Three registry packages in the audited Linux tree have no allowed branch:
 

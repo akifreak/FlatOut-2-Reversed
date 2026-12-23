@@ -1,7 +1,8 @@
-# L0: GPUI licence stop
+# L0: GPUI needs a newer compiler
 
-GPUI 0.3.0's Linux target tree contains ISC, MPL-2.0 and CC0-1.0 crates.
-The experimental pins and lock were used for the inventory only. See
-`tools/fo2launcher/SPIKE.md` for the crate and bundled-source findings, the
-metadata/actual-tree counts, and the untested parts of the proposed launcher.
-L0 stopped at checkpoint 1; L3 and launcher artifacts cannot use this spike.
+The application pins GPUI 0.3.0 on the spike branch. Both audited target trees
+pass the widened crate allowlist. The workspace check on Rust 1.99.1 stops at
+GPUI's use of `str::trim_prefix`, stabilized in Rust 1.100.0. See
+`tools/fo2launcher/SPIKE.md` for the check results, native licence findings,
+and what still needs verification. L0 awaits a toolchain decision before
+implementation; L3 and release artifacts cannot use the spike yet.
