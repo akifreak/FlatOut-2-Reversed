@@ -1,13 +1,17 @@
 # Sourced by lift.sh for the developer tool route and its completion stamps.
 
 configure_lift_route() {  # <checkout root>
-    lift_route=${FO2_LIFTER:-python}
+    lift_route=${FO2_LIFTER:-rust}
     route_stamp=$lift_route
     case $lift_route in
         python) ;;
         rust)
             fo2lift=${FO2LIFT:-"$1/tools/fo2lift/target/release/fo2lift"}
             [[ $fo2lift == /* ]] || fo2lift=$PWD/$fo2lift
+            # the default binary is built on demand (a few seconds); FO2LIFT names a binary the caller built
+            if [[ -z ${FO2LIFT:-} && ! -x $fo2lift && -f $1/tools/fo2lift/Cargo.toml ]] && command -v cargo > /dev/null; then
+                cargo build --release --locked --manifest-path "$1/tools/fo2lift/Cargo.toml" >&2 || return 1
+            fi
             if [[ ! -f $fo2lift || ! -x $fo2lift ]]; then
                 printf 'FO2_LIFTER=rust requires an executable fo2lift at %s; build it with cargo or set FO2LIFT.\n' "$fo2lift" >&2
                 return 1

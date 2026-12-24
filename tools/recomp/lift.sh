@@ -3,7 +3,7 @@
 # catalog.ps1 / catalog_module.ps1 / lw.ps1 / make_*.py steps (external/flatout2-portmaster/BUILD.md).
 #
 #   tools/recomp/lift.sh [game dir]     (default: "assets/FlatOut2")
-#   FO2_LIFTER=python|rust             use Rust developer tools for the ported steps (default: python)
+#   FO2_LIFTER=rust|python             rust (default): the fo2lift binary, built on demand; python: pcrecomp and the portmaster scripts
 #   FO2LIFT=/path/to/fo2lift           override tools/fo2lift/target/release/fo2lift
 #   FO2_DLL_CATALOG=full               use the original Python DLL catalog as an oracle
 #

@@ -41,7 +41,9 @@ class LiftModeTests(unittest.TestCase):
         ).stdout
 
     def test_default_and_binary_fingerprint(self):
-        self.assertEqual(self.stamp(), "python")
+        self.assertEqual(self.stamp(FO2_LIFTER="python"), "python")
+        self.assertIn("requires an executable fo2lift", self.bash(
+            'source "$1/lift_mode.sh"; configure_lift_route "$PWD"', check=False).stderr)  # rust is the default
         binary = self.root / "bin dir" / "fo2lift"
         binary.parent.mkdir()
         binary.write_text('#!/bin/sh\nprintf "%s\\n" "$LIFT_TEST_VERSION"\n')
