@@ -37,7 +37,9 @@ fn exe() -> Vec<u8> {
     b
 }
 
-fn pe_of(image: &Image) -> (crate::pe::MappedView, Vec<(u32, u16)>, Vec<(i64, i64)>) {
+type Parts = (crate::pe::MappedView, Vec<(u32, u16)>, Vec<(i64, i64)>);
+
+fn pe_of(image: &Image) -> Parts {
     let meta = image.metadata();
     let relocs = meta
         .relocations
