@@ -33,3 +33,40 @@ gate_copy_verified() {
     local src=$1 dst=$2 want=$3
     cp -- "$src" "$dst" && [[ $(sha256sum -- "$dst" | cut -d' ' -f1) == "$want" ]] || { echo "copy of $src differs" >&2; return 1; }
 }
+
+# gate_python_identity <launcher PATH> <home>: the interpreter the launcher will find, looked up the way it does it (env -i,
+# python3 -I from that PATH). Prints its resolved path, version, whether it is a venv and the capstone and pefile versions, and
+# for a venv the line "player prerequisite emulated by a venv". Fails when python3 is not found or lacks capstone or pefile.
+gate_python_identity() {
+    local path=$1 home=$2
+    env -i "PATH=$path" "HOME=$home" LANG=C.UTF-8 python3 -I -c '
+import os, sys
+venv = sys.prefix != sys.base_prefix
+print("interpreter " + os.path.realpath(sys.executable) + " (found as " + sys.executable + ")")
+print("version " + sys.version.split()[0])
+print("venv " + ("yes" if venv else "no"))
+rc = 0
+for name in ("capstone", "pefile"):
+    try:
+        module = __import__(name)
+        print(name + " " + str(getattr(module, "__version__", "unknown")))
+    except ImportError:
+        print(name + " missing")
+        rc = 1
+if venv:
+    print("player prerequisite emulated by a venv")
+sys.exit(rc)
+'
+}
+
+# gate_update_check <command...>: the launcher's `--check-update` run. It passes only when the command exits 0 AND prints
+# exactly one line, `update: none (same commit)` (carriage returns from Wine are ignored). `--check-update` exits 0 for every
+# completed check, so an "update: unavailable (...)" line is a failure here.
+gate_update_check() {
+    local out rc=0
+    out=$("$@" 2>/dev/null) || rc=$?
+    out=${out//$'\r'/}
+    printf '%s\n' "$out"
+    ((rc == 0)) || { echo "the update check exited $rc" >&2; return 1; }
+    [[ $out == "update: none (same commit)" ]] || { echo "the update check did not print exactly 'update: none (same commit)'" >&2; return 1; }
+}
