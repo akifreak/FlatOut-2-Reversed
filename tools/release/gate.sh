@@ -1,30 +1,35 @@
 #!/usr/bin/env bash
-# The stable gate: everything that has to hold for a published nightly before it may become a stable release.
-# Dev only: it needs the game, a long time and a lot of memory and disk. Never part of a kit.
+# The release gate: everything that has to hold for a DRAFT release before the maintainer signs and publishes it
+# (tools/release/publish.sh). Dev only: it needs the game, a long time and a lot of memory and disk. Never part of a kit.
 #
-#   tools/release/gate.sh <nightly tag> [game directory]
+#   tools/release/gate.sh <version X.Y.Z> [game directory]
 #
-# One fresh directory per invocation, /tmp/opencode/gate/<tag>-<time>/ (GATE_BASE overrides the base). Steps, in
+# One fresh directory per invocation, /tmp/opencode/gate/v<version>-<time>/ (GATE_BASE overrides the base). Steps, in
 # order; the first failing step ends the run (the report says which):
-#   download   release layout 2 (docs/release.md): the player release <tag> (a published prerelease with exactly the two
-#              launchers) into assets/; the commit by dereferencing the tag; then kit-<commit> (a published prerelease,
-#              exactly 10 assets, its tag dereferencing to the same commit) into kit/. Each asset goes into its own new,
-#              empty directory first (generic User-Agent, no credentials), then is hard-linked into assets/ or kit/
+#   download   the two drafts (release layout 2, docs/release.md) that the dispatch run created: the player draft vX.Y.Z (exactly
+#              the two launchers) into assets/ and the kit draft kit-<commit> (exactly 10 assets: the nine kit files and
+#              SHA256SUMS; no signature yet, the maintainer signs after the gate) into kit/. Each asset goes into its own
+#              new, empty directory first, then is hard-linked into assets/ or kit/. Two sources:
+#                default          the dispatch run's artifacts `draft-kit` and `draft-player` (the exact files the workflow
+#                                 uploaded into the drafts and compared with them): run found by its title `draft vX.Y.Z`,
+#                                 the commit is the run's head_sha; needs the read-only token in
+#                                 ~/.config/fo2recomp/github-token (FO2_GITHUB_TOKEN_FILE), scope Actions: read; the token goes
+#                                 only to api.github.com, never to the artifact's redirect target
+#                GATE_GH_AUTH=1   the drafts themselves through `gh` with the maintainer's own login (drafts are invisible
+#                                 without push access); never for the loop
 #   verify     the kit's SHA256SUMS passes tools/release/sums_check.sh (plain names), then `sha256sum --strict -c` over a
-#              hard-linked union directory of both sets, then promote_check.sh assets kit <tag> <commit>
-#              (promote_check.sh also checks the two launcher files: the AppImage and the exe)
+#              hard-linked union directory of both sets, then release_check.sh assets kit v<version> <commit> (sets,
+#              manifests, archives, the AppImage and the exe); the signature is checked by publish.sh, not here
 #   check_kit  tools/release/check_kit.py on both archives (in kit/); then the Windows kit extracted into its own empty directory
-#   linux      the player's path: the verified AppImage (a checked copy, chmod +x) runs
-#              `--headless-install --channel nightly --release <tag> --game <abs> --data-dir <fresh abs>` under
-#              `env -i` with an explicit PATH (GATE_LAUNCHER_PATH, default /usr/bin:/bin: the system interpreter,
-#              no .venv) and an empty HOME, under the sampler (peak memory, peak disk of work and install
-#              separately), limit 90 min. It downloads the kit itself: that archive must hash to the verified
-#              SHA256SUMS line. Its install is the one Linux build of the gate: smoke.sh linux and smoke.sh race
-#              (FO2_EXE set to its fo2.x86_64) and smoke.sh installed run on it, and its work tree is compared.
-#              The AppImage mounts itself when FUSE is usable, else --appimage-extract-and-run is used (reported).
-#   launcher_update_check  the verified AppImage with `--check-update --channel nightly --release <tag>` must exit 0
-#              AND print exactly `update: none (same commit)` (`--check-update` exits 0 for every completed check, so
-#              "update: unavailable (...)" is a FAIL). The Windows exe gets the same check under Wine (a gap step)
+#   linux      the player's path without the launcher's download (the launcher reads only PUBLISHED releases and cannot see
+#              a draft): the hash-verified Linux kit is unpacked and its tools/release/fo2build.py runs under `env -i` with an
+#              explicit PATH (GATE_LAUNCHER_PATH, default /usr/bin:/bin: the system interpreter, no .venv) and an empty
+#              HOME, under the sampler (peak memory, peak disk of work and install separately), limit 90 min. That build is
+#              the one Linux build of the gate: smoke.sh linux and smoke.sh race (FO2_EXE set to its fo2.x86_64) and
+#              smoke.sh installed run on it, and its work tree is compared. The verified AppImage's --version runs too
+#              (it mounts itself when FUSE is usable, else --appimage-extract-and-run is used; reported).
+#              NOT covered here: the launcher's own download/verify/update path (publish.sh runs `--check-update` on the
+#              published AppImage; the launcher's tests cover the rest)
 #   wine       the Windows launcher exe's --version and --self-check under Wine; then the Windows kit's python.exe
 #              -I fo2build.py under an isolated WINEPREFIX, limit 6 h; then smoke.sh win64 and smoke.sh installed
 #              on the installed FlatOut2.exe; smoke.sh race under Wine is a "gap" step (reported, not blocking: the
@@ -36,7 +41,7 @@
 # pass/fail per step, times, peak memory and disk, the verified SHA256SUMS digest. Exit code 0 only if every
 # blocking step passed. GATE_SKIP_WINE=1 skips the wine step and the comparison (a partial gate: the report says so
 # and the exit code is 3). The Python on GATE_LAUNCHER_PATH needs capstone and pefile, as for a player; the report records
-# the interpreter the launcher will find (resolved path, version, venv or not, capstone and pefile versions) and, whenever
+# the interpreter the builder will find (resolved path, version, venv or not, capstone and pefile versions) and, whenever
 # it is a venv, the line "player prerequisite emulated by a venv" (no system packages are installed for the gate).
 # The close sets GATE_BASE=/home/lukas/gate-runs (a real disk) and GATE_LAUNCHER_PATH=<repo>/.venv/bin:/usr/bin:/bin. GATE_LINUX_LIMIT / GATE_WINE_LIMIT are the build limits in seconds. GATE_MIN_FREE_GB
 # (default 60) is the free disk space required at the start.
@@ -44,8 +49,10 @@ set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/gate_lib.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/sums_check.sh"
 
-tag=${1:?usage: gate.sh <nightly tag> [game directory]}
-[[ $tag =~ ^nightly-[0-9]{8}-[0-9a-f]{7,40}$ ]] || { echo "not a nightly tag: $tag" >&2; exit 2; }
+version=${1:?usage: gate.sh <version X.Y.Z> [game directory]}
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a version X.Y.Z: $version" >&2; exit 2; }
+tag=v$version
+use_gh=${GATE_GH_AUTH:-0}
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 game=${2:-${FO2_GAME_DIR:-$root/assets/FlatOut2}}
 [[ -f $game/FlatOut2.exe && -f $game/data.bfs ]] || { echo "not a game folder: $game" >&2; exit 2; }
@@ -53,6 +60,7 @@ game=$(realpath -- "$game")
 for tool in curl jq sha256sum tar zstd unzip python3 gamescope; do
     command -v "$tool" >/dev/null || { echo "gate: needs $tool" >&2; exit 2; }
 done
+[[ $use_gh != 1 ]] || command -v gh >/dev/null || { echo "gate: GATE_GH_AUTH=1 needs gh" >&2; exit 2; }
 skip_wine=${GATE_SKIP_WINE:-0}
 if [[ $skip_wine != 1 ]]; then
     for tool in wine winepath; do command -v "$tool" >/dev/null || { echo "gate: needs $tool (or GATE_SKIP_WINE=1)" >&2; exit 2; }; done
@@ -132,58 +140,104 @@ check() {   # <name> <command...>
 }
 
 # ---- download: each asset into a new, empty directory of its own
-repo_url=https://github.com/$slug
-api_get() { curl -fsS --proto '=https' -A "$UA" "https://api.github.com/repos/$slug/$1"; }
-# deref_tag <tag>: the commit a Git tag points at (an annotated tag is followed once), or fails
-deref_tag() {
-    local ref sha
-    ref=$(api_get "git/ref/tags/$1") || return 1
-    sha=$(jq -r '.object.sha' <<< "$ref")
-    if [[ $(jq -r '.object.type' <<< "$ref") == tag ]]; then
-        sha=$(api_get "git/tags/$sha" | jq -r '.object.sha') || return 1
-    fi
-    [[ $sha =~ ^[0-9a-f]{40}$ ]] || return 1
-    printf '%s\n' "$sha"
+api_url=https://api.github.com/repos/$slug
+token_file=${FO2_GITHUB_TOKEN_FILE:-$HOME/.config/fo2recomp/github-token}
+# api_get <path>: an authenticated read of api.github.com only (the token is passed on curl's stdin, never in argv or logs)
+api_get() {
+    local token
+    token=$(< "$token_file") || return 1
+    [[ $token =~ ^[A-Za-z0-9_-]+$ ]] || return 1
+    printf 'header = "Authorization: Bearer %s"\n' "$token" | curl -fsS --proto '=https' -A "$UA" -K - "$api_url/$1"
 }
-# fetch_release <tag> <set name> <asset count>: the published prerelease <tag> with exactly that many assets, each downloaded
-# into dl/<set>/<name>.d/ and hard-linked into <set>/ (the set's directory)
-fetch_release() {
-    local rtag=$1 set=$2 want=$3 rapi name
-    local -a rnames
-    rapi=$(api_get "releases/tags/$rtag") || { line "FAIL  download: no release $rtag"; finish 1; }
-    jq -e '.prerelease == true and .draft == false' <<< "$rapi" >/dev/null || { line "FAIL  download: $rtag is not a published prerelease"; finish 1; }
-    mapfile -t rnames < <(jq -r '.assets[].name' <<< "$rapi")
-    ((${#rnames[@]} == want)) || { line "FAIL  download: $rtag has ${#rnames[@]} assets, not $want"; finish 1; }
-    mkdir "$G/dl/$set" "$G/$set"
-    for name in "${rnames[@]}"; do
-        [[ $name =~ ^[A-Za-z0-9._+-]+$ ]] || { line "FAIL  download: odd asset name"; finish 1; }
-        mkdir "$G/dl/$set/$name.d"
-        curl -fsSL --proto '=https' --proto-redir '=https' -A "$UA" -o "$G/dl/$set/$name.d/$name" "$repo_url/releases/download/$rtag/$name" \
-            || { line "FAIL  download: $name"; finish 1; }
-        ln "$G/dl/$set/$name.d/$name" "$G/$set/$name"
+# artifact_dir <run id> <artifact name> <dest dir>: downloads the artifact's zip (the API answers with a redirect; the
+# target gets no Authorization header) and unzips it into the new empty <dest dir>
+artifact_dir() {
+    local run=$1 name=$2 dest=$3 meta url loc token hdr zip
+    meta=$(api_get "actions/runs/$run/artifacts?per_page=100") || return 1
+    url=$(jq -r --arg n "$name" '[.artifacts[] | select(.name == $n and .expired == false)] | if length == 1 then .[0].archive_download_url else empty end' <<< "$meta")
+    [[ $url =~ ^https://api\.github\.com/repos/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/actions/artifacts/[0-9]+/zip$ ]] || return 1
+    token=$(< "$token_file") || return 1
+    [[ $token =~ ^[A-Za-z0-9_-]+$ ]] || return 1
+    hdr=$(printf 'header = "Authorization: Bearer %s"\n' "$token" | curl -sS --proto '=https' -A "$UA" -K - -D - -o /dev/null "$url") || return 1
+    loc=$(tr -d '\r' <<< "$hdr" | sed -n 's/^[Ll]ocation: //p' | head -n 1)
+    [[ $loc == https://* ]] || return 1
+    mkdir -p -- "$dest.zip.d" "$dest"
+    zip=$dest.zip.d/artifact.zip
+    curl -fsSL --proto '=https' --proto-redir '=https' -A "$UA" -o "$zip" "$loc" || return 1
+    unzip -q "$zip" -d "$dest"
+}
+# fetch_set_artifacts: both sets from the dispatch run's artifacts. Sets sha (the run's head_sha) and run_id.
+fetch_set_artifacts() {
+    local runs
+    runs=$(api_get "actions/workflows/release.yml/runs?event=workflow_dispatch&status=success&per_page=100") \
+        || { line "FAIL  download: the workflow runs could not be read (token file $token_file?)"; finish 1; }
+    run_id=$(jq -r --arg t "draft v$version" '[.workflow_runs[] | select(.display_title == $t and .head_branch == "main" and .conclusion == "success")]
+        | sort_by(.created_at) | last | .id // empty' <<< "$runs")
+    sha=$(jq -r --arg t "draft v$version" '[.workflow_runs[] | select(.display_title == $t and .head_branch == "main" and .conclusion == "success")]
+        | sort_by(.created_at) | last | .head_sha // empty' <<< "$runs")
+    [[ $run_id =~ ^[0-9]+$ && $sha =~ ^[0-9a-f]{40}$ ]] || { line "FAIL  download: no successful dispatch run titled 'draft v$version' on main"; finish 1; }
+    echo "source: artifacts of run $run_id (draft v$version), commit $sha" >> "$report"
+    local pair set art dir
+    for pair in assets:draft-player kit:draft-kit; do
+        set=${pair%%:*} art=${pair##*:}
+        mkdir -p "$G/dl/$set" "$G/$set"
+        artifact_dir "$run_id" "$art" "$G/dl/$set/artifact" || { line "FAIL  download: artifact $art of run $run_id"; finish 1; }
+        link_set "$set" "$G/dl/$set/artifact"
+    done
+}
+# link_set <set> <dir>: every regular file of <dir> (each name plain) is hard-linked into $G/<set>/, anything else fails
+link_set() {
+    local set=$1 dir=$2 f name
+    for f in "$dir"/* "$dir"/.[!.]*; do
+        [[ -e $f || -L $f ]] || continue
+        name=${f##*/}
+        [[ -f $f && ! -L $f && $name =~ ^[A-Za-z0-9_+][A-Za-z0-9._+-]*$ ]] || { line "FAIL  download: unexpected entry in the $set set: $name"; finish 1; }
+        ln "$f" "$G/$set/$name"
+    done
+}
+# fetch_set_gh: the two drafts through the maintainer's own gh login (GATE_GH_AUTH=1)
+fetch_set_gh() {
+    local releases pid kid player_json kit_json name aid
+    export GH_REPO=$slug
+    source "$(dirname "${BASH_SOURCE[0]}")/release_lib.sh"
+    releases=$(rl_releases) || { line "FAIL  download: the release list could not be read through gh"; finish 1; }
+    pid=$(rl_release_id "$releases" "$tag" true) || { line "FAIL  download: no single draft $tag"; finish 1; }
+    player_json=$(rl_api "repos/$slug/releases/$pid") || { line "FAIL  download: the draft $tag could not be read"; finish 1; }
+    sha=$(jq -r '.target_commitish' <<< "$player_json")
+    [[ $sha =~ ^[0-9a-f]{40}$ ]] || { line "FAIL  download: the draft $tag does not target a full commit"; finish 1; }
+    kid=$(rl_release_id "$releases" "kit-$sha" true) || { line "FAIL  download: no single draft kit-$sha"; finish 1; }
+    kit_json=$(rl_api "repos/$slug/releases/$kid") || { line "FAIL  download: the draft kit-$sha could not be read"; finish 1; }
+    echo "source: gh drafts $tag and kit-$sha" >> "$report"
+    local pair set json
+    for pair in assets:"$player_json" kit:"$kit_json"; do
+        set=${pair%%:*} json=${pair#*:}
+        mkdir -p "$G/dl/$set" "$G/$set"
+        while IFS=$'\t' read -r aid name; do
+            [[ $name =~ ^[A-Za-z0-9_+][A-Za-z0-9._+-]*$ && $aid =~ ^[0-9]+$ ]] || { line "FAIL  download: odd asset"; finish 1; }
+            mkdir "$G/dl/$set/$name.d"
+            rl_download_asset "$aid" "$G/dl/$set/$name.d/$name" || { line "FAIL  download: $name"; finish 1; }
+            ln "$G/dl/$set/$name.d/$name" "$G/$set/$name"
+        done < <(jq -r '.assets[] | [.id, .name] | @tsv' <<< "$json")
     done
 }
 mkdir "$G/dl"
-fetch_release "$tag" assets 2
+sha= run_id=
+if [[ $use_gh == 1 ]]; then fetch_set_gh; else fetch_set_artifacts; fi
 [[ $(find "$G/assets" -mindepth 1 -printf '%f\n' | LC_ALL=C sort) == "$(printf '%s\n' "${SUMS_LAUNCHERS[@]}" | LC_ALL=C sort)" ]] \
-    || { line "FAIL  download: the player release is not exactly the two launchers"; finish 1; }
-line "PASS  download of the player release (2 assets)"
-
-# the commit the tag points at, independent of the files
-sha=$(deref_tag "$tag") || { line "FAIL  tag lookup: no commit"; finish 1; }
+    || { line "FAIL  download: the player draft is not exactly the two launchers"; finish 1; }
+line "PASS  download of the player draft $tag (2 assets)"
 echo "commit: $sha" >> "$report"
 kit_tag=kit-$sha
-[[ $(deref_tag "$kit_tag") == "$sha" ]] || { line "FAIL  tag lookup: $kit_tag does not point at $sha"; finish 1; }
-fetch_release "$kit_tag" kit 10
-line "PASS  download of $kit_tag (10 assets)"
-echo "kit release: $kit_tag" >> "$report"
+(($(find "$G/kit" -mindepth 1 | wc -l) == 10)) || { line "FAIL  download: the kit draft does not have 10 assets"; finish 1; }
+line "PASS  download of the kit draft $kit_tag (10 assets)"
+echo "kit release: $kit_tag (draft; the signature is added by publish.sh)" >> "$report"
 
 # ---- verify: names first, then the hashes over a union of both sets (SHA256SUMS lists the nine kit files and the launchers)
 mkdir "$G/union"
 for f in "$G"/assets/* "$G"/kit/*; do ln "$f" "$G/union/${f##*/}"; done
 check sums_names sums_validate "$G/kit/SHA256SUMS"
 check sha256sum_c bash -c 'cd "$1" && sha256sum --strict -c SHA256SUMS' _ "$G/union"
-check promote_check bash "$root/tools/release/promote_check.sh" "$G/assets" "$G/kit" "$tag" "$sha"
+check release_check bash "$root/tools/release/release_check.sh" "$G/assets" "$G/kit" "$tag" "$sha"
 digest=$(sha256sum "$G/kit/SHA256SUMS" | cut -d' ' -f1)
 line "SHA256SUMS digest (of $kit_tag): $digest"
 
@@ -197,7 +251,7 @@ wk=$G/wine/kit
 # ---- Linux: the player's path. Absolute paths, taken before anything changes directory ($G, $game, $root are absolute).
 launcher_name=FlatOut2Recomp-Launcher-x86_64.AppImage
 launcher=$G/linux/$launcher_name
-ld=$G/linux/data    # --data-dir: <ld>/data/{work,install,kits}, <ld>/cache/downloads/<tag>/
+ld=$G/linux/data    # <ld>/data/{work,install}: the builder's work and output folders
 check launcher_copy gate_copy_verified "$G/assets/$launcher_name" "$launcher" "$(gate_sums_hash "$G/kit/SHA256SUMS" "$launcher_name")"
 chmod +x -- "$launcher"
 launch=("$launcher")
@@ -214,18 +268,17 @@ check linux_python gate_python_identity "$lpath" "$G/linux/home"
 while IFS= read -r l; do line "python: $l"; done < "$G/logs/linux_python.log"
 check launcher_version "${lenv[@]}" "${launch[@]}" --version
 line "launcher: $(head -n 1 "$G/logs/launcher_version.log")"
-# the launcher's own update check against the nightly: the same commit, so "none (same commit)"; anything else (an
-# "unavailable" included, which also exits 0) fails
-check launcher_update_check gate_update_check "${lenv[@]}" "${launch[@]}" --check-update --channel nightly --release "$tag" \
-    --data-dir "$G/linux/check-data"
-line "update check: $(head -n 1 "$G/logs/launcher_update_check.log")"
+# The launcher reads only published releases: it cannot download the draft. What it would do with the kit is done here
+# with the hash-verified kit: unpack it and run its builder under the same clean environment (publish.sh runs the
+# launcher's --check-update on the published AppImage).
+mkdir "$G/linux/kit"
+check extract_linux tar --zstd -xf "$G/kit/fo2-kit-linux-x64.tar.zst" -C "$G/linux/kit"
+mkdir -p "$ld/data/work" "$ld/data/install"
 step linux_build blocking "${GATE_LINUX_LIMIT:-5400}" "$ld/data/work:$ld/data/install" - -- \
-    "${lenv[@]}" "${launch[@]}" --headless-install --channel nightly --release "$tag" --game "$game" --data-dir "$ld"
+    "${lenv[@]}" python3 -I "$G/linux/kit/tools/release/fo2build.py" --game "$game" --work "$ld/data/work" --out "$ld/data/install"
 lwork=$ld/data/work
 linst=$ld/data/install
-check launcher_kit_hash gate_check_kit_download "$G/kit/SHA256SUMS" "$ld/cache/downloads" "$tag" fo2-kit-linux-x64.tar.zst
-line "$(tail -n 1 "$G/logs/launcher_kit_hash.log")"
-[[ -x $linst/fo2.x86_64 ]] || { line "FAIL  the launcher's install has no fo2.x86_64"; finish 1; }
+[[ -x $linst/fo2.x86_64 ]] || { line "FAIL  the build left no fo2.x86_64"; finish 1; }
 export FO2_GAME_DIR=$game
 FO2_EXE=$linst/fo2.x86_64 step linux_smoke blocking 600 - - -- bash "$root/tools/recomp/smoke.sh" linux "$game"
 FO2_EXE=$linst/fo2.x86_64 step linux_race blocking 900 - - -- bash "$root/tools/recomp/smoke.sh" race "$game"
@@ -245,13 +298,6 @@ else
         "$(gate_sums_hash "$G/kit/SHA256SUMS" FlatOut2Recomp-Launcher-x86_64.exe)"
     check wine_launcher_version timeout 180 env WINEDLLOVERRIDES="mscoree,mshtml=d" wine "$wl" --version
     line "wine launcher: $(head -n 1 "$G/logs/wine_launcher_version.log" | tr -d '\r')"
-    # should-have: the exe's update check under Wine (a gap step: reported, not blocking)
-    if gate_update_check timeout 180 env WINEDLLOVERRIDES="mscoree,mshtml=d" wine "$wl" --check-update --channel nightly --release "$tag" \
-        > "$G/logs/wine_launcher_update_check.log" 2>&1; then
-        line "PASS  wine_launcher_update_check"
-    else
-        line "GAP   wine_launcher_update_check (not blocking): $(head -n 1 "$G/logs/wine_launcher_update_check.log")"
-    fi
     check wine_launcher_self_check timeout 180 env WINEDLLOVERRIDES="mscoree,mshtml=d" wine "$wl" --self-check
     wpy=$wk/tools/python/python.exe
     [[ -f $wpy ]] || { line "FAIL  no python.exe in the Windows kit"; finish 1; }

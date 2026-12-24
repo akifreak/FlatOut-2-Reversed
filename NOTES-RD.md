@@ -54,3 +54,49 @@ and no release (draft or published) named `vX.Y.Z` or `kit-<commit>`; an API err
 
 Kit release `kit-<commit>`: draft, prerelease, `--latest=false`. Player release `vX.Y.Z`: draft, *not* a prerelease (so that
 `publish.sh` can mark it latest), `--target <commit>`. The workflow never sends `draft=false` and never `make_latest`.
+
+## What changed (checkpoints 2-4)
+
+- `.github/workflows/release.yml`: no `schedule`, no push-publish, no `prune`, no `publish`. Push = kits + launchers + dry run
+  only. `workflow_dispatch(version)`: `preflight` (refusals, before any build) → `kit`/`launcher`/`win-dry-run` → `draft`
+  (refuses again, kit draft, player draft, byte-compares both against the files, keeps them as the artifacts `draft-kit` and
+  `draft-player`, 14 days). `run-name` is `draft vX.Y.Z` for a dispatch. Never undrafts, never latest, never deletes
+  (asserted textually in `test_workflows.py`).
+- Removed: `promote.yml`, `promote_check.sh` (now `release_check.sh`), `rl_protected_commits`/`rl_kit_candidates` (pruning),
+  `test_promote_workflow.py` (now `test_draft_workflow.py`), the layout-1 download test (`RealNightly`).
+- New: `tools/release/draft_check.sh`, `release_check.sh`, `publish.sh`; tests `test_draft_workflow.py`,
+  `test_release_check.py` (+ `Signature`), `test_publish.py`, `GateArtifacts` in `test_gate_tools.py`.
+- `gate.sh <version>` / `gate_lib.sh`: see checkpoint 1; `gate_update_check` stays in `gate_lib.sh` (publish.sh uses it).
+- Kit job installs `minisign` so the signature tests run in CI.
+- `make_kit.py`: one sentence in the kit's LICENSES.txt says "release" instead of "nightly".
+
+## Docs drafts (the integrator moves them)
+
+### docs/release.md (replace the nightly/promotion sections)
+
+> **Releases.** A release exists only when the maintainer asks for it. Pushes to main build and test the kits and the
+> launchers (artifacts for 14 days) and publish nothing. `Actions → Release kits and drafts → Run workflow` with
+> `version = X.Y.Z` builds the head of main and creates two **drafts**: the kit release `kit-<full commit>` (the nine kit
+> files, `SHA256SUMS` over them and the two launchers) and the player release `vX.Y.Z` (exactly
+> `FlatOut2Recomp-Launcher-x86_64.exe` and `...AppImage`). The dispatch is refused when it is not main's head, the version
+> is not `X.Y.Z`, or `vX.Y.Z` / `kit-<commit>` exists as a draft, release or Git tag. The workflow never publishes.
+> `tools/release/gate.sh X.Y.Z` runs the gate against the drafts (from the run's artifacts, or with `GATE_GH_AUTH=1` through
+> the maintainer's `gh`). Then the maintainer runs `tools/release/publish.sh X.Y.Z`: it checks the drafts, signs
+> `SHA256SUMS` with minisign (`SHA256SUMS.minisig` becomes the 11th kit asset), re-checks with
+> `release_check.sh --require-signature`, publishes the kit release (prerelease, not latest), then the player release
+> (latest), checks both through the public endpoint and runs the published AppImage's `--check-update`.
+> The launcher accepts a kit only when `SHA256SUMS.minisig` verifies against `tools/release/minisign.pub` (compiled in).
+
+### docs/launcher.md
+
+> The launcher reads only published `vX.Y.Z` releases and their `kit-<commit>`; it cannot see drafts. Its update check
+> against a fresh release is therefore tested by `publish.sh` after publication, not by the gate.
+
+### AGENTS.md
+
+> - No nightlies. A release is `vX.Y.Z`, created only by a dispatch of `release.yml` as two drafts; the loop may dispatch
+>   and gate a draft, it never undrafts, publishes, signs or deletes a release or tag. The user signs (minisign, key held
+>   by the user only) and publishes with `tools/release/publish.sh`, which agents never run.
+> - The gate reads drafts from the dispatch run's artifacts with the read-only token (`Actions: read`), never with a write token.
+> - Replace "promotes stable releases" / "14-day nightly pruning" in the Hard limits by the above (the one-off cleanup
+>   permission of 2026-12-24 is the user's to give).

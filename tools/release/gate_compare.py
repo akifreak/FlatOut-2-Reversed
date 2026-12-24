@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the generated files of two work folders (the Linux and the Wine build of the same nightly).
+"""Compare the generated files of two work folders (the Linux and the Wine build of the same release).
 
     python3 -I gate_compare.py <work A> <work B> --names FILE [--crlf-list FILE]
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A fake `gh` for tools/release/tests/test_promote_workflow.py: the few commands the release workflows use, on a small
+"""A fake `gh` for tools/release/tests/test_draft_workflow.py: the few commands the release workflows use, on a small
 GitHub model kept in the JSON file $FAKE_GH_STATE. Every call is appended to $FAKE_GH_LOG (one line, the arguments).
 Nothing here touches a network.
 
