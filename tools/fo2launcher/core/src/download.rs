@@ -186,7 +186,7 @@ impl KitDownloader {
         report: &mut dyn FnMut(u64, u64),
     ) -> Result<(), String> {
         let limit = match asset.name.as_str() {
-            "SHA256SUMS" => MAX_SUMS_BYTES,
+            "SHA256SUMS" | "SHA256SUMS.minisig" => MAX_SUMS_BYTES,
             "fo2-kit-linux-x64-manifest.json" | "fo2-kit-win-x64-manifest.json" => {
                 MAX_MANIFEST_BYTES
             }
