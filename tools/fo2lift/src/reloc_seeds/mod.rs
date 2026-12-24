@@ -14,7 +14,7 @@ use crate::pyjson::Style;
 use crate::Result;
 
 #[cfg(test)]
-mod synth;
+pub(crate) mod synth;
 #[cfg(test)]
 mod tests;
 
