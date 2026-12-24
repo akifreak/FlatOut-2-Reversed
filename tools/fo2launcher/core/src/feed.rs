@@ -193,6 +193,43 @@ impl Default for GitHubFeed {
 }
 
 impl GitHubFeed {
+    pub(crate) fn compare(
+        &self,
+        own: &str,
+        candidate: &str,
+        cancel: &CancelToken,
+    ) -> Result<Option<String>, String> {
+        #[derive(Deserialize)]
+        struct Comparison {
+            status: Option<String>,
+        }
+        if !commit_sha(own) || !commit_sha(candidate) {
+            return Ok(None);
+        }
+        let route = format!("/compare/{own}...{candidate}");
+        match self.get_limited::<Comparison>(&route, cancel, 1024 * 1024) {
+            Ok((comparison, _)) => Ok(comparison.status),
+            Err(error)
+                if error.ends_with("HTTP 404")
+                    || error.starts_with("Invalid GitHub JSON")
+                    || error.starts_with("Invalid cached GitHub JSON")
+                    || error.ends_with("size limit exceeded") =>
+            {
+                Ok(None)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn for_test(base: String) -> Self {
+        Self {
+            base,
+            agent: http_agent(false),
+            cache: Arc::default(),
+        }
+    }
+
     /// With no requested channel, prefer stable and use nightly if no stable exists.
     fn resolve_release(
         &self,
