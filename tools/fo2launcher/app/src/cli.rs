@@ -218,7 +218,7 @@ pub fn install(args: &[String]) -> Result<ExitCode, String> {
     let flow = Flow {
         feed: &GitHubFeed::default(),
         downloader: &KitDownloader::default(),
-        verifier: &ArchiveKitVerifier,
+        verifier: &ArchiveKitVerifier::default(),
         store: &disk,
         runner: &runner,
     };
