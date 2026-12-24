@@ -52,7 +52,7 @@ rehearsable (the same functions run in CI and in the tests).
 | 3 | pruning of kits (protected set, fail closed, recheck before delete) and its tests | db474f4 |
 | 4 | `promote.yml` two jobs; rehearsal of both | 091b753 |
 | 5 | `gate.sh`/`gate_lib.sh`: two sets, interpreter identity, `launcher_update_check` | cb4d300 |
-| 6 | this file; PyYAML in the kit job; the `bash -n` stand-in for actionlint | (the last commit) |
+| 6 | this file; PyYAML in the kit job; the `bash -n` stand-in for actionlint | be5ef1b |
 
 ## Draft for `docs/release.md`
 
