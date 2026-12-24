@@ -1,6 +1,6 @@
 //! Download release assets into an identity-keyed, locked cache.
 
-use crate::feed::REPOSITORY;
+use crate::feed::{LAUNCHER_LINUX, LAUNCHER_WINDOWS, REPOSITORY};
 use crate::flow::{Asset, CancelToken, Downloader, ErrorKind, FlowError};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
@@ -13,6 +13,7 @@ use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 pub const MAX_ARCHIVE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 pub const MAX_MANIFEST_BYTES: u64 = 8 * 1024 * 1024;
 pub const MAX_SUMS_BYTES: u64 = 64 * 1024;
+pub(crate) const MAX_LAUNCHER_BYTES: u64 = 512 * 1024 * 1024;
 
 pub(crate) fn http_agent(https_only: bool) -> ureq::Agent {
     let tls = TlsConfig::builder()
@@ -67,6 +68,14 @@ impl Default for KitDownloader {
 }
 
 impl KitDownloader {
+    #[cfg(test)]
+    pub(crate) fn for_test(base: &str) -> Self {
+        Self {
+            agent: http_agent(false),
+            api_base: format!("{base}/releases/assets"),
+        }
+    }
+
     fn one(
         &self,
         asset: &Asset,
@@ -182,6 +191,7 @@ impl KitDownloader {
                 MAX_MANIFEST_BYTES
             }
             "fo2-kit-linux-x64.tar.zst" | "fo2-kit-win-x64.zip" => MAX_ARCHIVE_BYTES,
+            LAUNCHER_LINUX | LAUNCHER_WINDOWS => MAX_LAUNCHER_BYTES,
             _ => return Err("unrecognized kit asset".into()),
         };
         if dest.file_name().and_then(|name| name.to_str()) != Some(&asset.name) {
@@ -444,6 +454,38 @@ mod tests {
         let asset = asset(&base, "rev");
         assert!(call(&downloader, &asset, dir.path()).is_err());
         assert_eq!(call(&downloader, &asset, dir.path()).unwrap(), b"ghijkl");
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn launcher_download_resumes_and_has_its_own_cap() {
+        let (base, server) = spawn(vec![
+            (vec!["GET /17".into()], SHORT.into()),
+            (
+                vec!["Range: bytes=3-".into()],
+                reply(
+                    "206 Partial Content",
+                    "Content-Range: bytes 3-5/6\r\n",
+                    "def",
+                ),
+            ),
+        ]);
+        let dir = tempfile::tempdir().unwrap();
+        let download = local(&base);
+        let launcher = Asset {
+            name: LAUNCHER_WINDOWS.into(),
+            ..asset(&base, "launcher-revision")
+        };
+        assert!(call(&download, &launcher, dir.path()).is_err());
+        assert_eq!(call(&download, &launcher, dir.path()).unwrap(), b"abcdef");
+        let oversized = Asset {
+            size: MAX_LAUNCHER_BYTES + 1,
+            ..launcher
+        };
+        assert!(call(&download, &oversized, dir.path())
+            .unwrap_err()
+            .message
+            .contains("outside"));
         server.join().unwrap();
     }
 

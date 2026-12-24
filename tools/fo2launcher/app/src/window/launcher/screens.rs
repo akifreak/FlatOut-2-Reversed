@@ -7,7 +7,7 @@ use gpui::{
     Entity, ListHorizontalSizingBehavior, Render, SharedString, Stateful, Window,
 };
 
-use crate::view_model::BUILD_STAGES;
+use crate::view_model::{LauncherUpdate, BUILD_STAGES};
 
 use super::{Launcher, TextField};
 
@@ -44,6 +44,7 @@ impl Render for Launcher {
                 root.child(div().h(px(48.)).bg(rgb(super::super::SMOKE_COLOR)))
             })
             .child(self.header(cx))
+            .children(self.update_panel(cx))
             .when(self.confirm_close || self.close_after_run, |root| {
                 root.child(self.close_panel(cx))
             })
@@ -57,6 +58,59 @@ impl Render for Launcher {
 }
 
 impl Launcher {
+    fn update_panel(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let message = self.launcher_update.text(self.run.is_some());
+        if message.is_none() && self.updated_from.is_none() && self.recovery_notice.is_none() {
+            return None;
+        }
+        let mut panel = div().px_6().py_2().flex().flex_col().gap_2();
+        if let Some(commit) = &self.updated_from {
+            panel = panel.child(format!("Updated from {}", &commit[..12]));
+        }
+        if let Some(notice) = &self.recovery_notice {
+            panel = panel.child(div().text_color(rgb(ERROR)).child(notice.clone()));
+        }
+        if let Some(message) = message {
+            panel = panel.child(message);
+            match &self.launcher_update {
+                LauncherUpdate::Offer(_) => {
+                    panel = panel.child(
+                        row()
+                            .child(button(
+                                "update-launcher",
+                                "Update",
+                                self.inputs_enabled(),
+                                false,
+                                cx,
+                                |view, _, cx| view.update_launcher(cx),
+                            ))
+                            .child(button(
+                                "dismiss-launcher-update",
+                                "Not now",
+                                true,
+                                false,
+                                cx,
+                                |view, _, cx| view.dismiss_update(cx),
+                            )),
+                    );
+                }
+                LauncherUpdate::LinkOnly { page_url, .. } => {
+                    let url = page_url.clone();
+                    panel = panel.child(button(
+                        "launcher-release-page",
+                        "Open release page",
+                        true,
+                        false,
+                        cx,
+                        move |_, _, cx| cx.open_url(&url),
+                    ));
+                }
+                _ => {}
+            }
+        }
+        Some(panel)
+    }
+
     fn header(&self, cx: &mut Context<Self>) -> Div {
         div()
             .flex()
@@ -210,8 +264,7 @@ impl Launcher {
                     self.channel == channel,
                     cx,
                     move |view, _, cx| {
-                        view.channel = channel;
-                        cx.notify();
+                        view.set_channel(channel, cx);
                     },
                 )
             })))

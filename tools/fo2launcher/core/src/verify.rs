@@ -135,7 +135,7 @@ fn read_file(path: &Path, max: u64) -> Result<Vec<u8>, String> {
     read_limited(file, max).map_err(|e| format!("Read {}: {e}", path.display()))
 }
 
-fn parse_sums(bytes: &[u8]) -> Result<BTreeMap<&str, &str>, String> {
+pub(crate) fn parse_sums(bytes: &[u8]) -> Result<BTreeMap<&str, &str>, String> {
     let text = std::str::from_utf8(bytes).map_err(|_| "SHA256SUMS is not UTF-8")?;
     let mut entries = BTreeMap::new();
     for (index, line) in text.lines().enumerate() {
@@ -156,6 +156,33 @@ fn parse_sums(bytes: &[u8]) -> Result<BTreeMap<&str, &str>, String> {
         return Err("SHA256SUMS has no entries".into());
     }
     Ok(entries)
+}
+
+pub(crate) fn launcher_magic(file: &mut File) -> std::io::Result<()> {
+    use std::io::{Seek, SeekFrom};
+    let invalid = || std::io::Error::other("Invalid launcher file format");
+    file.rewind()?;
+    if cfg!(windows) {
+        let mut dos = [0; 64];
+        file.read_exact(&mut dos)?;
+        if &dos[..2] != b"MZ" {
+            return Err(invalid());
+        }
+        let offset = u32::from_le_bytes(dos[60..64].try_into().unwrap());
+        file.seek(SeekFrom::Start(u64::from(offset)))?;
+        let mut pe = [0; 6];
+        file.read_exact(&mut pe)?;
+        if &pe != b"PE\0\0\x64\x86" {
+            return Err(invalid());
+        }
+    } else {
+        let mut elf = [0; 11];
+        file.read_exact(&mut elf)?;
+        if &elf[..4] != b"\x7fELF" || &elf[8..] != b"AI\x02" {
+            return Err(invalid());
+        }
+    }
+    Ok(())
 }
 
 fn check_cancel(cancel: &CancelToken) -> Result<(), String> {

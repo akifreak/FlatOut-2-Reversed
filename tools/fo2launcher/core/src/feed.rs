@@ -15,6 +15,19 @@ const API: &str = "https://api.github.com";
 const PAGE_LIMIT: usize = 100;
 const RESPONSE_LIMIT: u64 = 4 * 1024 * 1024;
 const CACHE_LIMIT: usize = 12;
+pub(crate) const LAUNCHER_LINUX: &str = "FlatOut2Recomp-Launcher-x86_64.AppImage";
+pub(crate) const LAUNCHER_WINDOWS: &str = "FlatOut2Recomp-Launcher-x86_64.exe";
+const KIT_FILES: [&str; 9] = [
+    "SHA256SUMS",
+    "fo2-kit-linux-x64.tar.zst",
+    "fo2-kit-win-x64.zip",
+    "fo2-kit-linux-x64-manifest.json",
+    "fo2-kit-win-x64-manifest.json",
+    "fo2-kit-linux-x64-LICENSES.txt",
+    "fo2-kit-win-x64-LICENSES.txt",
+    "ffmpeg-linux-x64-config.txt",
+    "ffmpeg-win-x64-config.txt",
+];
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 struct ApiAsset {
@@ -38,8 +51,16 @@ struct ApiRelease {
 }
 
 impl ApiRelease {
+    fn published(&self) -> bool {
+        !self.draft
+            && self
+                .published_at
+                .as_ref()
+                .is_some_and(|date| !date.is_empty())
+    }
+
     fn channel(&self) -> Option<Channel> {
-        if self.draft || self.published_at.as_ref().is_none_or(String::is_empty) {
+        if !self.published() {
             return None;
         }
         match (self.prerelease, tag_channel(&self.tag_name)) {
@@ -48,6 +69,67 @@ impl ApiRelease {
             _ => None,
         }
     }
+
+    fn asset_names(&self) -> Result<HashSet<&str>, FlowError> {
+        let mut names = HashSet::new();
+        let mut ids = HashSet::new();
+        for asset in &self.assets {
+            if asset.id == 0 || !names.insert(asset.name.as_str()) || !ids.insert(asset.id) {
+                return Err(FlowError::new(
+                    ErrorKind::Verify,
+                    format!(
+                        "Release {} has duplicate assets or an invalid asset ID",
+                        self.tag_name
+                    ),
+                ));
+            }
+        }
+        Ok(names)
+    }
+
+    fn pinned_assets(&self, base: &str) -> Vec<Asset> {
+        self.assets
+            .iter()
+            .map(|asset| {
+                // Asset IDs remain pinned if the release name is replaced after listing.
+                let revision = Sha256::digest(
+                    serde_json::to_vec(&(self.id, asset))
+                        .expect("asset metadata serializes to JSON"),
+                );
+                Asset {
+                    name: asset.name.clone(),
+                    url: format!("{base}/releases/assets/{}#{revision:x}", asset.id),
+                    size: asset.size,
+                }
+            })
+            .collect()
+    }
+}
+
+fn launcher_pair(names: &HashSet<&str>) -> bool {
+    names.contains(LAUNCHER_LINUX) && names.contains(LAUNCHER_WINDOWS)
+}
+
+fn ffmpeg_source(name: &str) -> bool {
+    name.strip_prefix("ffmpeg-")
+        .and_then(|name| name.strip_suffix(".tar.xz"))
+        .is_some_and(|version| {
+            !version.is_empty()
+                && version
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._+-".contains(&b))
+        })
+}
+
+fn kit_layout(names: &HashSet<&str>, launchers: bool) -> bool {
+    names.len() == KIT_FILES.len() + 1 + if launchers { 2 } else { 0 }
+        && KIT_FILES.iter().all(|name| names.contains(name))
+        && names.iter().any(|name| ffmpeg_source(name))
+        && (!launchers || launcher_pair(names))
+}
+
+fn network(message: impl Into<String>) -> FlowError {
+    FlowError::new(ErrorKind::Network, message)
 }
 
 pub(crate) fn tag_channel(tag: &str) -> Option<Channel> {
@@ -111,76 +193,161 @@ impl Default for GitHubFeed {
 }
 
 impl GitHubFeed {
+    pub(crate) fn compare(
+        &self,
+        own: &str,
+        candidate: &str,
+        cancel: &CancelToken,
+    ) -> Result<Option<String>, String> {
+        #[derive(Deserialize)]
+        struct Comparison {
+            status: Option<String>,
+        }
+        if !commit_sha(own) || !commit_sha(candidate) {
+            return Ok(None);
+        }
+        let route = format!("/compare/{own}...{candidate}");
+        match self.get_limited::<Comparison>(&route, cancel, 1024 * 1024) {
+            Ok((comparison, _)) => Ok(comparison.status),
+            Err(error)
+                if error.ends_with("HTTP 404")
+                    || error.starts_with("Invalid GitHub JSON")
+                    || error.starts_with("Invalid cached GitHub JSON")
+                    || error.ends_with("size limit exceeded") =>
+            {
+                Ok(None)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn for_test(base: String) -> Self {
+        Self {
+            base,
+            agent: http_agent(false),
+            cache: Arc::default(),
+        }
+    }
+
     /// With no requested channel, prefer stable and use nightly if no stable exists.
     fn resolve_release(
         &self,
         channel: Option<Channel>,
         explicit_tag: Option<&str>,
         cancel: &CancelToken,
-    ) -> Result<Release, String> {
+    ) -> Result<Release, FlowError> {
         let release = if let Some(tag) = explicit_tag {
-            let tag_kind = tag_channel(tag).ok_or("Invalid release tag")?;
+            let tag_kind = tag_channel(tag).ok_or_else(|| network("Invalid release tag"))?;
             if channel.is_some_and(|channel| channel != tag_kind) {
-                return Err("Release tag does not match the selected channel".into());
+                return Err(network("Release tag does not match the selected channel"));
             }
-            let (release, _): (ApiRelease, _) =
-                self.get(&format!("/releases/tags/{tag}"), cancel)?;
+            let (release, _): (ApiRelease, _) = self
+                .get(&format!("/releases/tags/{tag}"), cancel)
+                .map_err(|error| {
+                    if error.ends_with("HTTP 404") {
+                        FlowError::new(ErrorKind::Other, error)
+                    } else {
+                        network(error)
+                    }
+                })?;
             if release.tag_name != tag || release.channel() != Some(tag_kind) {
-                return Err(format!("Release {tag} is not published on that channel"));
+                return Err(network(format!(
+                    "Release {tag} is not published on that channel"
+                )));
             }
             release
         } else {
-            self.latest(channel, cancel)?
+            self.latest(channel, cancel).map_err(network)?
         };
-        let picked = release.channel().ok_or("Release is not published")?;
-        let mut names = HashSet::new();
-        let mut ids = HashSet::new();
-        for asset in &release.assets {
-            if asset.id == 0 || !names.insert(&asset.name) || !ids.insert(asset.id) {
-                return Err(format!("Release {} has duplicate assets", release.tag_name));
-            }
-        }
-        let commit = self.tag_commit(&release.tag_name, cancel)?;
+        let picked = release
+            .channel()
+            .ok_or_else(|| network("Release is not published"))?;
+        let names = release.asset_names()?;
+        let commit = self
+            .tag_commit(&release.tag_name, cancel)
+            .map_err(network)?;
         if picked == Channel::Nightly {
             let (_, prefix) = release
                 .tag_name
                 .rsplit_once('-')
-                .ok_or("Invalid nightly tag")?;
+                .ok_or_else(|| network("Invalid nightly tag"))?;
             if !commit.starts_with(prefix) {
-                return Err(format!(
+                return Err(network(format!(
                     "Nightly tag {} does not match commit {commit}",
                     release.tag_name
-                ));
+                )));
             }
         }
-        let mut assets = Vec::with_capacity(release.assets.len());
-        for asset in release.assets {
-            let identity = serde_json::to_vec(&(release.id, &asset)).map_err(|e| e.to_string())?;
-            let revision = Sha256::digest(identity);
-            // Asset IDs remain pinned if the release name is replaced after listing.
-            let url = format!("{}/releases/assets/{}#{revision:x}", self.base, asset.id);
-            assets.push(Asset {
-                name: asset.name,
-                url,
-                size: asset.size,
-            });
-        }
-        // Layout 1 (INTERFACES.md): the kit files and, in set (b), the two launchers are in this one release.
-        let launcher_assets = assets
+        let player_assets = release.pinned_assets(&self.base);
+        let launcher_assets = player_assets
             .iter()
-            .filter(|asset| asset.name.starts_with("FlatOut2Recomp-Launcher-x86_64."))
+            .filter(|asset| matches!(asset.name.as_str(), LAUNCHER_LINUX | LAUNCHER_WINDOWS))
             .cloned()
             .collect();
+        let (assets, kit_release) = if names.len() == 2 && launcher_pair(&names) {
+            if picked == Channel::Nightly
+                && !release
+                    .tag_name
+                    .rsplit_once('-')
+                    .is_some_and(|(_, sha)| sha.len() == 12)
+            {
+                return Err(unknown_layout(&release.tag_name));
+            }
+            let kit_tag = format!("kit-{commit}");
+            let kit = self.resolve_kit(&kit_tag, &commit, &release.tag_name, cancel)?;
+            (kit.pinned_assets(&self.base), Some(kit_tag))
+        } else if kit_layout(&names, false) || kit_layout(&names, true) {
+            (player_assets, None)
+        } else {
+            return Err(unknown_layout(&release.tag_name));
+        };
         Ok(Release {
             tag: release.tag_name,
             git_commit: commit,
             channel: picked,
             assets,
-            kit_release: None,
+            kit_release,
             launcher_assets,
             page_url: release.html_url,
             fell_back: channel.is_none() && explicit_tag.is_none() && picked == Channel::Nightly,
         })
+    }
+
+    fn resolve_kit(
+        &self,
+        tag: &str,
+        commit: &str,
+        player_tag: &str,
+        cancel: &CancelToken,
+    ) -> Result<ApiRelease, FlowError> {
+        let (kit, _): (ApiRelease, _) = self
+            .get(&format!("/releases/tags/{tag}"), cancel)
+            .map_err(|error| {
+                if error.ends_with("HTTP 404") {
+                    FlowError::new(
+                        ErrorKind::Other,
+                        format!("the kit for {player_tag} is not published yet"),
+                    )
+                } else {
+                    network(error)
+                }
+            })?;
+        if kit.tag_name != tag
+            || !kit.published()
+            || !kit.prerelease
+            || !kit_layout(&kit.asset_names()?, false)
+        {
+            return Err(unknown_layout(tag));
+        }
+        let actual = self.tag_commit(tag, cancel).map_err(network)?;
+        if actual != commit {
+            return Err(FlowError::new(
+                ErrorKind::Verify,
+                format!("Kit tag {tag} points to {actual}, expected {commit}"),
+            ));
+        }
+        Ok(kit)
     }
 
     fn latest(&self, channel: Option<Channel>, cancel: &CancelToken) -> Result<ApiRelease, String> {
@@ -240,6 +407,15 @@ impl GitHubFeed {
         route: &str,
         cancel: &CancelToken,
     ) -> Result<(T, bool), String> {
+        self.get_limited(route, cancel, RESPONSE_LIMIT)
+    }
+
+    fn get_limited<T: DeserializeOwned>(
+        &self,
+        route: &str,
+        cancel: &CancelToken,
+        limit: u64,
+    ) -> Result<(T, bool), String> {
         if cancel.is_cancelled() {
             return Err("Kit discovery cancelled".into());
         }
@@ -289,7 +465,7 @@ impl GitHubFeed {
             .filter_map(|v| v.to_str().ok())
             .any(|value| value.split(',').any(|link| link.contains("rel=\"next\"")));
         let etag = text("etag").map(str::to_owned);
-        let body = read_limited(response.into_body().into_reader(), RESPONSE_LIMIT)
+        let body = read_limited(response.into_body().into_reader(), limit)
             .map_err(|e| format!("GitHub response for {route}: {e}"))?;
         let parsed = serde_json::from_slice(&body)
             .map_err(|e| format!("Invalid GitHub JSON for {route}: {e}"))?;
@@ -325,20 +501,17 @@ impl FeedSource for GitHubFeed {
         let request = request.clone();
         run_cancellable(
             cancel,
-            move |cancel| {
-                feed.resolve_release(request.channel, request.tag.as_deref(), &cancel)
-                    .map_err(|e| {
-                        let kind = if request.tag.is_some() && e.ends_with("HTTP 404") {
-                            ErrorKind::Other
-                        } else {
-                            ErrorKind::Network
-                        };
-                        FlowError::new(kind, e)
-                    })
-            },
+            move |cancel| feed.resolve_release(request.channel, request.tag.as_deref(), &cancel),
             &mut || {},
         )
     }
+}
+
+fn unknown_layout(tag: &str) -> FlowError {
+    FlowError::new(
+        ErrorKind::Verify,
+        format!("Release {tag} has an unknown layout"),
+    )
 }
 
 #[cfg(test)]
@@ -361,12 +534,22 @@ mod tests {
         json!({
             "id": id, "tag_name": tag, "prerelease": prerelease, "draft": draft,
             "published_at": published,
-            "assets": [{
-                "id": id + 100, "name": "SHA256SUMS", "size": 6,
-                "updated_at": "2026-12-23T09:00:00Z",
-                "browser_download_url": "https://github.com/download"
-            }]
+            "assets": assets(id, KIT_FILES.into_iter().chain(["ffmpeg-8.1.4.tar.xz"]))
         })
+    }
+
+    fn assets(id: u64, names: impl IntoIterator<Item = &'static str>) -> Vec<Value> {
+        names
+            .into_iter()
+            .enumerate()
+            .map(|(index, name)| {
+                json!({
+                        "id": id + 100 + index as u64, "name": name, "size": 6,
+                        "updated_at": "2026-12-23T09:00:00Z",
+                        "browser_download_url": "https://github.com/download"
+                })
+            })
+            .collect()
     }
 
     fn fixture(releases: Value, headers: &str) -> String {
@@ -416,7 +599,8 @@ mod tests {
                 fixture(
                     json!([
                         release(10, "v0.2.0", false, false, current),
-                        release(17, "v0.1.1", false, false, older)
+                        release(17, "v0.1.1", false, false, older),
+                        release(18, &format!("kit-{SHA}"), true, false, current)
                     ]),
                     "",
                 ),
@@ -531,5 +715,100 @@ mod tests {
             .message
             .contains("duplicate assets"));
         server.join().unwrap();
+    }
+
+    #[test]
+    fn exact_release_layouts() {
+        let date = Some("2026-12-24T00:00:00Z");
+        let tag = "v0.2.0";
+        let kit_tag = format!("kit-{SHA}");
+        let combined =
+            KIT_FILES
+                .into_iter()
+                .chain(["ffmpeg-8.1.4.tar.xz", LAUNCHER_LINUX, LAUNCHER_WINDOWS]);
+        let mut player = release(1, tag, false, false, date);
+        let mut kit = release(30, &kit_tag, true, false, date);
+        player["assets"] = json!(assets(1, combined.clone()));
+        let request = ReleaseRequest {
+            channel: Some(Channel::Stable),
+            tag: Some(tag.into()),
+        };
+        let cancel = CancelToken::new();
+        let run = |player: &Value, suffix: Vec<(Vec<String>, String)>| {
+            let mut steps = vec![
+                (
+                    vec![format!("/releases/tags/{tag}")],
+                    fixture(player.clone(), ""),
+                ),
+                (vec![format!("/git/ref/tags/{tag}")], object("commit", SHA)),
+            ];
+            steps.extend(suffix);
+            let (base, server) = spawn(steps);
+            let result = feed(base).resolve(&request, &cancel);
+            server.join().unwrap();
+            result
+        };
+        let old = run(&player, vec![]).unwrap();
+        assert_eq!(old.assets.len(), 12);
+        assert_eq!(old.launcher_assets.len(), 2);
+        assert!(old.kit_release.is_none());
+        for invalid in [
+            assets(
+                1,
+                KIT_FILES
+                    .into_iter()
+                    .filter(|name| !name.ends_with("linux-x64-manifest.json"))
+                    .chain(["ffmpeg-8.1.4.tar.xz"]),
+            ),
+            assets(1, combined.chain(["unknown.txt"])),
+            assets(1, [LAUNCHER_WINDOWS, LAUNCHER_LINUX, "SHA256SUMS"]),
+        ] {
+            player["assets"] = json!(invalid);
+            assert_eq!(run(&player, vec![]).unwrap_err().kind, ErrorKind::Verify);
+        }
+        player["assets"] = json!(assets(1, [LAUNCHER_WINDOWS, LAUNCHER_LINUX]));
+        let kit_reply = |response| (vec![format!("/releases/tags/{kit_tag}")], response);
+        let reference = |sha| {
+            (
+                vec![format!("/git/ref/tags/{kit_tag}")],
+                object("commit", sha),
+            )
+        };
+        let new = run(
+            &player,
+            vec![kit_reply(fixture(kit.clone(), "")), reference(SHA)],
+        )
+        .unwrap();
+        assert_eq!(new.kit_release.as_deref(), Some(kit_tag.as_str()));
+        assert_eq!(new.assets.len(), 10);
+        assert!(new.assets[0].url.contains("/releases/assets/130#"));
+        assert!(new.launcher_assets[0].url.contains("/releases/assets/101#"));
+        let error = run(&player, vec![kit_reply(reply("404 Not Found", "", ""))]).unwrap_err();
+        assert_eq!(error.kind, ErrorKind::Other);
+        assert_eq!(error.message, "the kit for v0.2.0 is not published yet");
+        assert_eq!(
+            run(
+                &player,
+                vec![kit_reply(fixture(kit.clone(), "")), reference(TAG_SHA)]
+            )
+            .unwrap_err()
+            .kind,
+            ErrorKind::Verify
+        );
+        kit["draft"] = json!(true);
+        assert_eq!(
+            run(&player, vec![kit_reply(fixture(kit.clone(), ""))])
+                .unwrap_err()
+                .kind,
+            ErrorKind::Verify
+        );
+        kit["draft"] = json!(false);
+        kit["assets"].as_array_mut().unwrap().pop();
+        assert_eq!(
+            run(&player, vec![kit_reply(fixture(kit, ""))])
+                .unwrap_err()
+                .kind,
+            ErrorKind::Verify
+        );
     }
 }

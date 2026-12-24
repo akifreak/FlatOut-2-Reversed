@@ -1,8 +1,67 @@
 use std::path::{Path, PathBuf};
 
 use fo2launcher_core::flow::{BuildProgress, Channel, ErrorKind, Event, FlowState, Step};
+use fo2launcher_core::update::{Placement, Target, UpdateOffer};
 
 pub const BUILD_STAGES: [&str; 5] = ["validate", "lift", "compile", "archive", "install"];
+
+pub struct OfferedUpdate {
+    pub offer: UpdateOffer,
+    pub target: Result<Target, String>,
+}
+
+#[derive(Default)]
+pub enum LauncherUpdate {
+    #[default]
+    Hidden,
+    Offer(Box<OfferedUpdate>),
+    Working,
+    Message(String),
+    LinkOnly {
+        page_url: String,
+        asset: String,
+        reason: String,
+    },
+}
+
+impl LauncherUpdate {
+    pub fn discovery_allowed(updated_from: Option<&str>, dismissed: bool) -> bool {
+        updated_from.is_none() && !dismissed
+    }
+
+    pub fn text(&self, flow_running: bool) -> Option<String> {
+        if flow_running {
+            return None;
+        }
+        match self {
+            Self::Hidden => None,
+            Self::Offer(update) => Some(format!(
+                "A newer launcher is available ({}).",
+                update.offer.tag
+            )),
+            Self::Working => Some("Downloading and verifying the launcher update…".into()),
+            Self::Message(message) => Some(message.clone()),
+            Self::LinkOnly { asset, reason, .. } => {
+                Some(format!("{reason}. Download {asset} from the release page."))
+            }
+        }
+    }
+
+    pub fn from_placement(placement: Placement, asset: String) -> Self {
+        match placement {
+            Placement::LinkOnly { page_url, reason } => Self::LinkOnly {
+                page_url,
+                asset,
+                reason,
+            },
+            Placement::Stale { reason } => Self::Message(reason),
+            Placement::ReplacedButNotDurable { detail, .. } => Self::Message(format!(
+                "Launcher replaced, but could not confirm durability: {detail}"
+            )),
+            Placement::Replaced { .. } => Self::Message("Launcher updated.".into()),
+        }
+    }
+}
 
 #[derive(Default)]
 pub struct InstallView {
@@ -140,6 +199,72 @@ fn failed_line(message: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn launcher_update_banner_progress_dismissal_and_recovery() {
+        use fo2launcher_core::flow::Asset;
+
+        let asset = Asset {
+            name: "Launcher.AppImage".into(),
+            url: String::new(),
+            size: 1,
+        };
+        let offer = UpdateOffer {
+            tag: "v0.2.0".into(),
+            commit: "a".repeat(40),
+            asset: asset.clone(),
+            sums: asset,
+            expected_sha256: "b".repeat(64),
+            page_url: "https://github.com/example/releases/tag/v0.2.0".into(),
+        };
+        let view = LauncherUpdate::Offer(Box::new(OfferedUpdate {
+            offer,
+            target: Err("read-only".into()),
+        }));
+        assert_eq!(
+            view.text(false).as_deref(),
+            Some("A newer launcher is available (v0.2.0).")
+        );
+        assert_eq!(view.text(true), None);
+        assert!(LauncherUpdate::discovery_allowed(None, false));
+        assert!(
+            !LauncherUpdate::discovery_allowed(None, true),
+            "Not now lasts until restart"
+        );
+        assert!(
+            !LauncherUpdate::discovery_allowed(Some("previous commit"), false),
+            "no recursive check after restart"
+        );
+        assert!(LauncherUpdate::Working
+            .text(false)
+            .unwrap()
+            .contains("Downloading"));
+
+        let view = LauncherUpdate::from_placement(
+            Placement::LinkOnly {
+                page_url: "https://github.com/example/releases/tag/v0.2.0".into(),
+                reason: "The folder is read-only".into(),
+            },
+            "Launcher.AppImage".into(),
+        );
+        assert!(view
+            .text(false)
+            .unwrap()
+            .contains("Download Launcher.AppImage"));
+        let view = LauncherUpdate::from_placement(
+            Placement::Stale {
+                reason: "Another launcher replaced this file".into(),
+            },
+            String::new(),
+        );
+        assert_eq!(
+            view.text(false).as_deref(),
+            Some("Another launcher replaced this file")
+        );
+        let recovery =
+            LauncherUpdate::Message("Your previous launcher is at C:\\Launcher.old-123".into());
+        assert!(recovery.text(false).unwrap().contains("Launcher.old-123"));
+    }
 
     #[test]
     fn pending_game_stays_unchecked_through_release_and_activation() {

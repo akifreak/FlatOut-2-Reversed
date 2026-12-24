@@ -8,10 +8,11 @@ use fo2launcher_core::feed::GitHubFeed;
 use fo2launcher_core::flow::{
     CancelToken, Channel, ErrorKind, Event, FlowState, ReleaseRequest, Step,
 };
+use fo2launcher_core::update::{self, Placement, UpdateCheck};
 use fo2launcher_core::{paths::Settings, play};
 use gpui::{prelude::*, App, Context, Entity, Window};
 
-use crate::view_model::InstallView;
+use crate::view_model::{InstallView, LauncherUpdate, OfferedUpdate};
 
 use super::text_field::TextField;
 use super::worker::{self, Install, LocalState, Update};
@@ -43,11 +44,23 @@ pub struct Launcher {
     settings_message: Option<String>,
     play_message: Option<String>,
     logs_message: Option<String>,
+    launcher_update: LauncherUpdate,
+    update_discovery: Option<CancelToken>,
+    update_dismissed: bool,
+    updated_from: Option<String>,
+    recovery_notice: Option<String>,
 }
 
 impl Launcher {
-    pub fn new(smoke: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let view = Self {
+    pub fn new(
+        smoke: bool,
+        channel: Option<Channel>,
+        updated_from: Option<String>,
+        recovery_notice: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut view = Self {
             smoke,
             local: None,
             feed: GitHubFeed::default(),
@@ -55,7 +68,7 @@ impl Launcher {
             tag: cx.new(|cx| TextField::new("Latest release", cx)),
             work: cx.new(|cx| TextField::new("Path to the work folder", cx)),
             out: cx.new(|cx| TextField::new("Path to the install folder", cx)),
-            channel: None,
+            channel,
             install: InstallView::default(),
             run: None,
             confirm_close: false,
@@ -69,6 +82,11 @@ impl Launcher {
             settings_message: None,
             play_message: None,
             logs_message: None,
+            launcher_update: LauncherUpdate::default(),
+            update_discovery: None,
+            update_dismissed: false,
+            updated_from,
+            recovery_notice,
         };
         if !smoke {
             cx.observe(&view.game, |_, _, cx| cx.notify()).detach();
@@ -77,6 +95,9 @@ impl Launcher {
             window.on_window_should_close(cx, move |_, cx| {
                 entity
                     .update(cx, |view, cx| {
+                        if matches!(view.launcher_update, LauncherUpdate::Working) {
+                            return false;
+                        }
                         if view.run.is_none() {
                             return true;
                         }
@@ -106,6 +127,7 @@ impl Launcher {
                 });
             })
             .detach();
+            view.discover_update(cx);
         }
         view
     }
@@ -116,6 +138,108 @@ impl Launcher {
             && !self.saving
             && !self.playing
             && !self.confirm_close
+            && !matches!(self.launcher_update, LauncherUpdate::Working)
+    }
+
+    fn set_channel(&mut self, channel: Option<Channel>, cx: &mut Context<Self>) {
+        if self.channel != channel {
+            self.channel = channel;
+            self.discover_update(cx);
+            cx.notify();
+        }
+    }
+
+    fn discover_update(&mut self, cx: &mut Context<Self>) {
+        if !LauncherUpdate::discovery_allowed(self.updated_from.as_deref(), self.update_dismissed) {
+            return;
+        }
+        if let Some(previous) = self.update_discovery.take() {
+            previous.cancel();
+        }
+        self.launcher_update = LauncherUpdate::Hidden;
+        let cancel = CancelToken::new();
+        self.update_discovery = Some(cancel.clone());
+        let worker_cancel = cancel.clone();
+        let request = ReleaseRequest {
+            channel: self.channel,
+            tag: None,
+        };
+        let feed = self.feed.clone();
+        let task = cx.background_spawn(async move {
+            let target = update::target_for_running_launcher();
+            let check = update::check(&feed, &request, crate::OWN_COMMIT, &worker_cancel);
+            (check, target)
+        });
+        cx.spawn(async move |entity, cx| {
+            let (check, target) = task.await;
+            let _ = entity.update(cx, |view, cx| {
+                if cancel.is_cancelled() || view.update_dismissed {
+                    return;
+                }
+                view.update_discovery = None;
+                if let UpdateCheck::Offer(offer) = check {
+                    view.launcher_update =
+                        LauncherUpdate::Offer(Box::new(OfferedUpdate { offer, target }));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn dismiss_update(&mut self, cx: &mut Context<Self>) {
+        self.update_dismissed = true;
+        self.launcher_update = LauncherUpdate::Hidden;
+        cx.notify();
+    }
+
+    fn update_launcher(&mut self, cx: &mut Context<Self>) {
+        if !self.inputs_enabled() {
+            return;
+        }
+        let Some(local) = &self.local else { return };
+        let LauncherUpdate::Offer(offered) = std::mem::take(&mut self.launcher_update) else {
+            return;
+        };
+        let OfferedUpdate { offer, target } = *offered;
+        self.launcher_update = LauncherUpdate::Working;
+        let dirs = local.dirs.clone();
+        let task = cx.background_spawn(async move {
+            let result = crate::cli::apply_launcher_update(&offer, target, &dirs);
+            (result, offer.asset.name)
+        });
+        cx.spawn(async move |entity, cx| {
+            let (result, asset) = task.await;
+            let _ = entity.update(cx, |view, cx| {
+                view.launcher_update = match result {
+                    Ok(placement) => {
+                        if let Placement::Replaced { path }
+                        | Placement::ReplacedButNotDurable { path, .. } = &placement
+                        {
+                            if let Placement::ReplacedButNotDurable { detail, .. } = &placement {
+                                eprintln!(
+                                    "Launcher replaced, but could not confirm durability: {detail}"
+                                );
+                            }
+                            let args = std::env::args_os().skip(1).collect::<Vec<_>>();
+                            match update::restart(path, &args, crate::OWN_COMMIT) {
+                                Ok(()) => cx.quit(),
+                                Err(error) => {
+                                    view.launcher_update = LauncherUpdate::Message(error.message);
+                                    cx.notify();
+                                    return;
+                                }
+                            }
+                        }
+                        LauncherUpdate::from_placement(placement, asset)
+                    }
+                    Err(error) => LauncherUpdate::Message(error.message),
+                };
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
     }
 
     fn settings(&self, cx: &App) -> Option<Settings> {
