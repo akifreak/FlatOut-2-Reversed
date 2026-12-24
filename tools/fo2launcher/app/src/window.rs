@@ -7,13 +7,19 @@ mod worker;
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use fo2launcher_core::flow::Channel;
 use gpui::{px, size, App, AppContext, Bounds, Window, WindowBounds, WindowOptions};
 
 use launcher::Launcher;
 
 const SMOKE_COLOR: u32 = 0x1bc7d7;
 
-pub fn run(smoke: bool) -> Result<(), String> {
+pub fn run(
+    smoke: bool,
+    channel: Option<Channel>,
+    updated_from: Option<String>,
+    recovery_notice: Option<String>,
+) -> Result<(), String> {
     #[cfg(not(target_os = "linux"))]
     if smoke {
         return Err(
@@ -40,7 +46,9 @@ pub fn run(smoke: bool) -> Result<(), String> {
                     if smoke {
                         start_smoke(window, cx, smoke_result);
                     }
-                    cx.new(|cx| Launcher::new(smoke, window, cx))
+                    cx.new(|cx| {
+                        Launcher::new(smoke, channel, updated_from, recovery_notice, window, cx)
+                    })
                 },
             );
             cx.spawn(async move |cx| {

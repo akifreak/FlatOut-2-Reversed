@@ -8,11 +8,13 @@ use fo2launcher_core::download::KitDownloader;
 use fo2launcher_core::feed::GitHubFeed;
 use fo2launcher_core::flow::{
     headless_install, parse_headless_args, BuildPaths, BuildProgress, BuildRunner, CancelToken,
-    ErrorKind, Flow, FlowConfig, FlowError, FlowState, KitHandle, Outcome, RunResult, Step,
+    Channel, ErrorKind, Flow, FlowConfig, FlowError, FlowState, KitHandle, Outcome, ReleaseRequest,
+    RunResult, Step,
 };
 use fo2launcher_core::kits::DiskKitStore;
 use fo2launcher_core::paths::{self, Dirs, Settings};
 use fo2launcher_core::runner::ProcessBuildRunner;
+use fo2launcher_core::update::{self, Placement, Target, UpdateCheck, UpdateOffer};
 use fo2launcher_core::verify::{ArchiveKitVerifier, KitPlatform};
 
 pub(crate) fn settings(dirs: &Dirs) -> Settings {
@@ -41,6 +43,128 @@ pub fn self_check() -> Result<(), String> {
     prerequisites(&settings)?;
     println!("Prerequisites: OK");
     Ok(())
+}
+
+pub(crate) fn apply_launcher_update(
+    offer: &UpdateOffer,
+    target: Result<Target, String>,
+    dirs: &Dirs,
+) -> Result<Placement, FlowError> {
+    if target
+        .as_ref()
+        .is_ok_and(|target| !target.matches_commit(crate::OWN_COMMIT))
+    {
+        return Ok(Placement::Stale {
+            reason: "The running launcher's file has already changed.".into(),
+        });
+    }
+    let target = match target.and_then(|target| {
+        update::preflight(&target)?;
+        Ok(target)
+    }) {
+        Ok(target) => target,
+        Err(reason) => {
+            return Ok(Placement::LinkOnly {
+                page_url: offer.page_url.clone(),
+                reason,
+            })
+        }
+    };
+    let verified =
+        update::download_and_verify(offer, Path::new(&dirs.downloads_dir()), &CancelToken::new())?;
+    update::place(&verified, offer, &target)
+}
+
+pub fn launcher_update(args: &[String], dirs: &Dirs) -> Result<ExitCode, String> {
+    let check_only = args[0] == "--check-update";
+    let mut request = ReleaseRequest {
+        channel: None,
+        tag: None,
+    };
+    let mut restart = false;
+    let mut options = args[1..].iter();
+    while let Some(flag) = options.next() {
+        match flag.as_str() {
+            "--channel" if request.channel.is_none() => {
+                request.channel = Some(
+                    options
+                        .next()
+                        .and_then(|value| Channel::parse(value))
+                        .ok_or("--channel requires stable or nightly")?,
+                );
+            }
+            "--release" if check_only && request.tag.is_none() => {
+                request.tag = Some(
+                    options
+                        .next()
+                        .filter(|tag| !tag.starts_with('-'))
+                        .ok_or("--release requires a release tag")?
+                        .clone(),
+                );
+            }
+            "--restart" if !check_only && !restart => restart = true,
+            _ => return Err(format!("Unexpected update argument {flag}")),
+        }
+    }
+    let target = (!check_only).then(update::target_for_running_launcher);
+    let check = update::check(
+        &GitHubFeed::default(),
+        &request,
+        crate::OWN_COMMIT,
+        &CancelToken::new(),
+    );
+    let line = |reason: &str| reason.split_whitespace().collect::<Vec<_>>().join(" ");
+    match check {
+        UpdateCheck::UpToDate => {
+            println!("update: none (same commit)");
+            Ok(ExitCode::SUCCESS)
+        }
+        UpdateCheck::NotNewer { reason } => {
+            println!("update: none ({})", line(&reason));
+            Ok(if check_only {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            })
+        }
+        UpdateCheck::Unavailable { reason } => {
+            println!("update: unavailable ({})", line(&reason));
+            Ok(if check_only {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            })
+        }
+        UpdateCheck::Offer(offer) if check_only => {
+            println!("update: available {} {}", offer.tag, offer.commit);
+            Ok(ExitCode::SUCCESS)
+        }
+        UpdateCheck::Offer(offer) => {
+            let placement =
+                apply_launcher_update(&offer, target.expect("self-update checked target"), dirs)
+                    .map_err(|error| error.message)?;
+            let path = match placement {
+                Placement::Replaced { path } => path,
+                Placement::ReplacedButNotDurable { path, detail } => {
+                    eprintln!("Launcher replaced, but could not confirm durability: {detail}");
+                    path
+                }
+                Placement::Stale { reason } => return Err(reason),
+                Placement::LinkOnly { page_url, reason } => {
+                    println!("link-only: {page_url}");
+                    eprintln!("{reason}");
+                    return Ok(ExitCode::FAILURE);
+                }
+            };
+            println!("{}", path.display());
+            if restart {
+                let original = std::env::args_os().skip(1).collect::<Vec<_>>();
+                update::restart(&path, &original, crate::OWN_COMMIT)
+                    .map_err(|error| error.message)?;
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+    }
 }
 
 pub fn install(args: &[String]) -> Result<ExitCode, String> {
@@ -153,5 +277,41 @@ impl BuildRunner for InstallRunner {
         cancel: &CancelToken,
     ) -> Result<RunResult, FlowError> {
         self.runner.build(kit, paths, progress, cancel)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fo2launcher_core::flow::Asset;
+
+    #[test]
+    fn link_only_does_not_download_with_an_unsafe_target() {
+        let asset = Asset {
+            name: "unreachable".into(),
+            url: "http://127.0.0.1:1".into(),
+            size: 1,
+        };
+        let offer = UpdateOffer {
+            tag: "v0.2.0".into(),
+            commit: "a".repeat(40),
+            asset: asset.clone(),
+            sums: asset,
+            expected_sha256: "b".repeat(64),
+            page_url: "https://github.com/akifreak/FlatOut-2-Reversed/releases/tag/v0.2.0".into(),
+        };
+        let result = apply_launcher_update(
+            &offer,
+            Err("Unsafe launcher folder".into()),
+            &Dirs::system(),
+        )
+        .unwrap();
+        assert_eq!(
+            result,
+            Placement::LinkOnly {
+                page_url: offer.page_url,
+                reason: "Unsafe launcher folder".into(),
+            }
+        );
     }
 }
