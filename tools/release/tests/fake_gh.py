@@ -4,7 +4,7 @@ GitHub model kept in the JSON file $FAKE_GH_STATE. Every call is appended to $FA
 Nothing here touches a network.
 
 State: {"releases": [...], "tags": {name: {"type", "sha"}}, "tag_objects": {sha: {"object": {...}, "message": ...}},
-"next_id", "clock", "latest", "fail": [substrings], "corrupt": [tags whose first uploaded asset is altered], "runs": [...], "jobs": {run id: [...]}}.
+"next_id", "clock", "latest", "fail": [substrings], "corrupt": [tags whose first uploaded asset is altered], "hooks": [a third party adds a Git tag after N matching calls], "malformed": ["releases", "releases-shape", "refs"] (answers that are cut off or of the wrong shape), "runs": [...], "jobs": {run id: [...]}}.
 A release: id, tag_name, draft, prerelease, target_commitish, published_at, assets [{id, name, data(b64)}].
 `fail`: every call whose argument line contains one of these substrings fails with HTTP 500 (a `delete:<tag>` entry
 makes `gh release delete <tag>` fail), so a test can say "the API broke here"."""
@@ -112,7 +112,13 @@ def api(state, args):
         print(json.dumps(public(rel)))
         return
     assert method == "GET", method
-    if rest == "releases":
+    if rest == "releases" and "releases" in state.get("malformed", []):
+        print('[[{"id": 1, "tag_name": "kit-')   # a page cut off in the middle
+    elif rest == "releases" and "releases-shape" in state.get("malformed", []):
+        print(json.dumps([[{"id": 1}]]))   # well-formed JSON, but not a release
+    elif rest.startswith("git/matching-refs/") and "refs" in state.get("malformed", []):
+        print('{"message": "not a list"}')
+    elif rest == "releases":
         emit([public(r) for r in state["releases"]], args, wrap)
     elif rest == "releases/latest":
         rel = next((r for r in state["releases"] if r["tag_name"] == state.get("latest") and not r["draft"]), None)
@@ -230,6 +236,12 @@ def main():
     with open(LOG, "a") as f:
         f.write(line + "\n")
     state = load()
+    for hook in state.get("hooks", []):   # {"match", "after", "add_tag": [name, commit], "seen"}: a change by a third party
+        if hook["match"] in line:
+            hook["seen"] = hook.get("seen", 0) + 1
+            if hook["seen"] > hook["after"]:
+                state["tags"][hook["add_tag"][0]] = {"type": "commit", "sha": hook["add_tag"][1]}
+    save(state)
     for needle in state.get("fail", []):
         if needle.startswith("delete:"):
             if args[:2] == ["release", "delete"] and args[2] == needle[7:]:

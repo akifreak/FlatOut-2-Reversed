@@ -295,5 +295,155 @@ class PublishPush(PublishBase):
         self.assertIn("does not dereference", r.stdout)
 
 
+def hexsha(n):
+    return f"{n:02x}" * 20
+
+
+class Prune(PublishBase):
+    """The schedule arm: nightlies first, then the kit releases that no remaining release names."""
+
+    OLD = "2020-01-01T00:00:00Z"
+
+    def young(self):
+        import datetime
+        return (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def world(self):
+        rh = self.rehearse(event="schedule")
+        return rh
+
+    def add_kit(self, rh, n, published_at=None, tag_commit="same"):
+        tag = f"kit-{hexsha(n)}"
+        rh.add_release(tag, published_at=published_at or self.OLD, assets=[("SHA256SUMS", b"x")],
+                       tag_commit=hexsha(n) if tag_commit == "same" else tag_commit)
+        return tag
+
+    def add_nightly(self, rh, n, published_at=None, draft=False):
+        tag = f"nightly-20201231-{hexsha(n)[:12]}"
+        rh.add_release(tag, draft=draft, published_at=published_at or self.OLD, assets=[(EXE, b"x")],
+                       target=hexsha(n), tag_commit=None if draft else hexsha(n))
+        return tag
+
+    def go(self, rh):
+        results = rh.run_job("prune")
+        self.assertIsNone(rh.failed(results))
+        rh.needs["prune"] = {"candidates": rh.outputs["find"]["candidates"]}
+        return rh.run_job("publish")
+
+    def tags(self, rh):
+        return sorted(r["tag_name"] for r in rh.reload()["releases"])
+
+    def deleted(self, rh):
+        return sorted(c[1] for c in self.create_calls(rh) if c[0] == "delete")
+
+    def test_scheduled_run_does_not_publish_or_read_artifacts(self):
+        rh = self.world()
+        results = self.go(rh)
+        self.assertIsNone(rh.failed(results))
+        self.assertEqual([c for c in self.create_calls(rh) if c[0] in ("create", "patch")], [])
+
+    def test_the_rules_one_kit_each(self):
+        rh = self.world()
+        # K1: a kit of a stable (annotated v tag); its old nightly goes, the kit stays
+        n1 = self.add_nightly(rh, 1)
+        k1 = self.add_kit(rh, 1)
+        rh.add_tag("v0.2.0", hexsha(1), annotated_as=hexsha(144), message="nightly: x")
+        # K2: a v* tag without a release
+        k2 = self.add_kit(rh, 2)
+        rh.add_tag("v0.3.0", hexsha(2))
+        # K3: a surviving (young) nightly names it
+        k3 = self.add_kit(rh, 3)
+        n3 = self.add_nightly(rh, 3, published_at=self.young())
+        # K4: an old orphan nothing names; K5: young; K6: its tag points elsewhere
+        k4 = self.add_kit(rh, 4)
+        k5 = self.add_kit(rh, 5, published_at=self.young())
+        k6 = self.add_kit(rh, 6, tag_commit=hexsha(77))
+        # K7: a draft nightly (no tag yet) targets it
+        k7 = self.add_kit(rh, 7)
+        n7 = self.add_nightly(rh, 7, draft=True)
+        results = self.go(rh)
+        self.assertIsNone(rh.failed(results), [(n, getattr(r, "stderr", r)) for n, r in results])
+        self.assertEqual(self.deleted(rh), sorted([n1, k4]))
+        remaining = self.tags(rh)
+        for kept in (k1, k2, k3, k5, k6, k7, n3, n7):
+            self.assertIn(kept, remaining)
+        # the nightlies were deleted before any kit
+        self.assertEqual(self.create_calls(rh)[0], ("delete", n1))
+        # the deleted tags went with their releases, the kept ones stay
+        tags = rh.reload()["tags"]
+        self.assertNotIn(k4, tags)
+        self.assertIn(k1, tags)
+
+    def test_a_failed_nightly_deletion_stops_before_any_kit(self):
+        rh = self.world()
+        n1 = self.add_nightly(rh, 1)
+        k4 = self.add_kit(rh, 4)
+        rh.set_fail(f"delete:{n1}")
+        results = self.go(rh)
+        failed = rh.failed(results)
+        self.assertEqual(failed[0], "Remove eligible nightlies and their tags")
+        self.assertIn(k4, self.tags(rh))
+        self.assertEqual([c for c in self.create_calls(rh) if c[0] == "delete" and c[1].startswith("kit-")], [])
+
+    def assertNoKitDeleted(self, rh, results, *, red=True):
+        if red:
+            self.assertIsNotNone(rh.failed(results))
+        self.assertEqual([t for t in self.deleted(rh) if t.startswith("kit-")], [])
+
+    def test_fail_closed_on_api_errors_and_bad_answers(self):
+        cases = {
+            "protected refs unreadable": dict(fail=["git/matching-refs"]),
+            "kit tag lookup fails": dict(fail=["git/ref/tags/kit-"]),
+            "refs of the wrong shape": dict(malformed=["refs"]),
+            "release list cut off": dict(malformed=["releases"]),
+            "release list of the wrong shape": dict(malformed=["releases-shape"]),
+        }
+        for label, injected in cases.items():
+            with self.subTest(label):
+                rh = self.world()
+                self.add_kit(rh, 4)
+                rh.add_tag("v0.1.0", hexsha(50))
+                state = rh.reload()
+                state.update({k: v for k, v in injected.items()})
+                rh.save()
+                rh.needs["prune"] = {"candidates": "[]"}
+                results = rh.run_job("publish")
+                self.assertNoKitDeleted(rh, results)
+
+    def test_v_tag_that_cannot_be_dereferenced_protects_everything(self):
+        rh = self.world()
+        k4 = self.add_kit(rh, 4)
+        rh.add_tag("v0.1.0", hexsha(50), annotated_as=hexsha(145))
+        rh.reload()["tag_objects"].pop(hexsha(145), None)
+        state = rh.reload()
+        state["tag_objects"].pop(hexsha(145))
+        rh.save()
+        rh.needs["prune"] = {"candidates": "[]"}
+        results = rh.run_job("publish")
+        self.assertNoKitDeleted(rh, results)
+        self.assertIn(k4, self.tags(rh))
+
+    def test_a_tag_pushed_while_the_run_is_going_protects_its_kit(self):
+        # the recheck right before the deletion reads the v* tags again: a tag that appeared after the first read wins
+        rh = self.world()
+        k4 = self.add_kit(rh, 4)
+        rh.needs["prune"] = {"candidates": "[]"}
+        step = next(s for s in rh.steps("publish") if s.get("name") == "Remove kit releases that no remaining release names")
+        state = rh.reload()
+        state["hooks"] = [{"match": "matching-refs", "after": 1, "add_tag": ["v9.9.9", hexsha(4)]}]
+        rh.save()
+        r = rh.run_script("publish", step)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn(k4, self.tags(rh))
+
+    def test_a_kit_with_unrelated_name_or_draft_is_never_a_candidate(self):
+        rh = self.world()
+        rh.add_release("kit-short", published_at=self.OLD, tag_commit=hexsha(5))
+        rh.add_release(f"kit-{hexsha(6)}", draft=True, published_at=self.OLD)
+        rh.add_release("v0.1.0", prerelease=False, published_at=self.OLD, tag_commit=hexsha(7))
+        self.assertIsNone(rh.failed(self.go(rh)))
+        self.assertEqual(self.deleted(rh), [])
+
+
 if __name__ == "__main__":
     unittest.main()
