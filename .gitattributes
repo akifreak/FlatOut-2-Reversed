@@ -1,0 +1,2 @@
+tools/fo2launcher/core/tests/fixtures/** -text
+tools/release/minisign.pub -text
