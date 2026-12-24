@@ -445,5 +445,277 @@ class Prune(PublishBase):
         self.assertEqual(self.deleted(rh), [])
 
 
+class Promote(PublishBase):
+    """promote.yml's two jobs, from the tag push to the stable release, against a fake GitHub that already holds the nightly
+    and kit-<commit> (what release.yml's publish leaves behind)."""
+
+    NIGHTLY = f"nightly-20261223-{SYN_SHA[:12]}"
+    TAG = "v0.2.0"
+
+    def promote(self, *, message_digest=None, nightly_published=True):
+        rh = rehearsal.Rehearsal(self, "promote.yml", sha=SYN_SHA, ref_name=self.TAG)
+        kit_assets = [(p.name, p.read_bytes()) for p in sorted((self.release / "kit").iterdir())]
+        player_assets = [(p.name, p.read_bytes()) for p in sorted((self.release / "player").iterdir())]
+        rh.add_release(KIT_TAG, assets=kit_assets, tag_commit=SYN_SHA, published_at="2026-12-23T01:00:00Z")
+        rh.add_release(self.NIGHTLY, assets=player_assets, tag_commit=SYN_SHA, published_at="2026-12-23T01:00:05Z",
+                       draft=not nightly_published)
+        self.digest = hashlib.sha256(dict(kit_assets)["SHA256SUMS"]).hexdigest()
+        message = f"nightly: {self.NIGHTLY}\nsha256sums: {message_digest or self.digest}\n"
+        rh.add_tag(self.TAG, SYN_SHA, annotated_as="c" * 40, message=message)
+        state = rh.reload()
+        state["runs"] = [{"id": 5, "head_branch": "main"}]
+        state["jobs"] = {"5": [{"id": 1, "name": "win-dry-run", "conclusion": "success"}]}
+        rh.save()
+        rh.add_release("v0.1.0", prerelease=False, assets=[(EXE, b"old")], tag_commit="9" * 40,
+                       published_at="2026-12-20T00:00:00Z")
+        state = rh.reload()
+        state["latest"] = "v0.1.0"
+        rh.save()
+        return rh
+
+    def verify(self, rh):
+        return rh.run_job("verify")
+
+    def stage(self, rh):
+        """What upload-artifact / download-artifact carry from `verify` to `publish`."""
+        for name in ("player", "kit-sums"):
+            shutil.rmtree(rh.temp / name, ignore_errors=True)
+        shutil.copytree(rh.temp / "verify-player", rh.temp / "player")
+        (rh.temp / "kit-sums").mkdir()
+        shutil.copy(rh.temp / "verify-kit/SHA256SUMS", rh.temp / "kit-sums/SHA256SUMS")
+        rh.needs["verify"] = {k: v for k, v in rh.outputs.get("tag", {}).items()}
+        rh.needs["verify"].update(rh.outputs["check"])
+
+    def run_both(self, rh):
+        results = self.verify(rh)
+        self.assertIsNone(rh.failed(results), [(n, getattr(r, "stdout", r) + getattr(r, "stderr", "")) for n, r in results])
+        self.stage(rh)
+        return rh.run_job("publish")
+
+    def writes(self, rh):
+        return [c for c in self.create_calls(rh)]
+
+    def test_verify_and_publish(self):
+        rh = self.promote()
+        results = self.run_both(rh)
+        self.assertIsNone(rh.failed(results), [(n, getattr(r, "stdout", r) + getattr(r, "stderr", "")) for n, r in results])
+        self.assertEqual(rh.outputs["check"], {"player_count": "2", "kit_count": "10"})
+        state = rh.reload()
+        stable = release_of(state, self.TAG)
+        self.assertFalse(stable["draft"])
+        self.assertFalse(stable["prerelease"])
+        self.assertEqual(asset_names(stable), sorted([EXE, APPIMAGE]))
+        self.assertEqual(state["latest"], self.TAG)
+        for sentence in ("v0.1.0 users: download this launcher once; from now on it updates itself.",
+                         "Windows was tested under Wine and in a game-free native dry run, not on a Windows PC.",
+                         f"kit-{SYN_SHA}", SYN_SHA, self.digest):
+            self.assertIn(sentence, stable["body"])
+        nightly = release_of(state, self.NIGHTLY)
+        for name in (EXE, APPIMAGE):   # byte-identical to the nightly's, and to the kit's lines
+            self.assertEqual(asset(stable, name), asset(nightly, name))
+        # one create (a draft with --verify-tag --latest), one undraft with make_latest; the kit and the nightly untouched
+        self.assertEqual([c[0] for c in self.writes(rh)], ["create", "patch"])
+        log = "\n".join(rh.calls())
+        self.assertIn("--verify-tag --draft --latest", log)
+        self.assertIn("-F draft=false -F prerelease=false -f make_latest=true", log)
+        kit = release_of(state, KIT_TAG)
+        self.assertFalse(kit["draft"])
+        self.assertTrue(kit["prerelease"])
+        self.assertEqual(len(kit["assets"]), 10)
+        self.assertEqual(kit["published_at"], "2026-12-23T01:00:00Z")
+
+    def test_tag_message_digest_must_match(self):
+        rh = self.promote(message_digest="0" * 64)
+        failed = rh.failed(self.verify(rh))
+        self.assertIn("does not have the digest named in the tag", failed[1].stdout)
+        self.assertEqual(self.writes(rh), [])
+
+    def test_the_tag_must_be_annotated_and_name_the_nightly(self):
+        rh = self.promote()
+        rh.add_tag(self.TAG, SYN_SHA)   # lightweight now
+        failed = rh.failed(self.verify(rh))
+        self.assertIn("not an annotated tag", failed[1].stdout)
+
+    def test_kit_release_problems_stop_verify(self):
+        cases = {"missing": lambda rh: rh.reload() and None, "draft": None, "elsewhere": None}
+        for label in ("missing", "draft", "elsewhere", "not a prerelease"):
+            with self.subTest(label):
+                rh = self.promote()
+                state = rh.reload()
+                kit = release_of(state, KIT_TAG)
+                if label == "missing":
+                    state["releases"].remove(kit)
+                elif label == "draft":
+                    kit["draft"] = True
+                elif label == "elsewhere":
+                    state["tags"][KIT_TAG]["sha"] = "e" * 40
+                else:
+                    kit["prerelease"] = False
+                rh.save()
+                failed = rh.failed(self.verify(rh))
+                self.assertIsNotNone(failed)
+                self.assertIn(f"kit-{SYN_SHA}", failed[1].stdout)
+                self.assertEqual(self.writes(rh), [])
+
+    def test_nightly_must_be_a_published_prerelease(self):
+        rh = self.promote(nightly_published=False)
+        failed = rh.failed(self.verify(rh))
+        self.assertIn("has no published release", failed[1].stdout)
+
+    def test_commit_must_be_on_main(self):
+        rh = self.promote()
+        (rh.dir / "not_on_main").write_text("")
+        failed = rh.failed(self.verify(rh))
+        self.assertIn("is not on main", failed[1].stdout)
+
+    def test_win_dry_run_must_have_succeeded(self):
+        rh = self.promote()
+        state = rh.reload()
+        state["jobs"]["5"][0]["conclusion"] = "failure"
+        rh.save()
+        failed = rh.failed(self.verify(rh))
+        self.assertIn("no release.yml run of", failed[1].stdout)
+
+    def test_promote_check_rejections_stop_verify(self):
+        rh = self.promote()
+        state = rh.reload()
+        nightly = release_of(state, self.NIGHTLY)
+        extra = {"id": 9001, "name": "SHA256SUMS", "data": base64.b64encode(b"x").decode()}
+        nightly["assets"].append(extra)   # a SHA256SUMS in the player release
+        rh.save()
+        failed = rh.failed(self.verify(rh))
+        self.assertEqual(failed[0], "The two sets match the digest and pass promote_check.sh")
+        self.assertIn("unexpected asset in the player dir: SHA256SUMS", failed[1].stderr)
+
+    def test_a_check_that_reports_no_counts_is_refused(self):
+        rh = self.promote()
+        stub = rh.workspace / "tools/release/promote_check.sh"
+        stub.unlink()
+        stub.write_text("#!/bin/bash\necho 'promote_check: ok: something else'\n")
+        failed = rh.failed(self.verify(rh))
+        self.assertIn("did not report the size of the verified sets", failed[1].stdout)
+
+    def test_count_must_match_the_files_checked(self):
+        rh = self.promote()
+        stub = rh.workspace / "tools/release/promote_check.sh"
+        stub.unlink()
+        stub.write_text("#!/bin/bash\necho 'promote_check: ok: t, commit c, SHA256SUMS digest d, player assets 3, kit assets 10'\n")
+        failed = rh.failed(self.verify(rh))
+        self.assertIn("did not report the size of the verified sets", failed[1].stdout)
+
+    # publish alone, from verified artifacts
+    def staged(self):
+        rh = self.promote()
+        self.assertIsNone(rh.failed(self.verify(rh)))
+        self.stage(rh)
+        return rh
+
+    def publish_job(self, rh):
+        results = rh.run_job("publish")
+        return rh.failed(results)
+
+    def test_publish_refuses_when_the_release_exists(self):
+        for draft in (False, True):
+            with self.subTest(draft=draft):
+                rh = self.staged()
+                rh.add_release(self.TAG, draft=draft, prerelease=False, assets=[(EXE, b"x")])
+                failed = self.publish_job(rh)
+                self.assertIn(f"{self.TAG} already has a release", failed[1].stdout)
+                self.assertEqual(self.writes(rh), [])
+
+    def test_publish_refuses_a_wrong_digest(self):
+        rh = self.staged()
+        (rh.temp / "kit-sums/SHA256SUMS").write_bytes((rh.temp / "kit-sums/SHA256SUMS").read_bytes() + b"")
+        env_digest = "1" * 64
+        rh.needs["verify"]["digest"] = env_digest
+        failed = self.publish_job(rh)
+        self.assertIsNotNone(failed)
+        self.assertEqual(self.writes(rh), [])
+
+    def test_publish_refuses_staged_launchers_that_differ_from_the_sums(self):
+        rh = self.staged()
+        (rh.temp / "player" / APPIMAGE).write_bytes(b"\x7fELF-tampered")
+        failed = self.publish_job(rh)
+        self.assertIsNotNone(failed)
+        self.assertEqual(self.writes(rh), [])
+
+    def test_publish_refuses_an_extra_staged_file(self):
+        rh = self.staged()
+        (rh.temp / "player" / "extra.bin").write_text("x")
+        failed = self.publish_job(rh)
+        self.assertIsNotNone(failed)
+        self.assertEqual(self.writes(rh), [])
+
+    def test_publish_refuses_a_hostile_sums_file(self):
+        rh = self.staged()
+        sums = rh.temp / "kit-sums/SHA256SUMS"
+        sums.write_text(sums.read_text() + f"{'0' * 64}  ../escape\n")
+        rh.needs["verify"]["digest"] = hashlib.sha256(sums.read_bytes()).hexdigest()
+        failed = self.publish_job(rh)
+        self.assertIsNotNone(failed)
+        self.assertEqual(self.writes(rh), [])
+
+    def test_a_draft_with_a_wrong_upload_is_never_undrafted(self):
+        rh = self.staged()
+        state = rh.reload()
+        state["corrupt"] = [self.TAG]
+        rh.save()
+        failed = self.publish_job(rh)
+        self.assertIsNotNone(failed)
+        state = rh.reload()
+        self.assertTrue(release_of(state, self.TAG)["draft"])
+        self.assertEqual([c[0] for c in self.writes(rh)], ["create"])
+        self.assertEqual(state["latest"], "v0.1.0")
+
+    def test_the_kit_release_vanished_before_the_publication(self):
+        rh = self.staged()
+        state = rh.reload()
+        state["releases"].remove(release_of(state, KIT_TAG))
+        rh.save()
+        failed = self.publish_job(rh)
+        self.assertIn("vanished", failed[1].stdout)
+        self.assertTrue(release_of(rh.reload(), self.TAG)["draft"])
+        self.assertEqual([c[0] for c in self.writes(rh)], ["create"])
+
+    def test_the_kit_release_vanishes_between_the_checks_and_the_undraft(self):
+        rh = self.staged()
+        state = rh.reload()
+        state["hooks"] = [{"match": f"releases/tags/kit-{SYN_SHA}", "after": 0, "delete_release": KIT_TAG}]
+        rh.save()
+        failed = self.publish_job(rh)
+        self.assertIn("vanished", failed[1].stdout)
+        self.assertTrue(release_of(rh.reload(), self.TAG)["draft"])
+        self.assertNotIn("patch", [c[0] for c in self.writes(rh)])
+
+    def test_the_kit_sums_changed_before_the_undraft(self):
+        rh = self.staged()
+        state = rh.reload()
+        kit = release_of(state, KIT_TAG)
+        next(a for a in kit["assets"] if a["name"] == "SHA256SUMS")["data"] = base64.b64encode(b"changed\n").decode()
+        rh.save()
+        failed = self.publish_job(rh)
+        self.assertIn("SHA256SUMS changed", failed[1].stdout)
+        self.assertTrue(release_of(rh.reload(), self.TAG)["draft"])
+
+    def test_the_kit_tag_moved_before_the_undraft(self):
+        rh = self.staged()
+        state = rh.reload()
+        state["tags"][KIT_TAG]["sha"] = "f" * 40
+        rh.save()
+        failed = self.publish_job(rh)
+        self.assertIn("no longer dereferences", failed[1].stdout)
+        self.assertTrue(release_of(rh.reload(), self.TAG)["draft"])
+
+    def test_latest_that_does_not_move_is_caught(self):
+        rh = self.staged()
+        # a GitHub that ignores make_latest: the final check must notice
+        script = rh.workspace / "tools/release/release_lib.sh"
+        step = next(s for s in rh.steps("publish") if s.get("name") == "Publish the verified launchers as a stable release")
+        step = dict(step, run=step["run"].replace("-f make_latest=true", "-f make_latest=false"))
+        r = rh.run_script("publish", step)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("releases/latest is not", r.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

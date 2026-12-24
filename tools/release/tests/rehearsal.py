@@ -45,6 +45,10 @@ class Rehearsal:
         shim = self.bin / "gh"
         shim.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{FAKE_GH}" "$@"\n')
         shim.chmod(shim.stat().st_mode | stat.S_IXUSR)
+        git = self.bin / "git"   # the checkout is not rehearsed: fetch is a no-op, HEAD is the run's commit
+        git.write_text('#!/bin/sh\ncase "$1" in\n  merge-base) [ -e "$FAKE_NOT_ON_MAIN" ] && exit 1; exit 0;;\n'
+                       '  rev-parse) echo "$GITHUB_SHA";;\n  *) exit 0;;\nesac\n')
+        git.chmod(git.stat().st_mode | stat.S_IXUSR)
         self.workspace = self.dir / "work"
         self.temp = self.dir / "temp"
         self.workspace.mkdir()
@@ -141,6 +145,7 @@ class Rehearsal:
             "GITHUB_REPOSITORY": self.repo, "GITHUB_SHA": self.sha, "GITHUB_REF_NAME": self.ref_name,
             "GITHUB_EVENT_NAME": self.event, "GITHUB_OUTPUT": str(self.github_output), "RUNNER_TEMP": str(self.temp),
             "GITHUB_WORKSPACE": str(self.workspace), "FAKE_GH_STATE": str(self.state_file), "FAKE_GH_LOG": str(self.log),
+            "FAKE_NOT_ON_MAIN": str(self.dir / "not_on_main"),
         })
         return env
 

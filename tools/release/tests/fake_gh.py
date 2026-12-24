@@ -240,7 +240,10 @@ def main():
         if hook["match"] in line:
             hook["seen"] = hook.get("seen", 0) + 1
             if hook["seen"] > hook["after"]:
-                state["tags"][hook["add_tag"][0]] = {"type": "commit", "sha": hook["add_tag"][1]}
+                if "add_tag" in hook:
+                    state["tags"][hook["add_tag"][0]] = {"type": "commit", "sha": hook["add_tag"][1]}
+                if "delete_release" in hook:
+                    state["releases"] = [r for r in state["releases"] if r["tag_name"] != hook["delete_release"]]
     save(state)
     for needle in state.get("fail", []):
         if needle.startswith("delete:"):

@@ -90,22 +90,35 @@ class Workflows(unittest.TestCase):
         self.assertIn('"$EXE" --self-check', job)
 
     def test_promote_has_no_hard_coded_counts_or_file_lists(self):
-        # a number compared with the asset count, or a literal file name of the set, would drift from the script
+        # a number compared with an asset count, or a literal file name of the kit set, would drift from the scripts
         self.assertNotRegex(PROMOTE, r"-eq \d{2,}")
         self.assertNotRegex(PROMOTE, r"assets \| length\b.*\d{2,}")
-        fixed, _ = script_set()
-        for name in fixed:
-            self.assertNotIn(name, PROMOTE.replace("FlatOut2Recomp-Launcher-x86_64", ""), name)
-        self.assertIn("count=$count", PROMOTE)
-        self.assertIn("-eq $COUNT", PROMOTE)
+        kit, _ = script_set()
+        for name in kit:
+            self.assertNotIn(name, PROMOTE, name)
+        self.assertIn("player_count=$player_count", PROMOTE)
+        self.assertIn("kit_count=$kit_count", PROMOTE)
+        self.assertIn("-eq $PLAYER_COUNT", PROMOTE)
+        self.assertIn("$KIT_COUNT", PROMOTE)
 
-    def test_stable_notes_point_only_to_the_launchers(self):
-        notes = re.search(r'notes="Stable release.*?(?=\n\s*gh release create)', PROMOTE, re.S).group(0)
+    def test_promote_publishes_two_files_and_never_touches_the_kit(self):
+        job = PROMOTE[PROMOTE.index("\n  publish:"):]
+        self.assertNotRegex(job, r"gh release (delete|edit|upload)")
+        self.assertNotRegex(job, r"-X (PATCH|DELETE)[^\n]*kit")
+        code = "\n".join(l for l in job.splitlines() if not l.lstrip().startswith("#"))
+        self.assertNotIn("sha256sum -c", code)   # the draft has no SHA256SUMS: sums_check.sh checks the subset
+        self.assertIn('sums_extract "$sums" "$subset" "${SUMS_LAUNCHERS[@]}"', job)
+        self.assertIn("-F draft=false -F prerelease=false -f make_latest=true", job)
+        self.assertIn("rl_tag_commit", job)
+
+    def test_stable_notes_say_the_launcher_updates_itself(self):
+        job = PROMOTE[PROMOTE.index("\n  publish:"):]
+        notes = re.search(r'notes="Stable release.*?(?=\n\s*gh release create)', job, re.S).group(0)
         for f in LAUNCHERS:
             self.assertIn(f, notes)
-        self.assertNotIn("fo2-kit", notes)
-        self.assertNotIn("ffmpeg", notes)
+        self.assertIn("v0.1.0 users: download this launcher once; from now on it updates itself.", notes)
         self.assertIn("Windows was tested under Wine and in a game-free native dry run, not on a Windows PC.", notes)
+        self.assertNotIn("fo2-kit-", notes)
 
     def test_nightly_notes_point_only_to_the_launchers(self):
         notes = re.search(r'notes="Experimental nightly.*?(?=\n\s*gh release create)', RELEASE, re.S).group(0)
@@ -115,9 +128,10 @@ class Workflows(unittest.TestCase):
         self.assertIn("GITHUB_SHA", notes)
         self.assertIn("$kit_tag", notes)
 
-    def test_script_reports_the_count_promote_reads(self):
-        self.assertIn("assets $((${#expected[@]} + 1))", CHECK)
-        self.assertIn("assets \\([0-9]", PROMOTE)
+    def test_script_reports_the_counts_promote_reads(self):
+        self.assertIn("player assets ${#SUMS_LAUNCHERS[@]}, kit assets $((${#kit_files[@]} + 1))", CHECK)
+        self.assertIn("player assets \\([0-9]", PROMOTE)
+        self.assertIn("kit assets \\([0-9]", PROMOTE)
 
 
 if __name__ == "__main__":

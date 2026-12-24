@@ -1,12 +1,14 @@
 name: Promote a nightly to a stable release
 
-# Pushing an annotated tag vX.Y.Z whose message names a verified nightly publishes that nightly's files, unchanged,
-# as a stable release. The tag is made by hand after tools/release/gate.sh has passed (docs/release.md). The tag
-# message holds two lines:
+# Pushing an annotated tag vX.Y.Z whose message names a verified nightly publishes that nightly's two launchers, unchanged,
+# as a stable release (release layout 2: the kit release kit-<commit> is shared and never touched). The tag is made by
+# hand after tools/release/gate.sh has passed (docs/release.md). The tag message holds two lines:
 #   nightly: nightly-YYYYMMDD-<sha>
-#   sha256sums: <SHA-256 of the nightly's SHA256SUMS file>
+#   sha256sums: <SHA-256 of kit-<commit>'s SHA256SUMS file>
 # GitHub runs a tag's workflow from the tagged commit, so only a nightly built from a commit that contains this file
 # can be promoted. Nothing here builds anything: the files are the nightly's, checked and copied.
+# The steps are separate `run:` scripts on purpose: tools/release/tests/test_promote_workflow.py runs them against a
+# fake gh before any tag is pushed.
 
 "on":
   push:
@@ -30,7 +32,8 @@ jobs:
       nightly: ${{ steps.tag.outputs.nightly }}
       digest: ${{ steps.tag.outputs.digest }}
       commit: ${{ steps.tag.outputs.commit }}
-      count: ${{ steps.check.outputs.count }}
+      player_count: ${{ steps.check.outputs.player_count }}
+      kit_count: ${{ steps.check.outputs.kit_count }}
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -83,31 +86,45 @@ jobs:
         run: |
           [[ $(git rev-parse HEAD) == "$GITHUB_SHA" ]]
           grep -Fx 'Publication status: cleared' docs/release.md
-      - name: The nightly is a published prerelease and the stable tag is free
+      - name: The nightly and its kit release are published prereleases at that commit
         env:
           NIGHTLY: ${{ steps.tag.outputs.nightly }}
+          COMMIT: ${{ steps.tag.outputs.commit }}
         run: |
-          release=$(gh api "repos/$GH_REPO/releases/tags/$NIGHTLY")
+          source tools/release/release_lib.sh
+          release=$(rl_api "repos/$GH_REPO/releases/tags/$NIGHTLY") \
+            || { echo "::error::$NIGHTLY has no published release"; exit 1; }
           jq -e '.prerelease == true and .draft == false and .published_at != null' <<< "$release" >/dev/null \
             || { echo "::error::$NIGHTLY is not a published prerelease"; exit 1; }
-      - name: The nightly's assets match the digest and pass promote_check.sh
+          kit=$(rl_api "repos/$GH_REPO/releases/tags/kit-$COMMIT") \
+            || { echo "::error::kit-$COMMIT has no published release"; exit 1; }
+          jq -e '.prerelease == true and .draft == false and .published_at != null' <<< "$kit" >/dev/null \
+            || { echo "::error::kit-$COMMIT is not a published prerelease"; exit 1; }
+          [[ $(rl_tag_commit "kit-$COMMIT") == "$COMMIT" ]] \
+            || { echo "::error::kit-$COMMIT no longer dereferences to $COMMIT: the draft $TAG stays unpublished"; exit 1; }
+      - name: The two sets match the digest and pass promote_check.sh
         id: check
         env:
           NIGHTLY: ${{ steps.tag.outputs.nightly }}
           DIGEST: ${{ steps.tag.outputs.digest }}
           COMMIT: ${{ steps.tag.outputs.commit }}
         run: |
-          assets=$RUNNER_TEMP/assets
-          mkdir "$assets"
-          gh release download "$NIGHTLY" --dir "$assets"
-          [[ $(sha256sum "$assets/SHA256SUMS" | cut -d' ' -f1) == "$DIGEST" ]] \
-            || { echo "::error::SHA256SUMS does not have the digest named in the tag"; exit 1; }
-          bash tools/release/promote_check.sh "$assets" "$NIGHTLY" "$COMMIT" | tee "$RUNNER_TEMP/check.out"
-          # the number of assets is the size of the set promote_check.sh verified, not a number written here
-          count=$(sed -n 's/^promote_check: ok: .*, assets \([0-9]\{1,3\}\)$/\1/p' "$RUNNER_TEMP/check.out")
-          [[ $count =~ ^[0-9]+$ && $(find "$assets" -type f | wc -l) -eq $count ]] \
-            || { echo "::error::promote_check.sh did not report the size of the verified set"; exit 1; }
-          echo "count=$count" >> "$GITHUB_OUTPUT"
+          player=$RUNNER_TEMP/verify-player
+          kit=$RUNNER_TEMP/verify-kit
+          mkdir "$player" "$kit"
+          gh release download "$NIGHTLY" --dir "$player"
+          gh release download "kit-$COMMIT" --dir "$kit"
+          [[ $(sha256sum "$kit/SHA256SUMS" | cut -d' ' -f1) == "$DIGEST" ]] \
+            || { echo "::error::kit-$COMMIT's SHA256SUMS does not have the digest named in the tag"; exit 1; }
+          bash tools/release/promote_check.sh "$player" "$kit" "$NIGHTLY" "$COMMIT" | tee "$RUNNER_TEMP/check.out"
+          # both counts are the sizes of the sets promote_check.sh verified, not numbers written here
+          player_count=$(sed -n 's/^promote_check: ok: .*, player assets \([0-9]\{1,3\}\), kit assets [0-9]\{1,3\}$/\1/p' "$RUNNER_TEMP/check.out")
+          kit_count=$(sed -n 's/^promote_check: ok: .*, player assets [0-9]\{1,3\}, kit assets \([0-9]\{1,3\}\)$/\1/p' "$RUNNER_TEMP/check.out")
+          [[ $player_count =~ ^[0-9]+$ && $kit_count =~ ^[0-9]+$ \
+             && $(find "$player" -type f | wc -l) -eq $player_count && $(find "$kit" -type f | wc -l) -eq $kit_count ]] \
+            || { echo "::error::promote_check.sh did not report the size of the verified sets"; exit 1; }
+          echo "player_count=$player_count" >> "$GITHUB_OUTPUT"
+          echo "kit_count=$kit_count" >> "$GITHUB_OUTPUT"
       - name: win-dry-run of that commit's release.yml run succeeded
         env:
           COMMIT: ${{ steps.tag.outputs.commit }}
@@ -126,10 +143,16 @@ jobs:
           exit 1
       - uses: actions/upload-artifact@v4
         with:
-          name: verified-assets
+          name: verified-player
           retention-days: 1
           if-no-files-found: error
-          path: ${{ runner.temp }}/assets/*
+          path: ${{ runner.temp }}/verify-player/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-kit-sums
+          retention-days: 1
+          if-no-files-found: error
+          path: ${{ runner.temp }}/verify-kit/SHA256SUMS
 
   publish:
     needs: verify
@@ -137,8 +160,9 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
+    # the same group as release.yml's publish: creation, pruning and promotion never interleave
     concurrency:
-      group: stable-release-write
+      group: release-write
       cancel-in-progress: false
     env:
       GH_TOKEN: ${{ github.token }}
@@ -147,48 +171,74 @@ jobs:
       NIGHTLY: ${{ needs.verify.outputs.nightly }}
       DIGEST: ${{ needs.verify.outputs.digest }}
       COMMIT: ${{ needs.verify.outputs.commit }}
-      COUNT: ${{ needs.verify.outputs.count }}
+      PLAYER_COUNT: ${{ needs.verify.outputs.player_count }}
+      KIT_COUNT: ${{ needs.verify.outputs.kit_count }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
       - uses: actions/download-artifact@v4
         with:
-          name: verified-assets
-          path: ${{ runner.temp }}/assets
-      - name: Publish the verified files as a stable release
+          name: verified-player
+          path: ${{ runner.temp }}/player
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-kit-sums
+          path: ${{ runner.temp }}/kit-sums
+      - name: Publish the verified launchers as a stable release
         run: |
           [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          assets=$RUNNER_TEMP/assets
-          cd "$assets"
-          [[ $(sha256sum SHA256SUMS | cut -d' ' -f1) == "$DIGEST" ]]
-          sha256sum -c SHA256SUMS
-          mapfile -t files < <(printf '%s\n' * | LC_ALL=C sort)
-          [[ $COUNT =~ ^[0-9]+$ && ${#files[@]} -eq $COUNT ]]
+          source tools/release/sums_check.sh
+          source tools/release/release_lib.sh
+          player=$RUNNER_TEMP/player
+          sums=$RUNNER_TEMP/kit-sums/SHA256SUMS
+          # no full `sha256sum -c`: the player release has no SHA256SUMS. The transported digest is checked against the
+          # tag's line, then exactly the two launcher lines are taken out of it and the staged files checked against them.
+          [[ $(sums_digest "$sums") == "$DIGEST" ]]
+          sums_validate "$sums"
+          subset=$RUNNER_TEMP/launcher-sums
+          sums_extract "$sums" "$subset" "${SUMS_LAUNCHERS[@]}"
+          sums_expect_exact "$subset" "${SUMS_LAUNCHERS[@]}"
+          mapfile -t files < <(cd "$player" && printf '%s\n' * | LC_ALL=C sort)
+          [[ $PLAYER_COUNT =~ ^[0-9]+$ && ${#files[@]} -eq $PLAYER_COUNT ]]
+          [[ $(printf '%s\n' "${files[@]}") == "$(printf '%s\n' "${SUMS_LAUNCHERS[@]}" | LC_ALL=C sort)" ]]
+          sums_check_dir "$sums" "$player" "${SUMS_LAUNCHERS[@]}"
           # a release (draft or published) for this tag already exists: fail and change nothing
-          if gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" \
-               | jq -e --arg tag "$TAG" 'any(.[][]; .tag_name == $tag)' >/dev/null; then
-            echo "::error::$TAG already has a release"
-            exit 1
-          fi
-          notes="Stable release $TAG, built from commit $COMMIT (SHA256SUMS digest $DIGEST)."
+          releases=$(rl_releases) || { echo "::error::the release list could not be read; nothing is created"; exit 1; }
+          [[ $(rl_release_state "$releases" "$TAG") == absent ]] || { echo "::error::$TAG already has a release"; exit 1; }
+          notes="Stable release $TAG, built from commit $COMMIT (the nightly $NIGHTLY). Its kit release is kit-$COMMIT; this release has no SHA256SUMS of its own."
           notes+=$'\n\n'"Download FlatOut2Recomp-Launcher-x86_64.AppImage (Linux) or FlatOut2Recomp-Launcher-x86_64.exe (Windows) and run it."
+          notes+=$'\n\n'"v0.1.0 users: download this launcher once; from now on it updates itself."
+          notes+=$'\n\n'"SHA-256 (from kit-$COMMIT's SHA256SUMS, digest $DIGEST):"$'\n'"$(cat "$subset")"
           notes+=$'\n\n'"Windows was tested under Wine and in a game-free native dry run, not on a Windows PC."
-          gh release create "$TAG" "${files[@]}" --verify-tag --draft --latest \
+          gh release create "$TAG" "${files[@]/#/$player/}" --verify-tag --draft --latest \
             --title "$TAG" --notes "$notes"
-          id=$(gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" \
-            | jq -r --arg tag "$TAG" '[.[][] | select(.tag_name == $tag and .draft == true)] | if length == 1 then .[0].id else empty end')
-          [[ $id =~ ^[0-9]+$ ]] || { echo "::error::the draft for $TAG was not found exactly once"; exit 1; }
-          # download the draft's assets and check them against the digest before anyone can see the release
+          releases=$(rl_releases)
+          id=$(rl_release_id "$releases" "$TAG" true) || { echo "::error::the draft for $TAG was not found exactly once"; exit 1; }
+          # download the draft's assets and check them against the launcher lines before anyone can see the release
+          release=$(rl_api "repos/$GH_REPO/releases/$id")
+          jq -e '.draft == true' <<< "$release" > /dev/null
           check=$RUNNER_TEMP/draft
-          mkdir "$check"
-          release=$(gh api "repos/$GH_REPO/releases/$id")
-          [[ $(jq -r '.assets | length' <<< "$release") -eq $COUNT ]]
-          while IFS=$'\t' read -r aid name; do
-            [[ $name =~ ^[A-Za-z0-9._+-]+$ ]]
-            gh api -H 'Accept: application/octet-stream' "repos/$GH_REPO/releases/assets/$aid" > "$check/$name"
-          done < <(jq -r '.assets[] | [.id, .name] | @tsv' <<< "$release")
-          [[ $(cd "$check" && printf '%s\n' * | LC_ALL=C sort) == "$(printf '%s\n' "${files[@]}")" ]]
-          [[ $(sha256sum "$check/SHA256SUMS" | cut -d' ' -f1) == "$DIGEST" ]]
-          (cd "$check" && sha256sum -c SHA256SUMS)
-          gh api -X PATCH "repos/$GH_REPO/releases/$id" -F draft=false -F prerelease=false >/dev/null
-          final=$(gh api "repos/$GH_REPO/releases/tags/$TAG")
+          rl_fetch_assets "$release" "$check" "${SUMS_LAUNCHERS[@]}"
+          sums_check_dir "$sums" "$check" "${SUMS_LAUNCHERS[@]}"
+          # the kit release must still be there, unchanged, right before the stable release becomes visible
+          kit=$(rl_api "repos/$GH_REPO/releases/tags/kit-$COMMIT") \
+            || { echo "::error::kit-$COMMIT vanished: the draft $TAG stays unpublished"; exit 1; }
+          jq -e '.prerelease == true and .draft == false' <<< "$kit" > /dev/null \
+            || { echo "::error::kit-$COMMIT is no longer a published prerelease: the draft $TAG stays unpublished"; exit 1; }
+          sums_id=$(jq -r --arg n "$KIT_COUNT" 'if (.assets | length) == ($n | tonumber)
+                then ([.assets[] | select(.name == "SHA256SUMS")] | if length == 1 then .[0].id else empty end) else empty end' <<< "$kit")
+          [[ $sums_id =~ ^[0-9]+$ ]] \
+            || { echo "::error::kit-$COMMIT no longer has its $KIT_COUNT assets: the draft $TAG stays unpublished"; exit 1; }
+          rl_download_asset "$sums_id" "$RUNNER_TEMP/kit-reread-sums"
+          [[ $(sums_digest "$RUNNER_TEMP/kit-reread-sums") == "$DIGEST" ]] \
+            || { echo "::error::kit-$COMMIT's SHA256SUMS changed: the draft $TAG stays unpublished"; exit 1; }
+          [[ $(rl_tag_commit "kit-$COMMIT") == "$COMMIT" ]] \
+            || { echo "::error::kit-$COMMIT no longer dereferences to $COMMIT: the draft $TAG stays unpublished"; exit 1; }
+          gh api -X PATCH "repos/$GH_REPO/releases/$id" -F draft=false -F prerelease=false -f make_latest=true >/dev/null
+          final=$(rl_api "repos/$GH_REPO/releases/tags/$TAG")
           jq -e '.draft == false and .prerelease == false' <<< "$final" >/dev/null
+          latest=$(rl_api "repos/$GH_REPO/releases/latest")
+          [[ $(jq -r '.tag_name' <<< "$latest") == "$TAG" ]] || { echo "::error::releases/latest is not $TAG"; exit 1; }
           echo "Published $TAG from $NIGHTLY."
