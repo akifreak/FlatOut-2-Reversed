@@ -1760,11 +1760,18 @@ mod tests {
         }
         assert!(deny.status.success(), "{deny:?}");
         assert!(restore.status.success(), "{restore:?}");
-        assert_eq!(
-            direct_create.unwrap_err().kind(),
-            io::ErrorKind::PermissionDenied
-        );
-        assert!(result.unwrap_err().contains("not writable"));
+        // preflight must agree with what the OS really allows: a hosted runner's administrator token can create a
+        // file despite the deny entry (seen in CI on 2026-12-24), and then there is nothing to refuse.
+        match direct_create {
+            Err(error) => {
+                assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+                assert!(result.unwrap_err().contains("not writable"));
+            }
+            Ok(_) => {
+                eprintln!("this account can create files despite the deny entry; preflight agrees: {result:?}");
+                assert!(result.is_ok(), "{result:?}");
+            }
+        }
     }
 
     #[test]
