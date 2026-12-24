@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use fo2launcher_core::flow::{Channel, FlowState, Step};
+use fo2launcher_core::flow::{FlowState, Step};
 use fo2launcher_core::space::format_bytes;
 use gpui::{
     div, prelude::*, px, relative, rgb, uniform_list, ClipboardItem, Context, Div, ElementId,
@@ -164,7 +164,7 @@ impl Launcher {
                     .gap_3()
                     .p_6()
                     .child(self.game_screen(cx))
-                    .child(self.channel_screen(cx))
+                    .child(self.release_screen(cx))
                     .child(self.download_screen(cx))
                     .child(self.build_screen(cx))
                     .child(self.play_screen(cx))
@@ -248,41 +248,16 @@ impl Launcher {
             }))
     }
 
-    fn channel_screen(&self, cx: &mut Context<Self>) -> Div {
+    fn release_screen(&self, cx: &mut Context<Self>) -> Div {
         let enabled = self.inputs_enabled();
-        let buttons = [
-            (None, "Automatic"),
-            (Some(Channel::Stable), "Stable"),
-            (Some(Channel::Nightly), "Nightly"),
-        ];
-        let mut section = section("2. Release channel")
-            .child(row().children(buttons.map(|(channel, label)| {
-                button(
-                    label,
-                    label,
-                    enabled,
-                    self.channel == channel,
-                    cx,
-                    move |view, _, cx| {
-                        view.set_channel(channel, cx);
-                    },
-                )
-            })))
+        let mut section = section("2. Release")
             .child(muted(
-                "Automatic uses stable when available and nightly otherwise.",
+                "The launcher uses the newest published release. Enter a tag such as v0.2.0 to pick another one.",
             ))
             .child(muted("Release tag (optional)"))
             .child(field(&self.tag, enabled, cx));
-        if let Some((tag, channel, fell_back)) = &self.install.release {
-            let note = if *fell_back {
-                " · No stable release is available yet."
-            } else {
-                ""
-            };
-            section = section.child(format!(
-                "Last resolved release: {tag} ({}){note}",
-                channel.name()
-            ));
+        if let Some(tag) = &self.install.release {
+            section = section.child(format!("Last resolved release: {tag}"));
         }
         section.child(muted(
             match self.local.as_ref().and_then(|local| local.active.as_ref()) {

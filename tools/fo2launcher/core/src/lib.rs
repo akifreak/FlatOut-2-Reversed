@@ -9,6 +9,7 @@ pub mod paths;
 pub mod play;
 pub mod progress;
 pub mod runner;
+pub mod sig;
 pub mod space;
 pub mod update;
 pub mod vdf;

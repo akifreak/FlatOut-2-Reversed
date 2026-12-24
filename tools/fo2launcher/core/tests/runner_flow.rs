@@ -10,11 +10,9 @@ const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 
 fn release() -> Release {
     Release {
-        tag: "nightly-20261222-0123456".into(),
-        channel: Channel::Nightly,
-        fell_back: true,
+        tag: "v0.2.0".into(),
         git_commit: COMMIT.into(),
-        kit_release: None,
+        kit_release: format!("kit-{COMMIT}"),
         launcher_assets: Vec::new(),
         page_url: String::new(),
         assets: vec![
@@ -209,10 +207,7 @@ impl Rig {
     }
     fn cfg(&self) -> FlowConfig {
         FlowConfig {
-            request: ReleaseRequest {
-                channel: None,
-                tag: None,
-            },
+            request: ReleaseRequest::default(),
             platform: "linux-x64".into(),
             game: PathBuf::from("game"),
             work: PathBuf::from("work"),
@@ -269,9 +264,7 @@ fn the_happy_path_visits_every_step_in_order() {
         ]
     );
     assert!(events.contains(&Event::Resolved {
-        tag: "nightly-20261222-0123456".into(),
-        channel: Channel::Nightly,
-        fell_back: true
+        tag: "v0.2.0".into()
     }));
     assert!(events
         .iter()
@@ -511,36 +504,39 @@ fn strings(list: &[&str]) -> Vec<String> {
 fn headless_arguments() {
     let a = parse_headless_args(&strings(&[
         "--headless-install",
-        "--channel",
-        "nightly",
         "--release",
-        "nightly-20261222-0123456",
+        "v0.2.0",
         "--game",
         "/spiele/Fl\u{f6}ut 2",
         "--data-dir=/tmp/d",
     ]))
     .unwrap();
-    assert_eq!(a.channel, Some(Channel::Nightly));
-    assert_eq!(a.release.as_deref(), Some("nightly-20261222-0123456"));
+    assert_eq!(a.release.as_deref(), Some("v0.2.0"));
     assert_eq!(a.game, PathBuf::from("/spiele/Fl\u{f6}ut 2"));
     assert_eq!(a.data_dir, Some(PathBuf::from("/tmp/d")));
     assert_eq!(
         a.request(),
         ReleaseRequest {
-            channel: Some(Channel::Nightly),
             tag: a.release.clone()
         }
     );
 
     let a = parse_headless_args(&strings(&["--game", "g"])).unwrap();
-    assert_eq!(a.channel, None);
-    for bad in [
-        vec!["--channel", "beta", "--game", "g"],
+    assert_eq!(a.release, None);
+    // `--channel` was removed: every use is a usage error that says so
+    for removed in [
+        vec!["--channel", "stable", "--game", "g"],
+        vec!["--channel", "nightly", "--game", "g"],
+        vec!["--channel=stable", "--game", "g"],
         vec!["--channel"],
-        vec!["--channel", "--game", "g"],
-        vec!["--release", "x"],
-        vec!["--game", "g", "--bogus", "1"],
     ] {
+        let error = parse_headless_args(&strings(&removed)).unwrap_err();
+        assert!(
+            error.contains("--channel was removed"),
+            "{removed:?}: {error}"
+        );
+    }
+    for bad in [vec!["--release", "x"], vec!["--game", "g", "--bogus", "1"]] {
         assert!(parse_headless_args(&strings(&bad)).is_err(), "{bad:?}");
     }
 }
@@ -560,7 +556,7 @@ fn headless_install_prints_progress_and_exits_0_or_1() {
         fo2launcher_core::flow::headless_install(&flow, &rig.cfg(), &CancelToken::new(), &mut out);
     let text = String::from_utf8(out).unwrap();
     assert_eq!(code, 0, "{text}");
-    assert!(text.contains("[launcher] release nightly-20261222-0123456 on the nightly channel (no stable release exists yet)"));
+    assert!(text.contains("[launcher] release v0.2.0\n"));
     assert!(text.contains("download kit.tar.xz"));
     assert!(text.contains("build lift 10% lifting"));
     assert!(text
