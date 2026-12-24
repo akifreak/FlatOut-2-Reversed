@@ -410,11 +410,20 @@ fn writable(target: &Target) -> Result<(), String> {
 #[cfg(windows)]
 fn writable(target: &Target) -> Result<(), String> {
     use std::os::windows::fs::OpenOptionsExt;
-    // FILE_ADD_FILE, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT.
+    // Opening the directory with FILE_ADD_FILE needs FILE_FLAG_BACKUP_SEMANTICS, and an administrator's backup
+    // privilege then ignores a deny entry (seen on a hosted runner). So create a real, self-deleting file instead:
+    // FILE_FLAG_DELETE_ON_CLOSE.
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let probe = target
+        .parent
+        .join(format!(".fo2-write-probe-{}-{nanos}", std::process::id()));
     OpenOptions::new()
-        .access_mode(0x0002)
-        .custom_flags(0x0220_0000)
-        .open(&target.parent)
+        .write(true)
+        .create_new(true)
+        .custom_flags(0x0400_0000)
+        .open(&probe)
         .map_err(|error| format!("The launcher folder is not writable: {error}"))?;
     if target
         .path
