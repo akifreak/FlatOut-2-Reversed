@@ -100,3 +100,12 @@ Kit release `kit-<commit>`: draft, prerelease, `--latest=false`. Player release 
 > - The gate reads drafts from the dispatch run's artifacts with the read-only token (`Actions: read`), never with a write token.
 > - Replace "promotes stable releases" / "14-day nightly pruning" in the Hard limits by the above (the one-off cleanup
 >   permission of 2026-12-24 is the user's to give).
+
+## After merging main (LS, 4ea5920)
+
+- The committed `minisign.pub` is a minisign 2 **SLH-DSA** key. `publish.sh` signs with `minisign -S -x SHA256SUMS.minisig
+  -m SHA256SUMS` (minisign 2 would otherwise write `.minisig2`) and verifies with `minisign -V -p tools/release/minisign.pub
+  -x SHA256SUMS.minisig -m SHA256SUMS`; `release_check.sh` verifies the same way. The tests' throw-away keys are made by the
+  installed minisign 2 (`-G -W`, SLH-DSA), so they exercise the same format. `release_check.sh` without the flag accepts the
+  10-asset draft (and a signed 11-asset set), with `--require-signature` exactly the 11 (tested).
+- `gate.sh` passes no channel flag to anything and does not use the launcher's feed at all (see decision 2).
