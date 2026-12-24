@@ -183,8 +183,9 @@ def main():
     if work.is_relative_to(ref) or ref.is_relative_to(work):
         parser.error("reference and work outputs overlap")
     for path in (ref, work):
-        if not path.is_relative_to(Path("/tmp/opencode")):
-            parser.error("output must be inside /tmp/opencode")
+        allowed = (Path("/tmp/opencode"), REF.parent, WORK.parent)
+        if not any(path.is_relative_to(root) for root in allowed):
+            parser.error("output must be inside /tmp/opencode or FO2_ORACLE_REF/FO2_ORACLE_WORK's parents")
         if path.is_relative_to(game) or game.is_relative_to(path):
             parser.error("output overlaps the game")
         path.mkdir(parents=True, exist_ok=True)
@@ -203,7 +204,21 @@ def main():
     verify(main, game, ref, args.ref_r3)
 
 
+def synthesize_history(main, directory):
+    """No earlier reference tree is left: take the last accepted lift in main/build (gen and include) as the history."""
+    for folder in ("gen", "include"):
+        root = main / "build" / folder
+        lines = [f"{sha256(p)}  {p.relative_to(root).as_posix()}" for p in sorted(root.rglob("*")) if p.is_file()]
+        if not lines:
+            raise RuntimeError(f"{root} is empty: nothing to accept the snapshot against")
+        (directory / f"{folder}.sha").write_text("\n".join(lines) + "\n")
+    return directory
+
+
 def verify(main, game, ref, historical):
+    if not (historical / "gen.sha").is_file():
+        historical = synthesize_history(main, Path(tempfile.mkdtemp(prefix="history-", dir=ref)))
+        print(f"No earlier reference: accepting against {main}/build/gen and build/include", flush=True)
     pins = json.loads((ref / "pins.json").read_bytes())
     if not matches_running_oracle(pins, main, game):
         raise RuntimeError("The oracle inputs changed during the snapshot")

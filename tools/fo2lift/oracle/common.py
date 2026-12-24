@@ -12,8 +12,9 @@ import subprocess
 import sys
 
 MAIN = Path("/home/lukas/Projekte/FlatOut2Recomp")
-REF = Path("/tmp/opencode/ref-r4")
-WORK = Path("/tmp/opencode/r4-work")
+# The snapshot is big and must survive a reboot or a full tmpfs: FO2_ORACLE_REF / FO2_ORACLE_WORK move it to a real disk.
+REF = Path(os.environ.get("FO2_ORACLE_REF", "/tmp/opencode/ref-r4"))
+WORK = Path(os.environ.get("FO2_ORACLE_WORK", "/tmp/opencode/r4-work"))
 
 
 def sha256(path):

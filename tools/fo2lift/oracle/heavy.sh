@@ -9,7 +9,7 @@ fi
 
 name=$1 limit=$2 memory=$3 disk=$4
 shift 4
-work=/tmp/opencode/r4-work
+work=${FO2_ORACLE_WORK:-/tmp/opencode/r4-work}
 mkdir -p "$work"
 exec 9>"$work/heavy.lock"
 flock -n 9 || { echo "Another oracle job holds the lock" >&2; exit 1; }
