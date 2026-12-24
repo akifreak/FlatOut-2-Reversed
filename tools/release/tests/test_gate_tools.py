@@ -192,44 +192,54 @@ class GateScript(unittest.TestCase):
         for name in ("gate.sh", "gate_lib.sh"):
             self.assertEqual(subprocess.run(["bash", "-n", str(RELEASE / name)]).returncode, 0, name)
 
-    def test_headless_install_arguments_and_clean_environment(self):
+    def test_the_builder_runs_under_a_clean_environment(self):
         t = self.text
-        self.assertIn("--headless-install --channel nightly --release \"$tag\" --game \"$game\" --data-dir \"$ld\"", t)
         self.assertIn('lenv=(env -i "PATH=$lpath" "HOME=$G/linux/home"', t)
         self.assertIn("GATE_LAUNCHER_PATH:-/usr/bin:/bin", t)
         self.assertNotIn(".venv", t.split("# ---- Linux", 1)[1].split("# ---- Wine", 1)[0].replace("no .venv", ""))
         self.assertIn("chmod +x", t)
+        self.assertIn('python3 -I "$G/linux/kit/tools/release/fo2build.py" --game "$game" --work "$ld/data/work" --out "$ld/data/install"', t)
+        # the launcher cannot see drafts: no install through it, no channel, no update check against a draft
+        for gone in ("--headless-install", "--channel", "--check-update", "launcher_update_check", "launcher_kit_hash", "nightly"):
+            self.assertNotIn(gone, "\n".join(l for l in t.splitlines() if not l.lstrip().startswith("#")), gone)
 
-    def test_launcher_install_replaces_the_separate_linux_build(self):
+    def test_the_linux_build_replaces_nothing_else_and_feeds_the_smoke_tests(self):
         t = self.text
-        self.assertNotIn("extract_linux", t)
-        self.assertNotIn("fo2build.py\" --game \"$game\" --work \"$G/linux", t)
         for needle in ('FO2_EXE=$linst/fo2.x86_64 step linux_smoke', 'FO2_EXE=$linst/fo2.x86_64 step linux_race',
-                       'smoke.sh" installed "$linst"', 'gate_compare.py" "$lwork"', 'gate_check_kit_download',
-                       '"$ld/data/work:$ld/data/install"'):
+                       'smoke.sh" installed "$linst"', 'gate_compare.py" "$lwork"', '"$ld/data/work:$ld/data/install"'):
             self.assertIn(needle, t)
 
-    def test_the_two_sets_download_verify_and_update_check(self):
+    def test_the_two_drafts_download_verify(self):
         t = self.text
-        order = [t.index(x) for x in ('fetch_release "$tag" assets 2', 'sha=$(deref_tag "$tag")', 'kit_tag=kit-$sha',
-                                       'fetch_release "$kit_tag" kit 10', 'check sums_names sums_validate',
-                                       'check sha256sum_c', 'check promote_check', 'check check_kit_linux')]
+        order = [t.index(x) for x in ('if [[ $use_gh == 1 ]]; then fetch_set_gh; else fetch_set_artifacts; fi',
+                                       'line "PASS  download of the player draft', 'line "PASS  download of the kit draft',
+                                       'check sums_names sums_validate', 'check sha256sum_c', 'check release_check',
+                                       'check check_kit_linux', 'check extract_linux')]
         self.assertEqual(order, sorted(order))
-        self.assertIn('[[ $(deref_tag "$kit_tag") == "$sha" ]]', t)
         self.assertIn("sha256sum --strict -c SHA256SUMS", t)
-        self.assertIn('promote_check.sh" "$G/assets" "$G/kit" "$tag" "$sha"', t)
-        self.assertIn('ln "$f" "$G/union/${f##*/}"', t)
-        self.assertIn('check_kit.py" "$G/kit/fo2-kit-linux-x64.tar.zst"', t)
-        self.assertIn('gate_check_kit_download "$G/kit/SHA256SUMS"', t)
-        self.assertNotIn('"$G/assets/SHA256SUMS"', t)
-        # every asset in its own new, empty directory first
+        self.assertIn('release_check.sh" "$G/assets" "$G/kit" "$tag" "$sha"', t)
+        self.assertNotIn("--require-signature", t)   # the signature does not exist yet: publish.sh checks it
+        self.assertIn('ln "$G/dl/$set/$name.d/$name" "$G/$set/$name"', t)
         self.assertIn('mkdir "$G/dl/$set/$name.d"', t)
-        # the update check is blocking on Linux, a gap under Wine, and uses the release's tag
-        self.assertIn('check launcher_update_check gate_update_check', t)
-        self.assertIn('--check-update --channel nightly --release "$tag"', t)
-        self.assertIn("GAP   wine_launcher_update_check", t)
-        # the interpreter is recorded the launcher's way
+        self.assertIn('check_kit.py" "$G/kit/fo2-kit-linux-x64.tar.zst"', t)
         self.assertIn('check linux_python gate_python_identity "$lpath" "$G/linux/home"', t)
+
+    def test_drafts_are_read_from_artifacts_unless_gh_is_asked_for(self):
+        t = self.text
+        self.assertIn("use_gh=${GATE_GH_AUTH:-0}", t)
+        self.assertIn('event=workflow_dispatch&status=success', t)
+        self.assertIn('display_title == $t', t)
+        self.assertIn('"draft v$version"', t)
+        self.assertIn("draft-player", t)
+        self.assertIn("draft-kit", t)
+        # the token travels on curl's stdin to api.github.com only, the artifact's redirect target gets none
+        self.assertIn("-K - ", t)
+        self.assertNotRegex(t, r"-H ['\"]Authorization")
+        self.assertIn("api_url=https://api.github.com/repos/$slug", t)
+        redirect = t.split('loc=$(', 1)[1].split("unzip -q", 1)[0]
+        self.assertIn("curl -fsSL --proto '=https' --proto-redir '=https' -A \"$UA\" -o \"$zip\" \"$loc\"", redirect)
+        self.assertNotIn("Authorization", redirect)
+        self.assertIn('[[ $url =~ ^https://api\\.github\\.com/repos/', t)
 
     def test_wine_launcher_and_skip_wine(self):
         t = self.text
@@ -238,6 +248,138 @@ class GateScript(unittest.TestCase):
         self.assertIn("--self-check", wine.split("wpy=", 1)[0])
         self.assertIn("GATE_SKIP_WINE", t)
         self.assertIn("((partial)) && finish 3", t)
+
+
+class GateArtifacts(unittest.TestCase):
+    """The artifact download of gate.sh (api_get ... fetch_set_artifacts, cut out of the script) against a stub `curl`
+    that serves a small fake of the GitHub API, the artifact redirect and the blob. No network."""
+
+    CURL = r"""#!/usr/bin/env python3
+import json, os, sys, zipfile, io
+args = sys.argv[1:]
+url = args[-1]
+cfg = sys.stdin.read() if "-K" in args else ""
+open(os.environ["STUB_LOG"], "a").write(json.dumps({"url": url, "config": cfg, "args": args}) + "\n")
+state = json.load(open(os.environ["STUB_STATE"]))
+def out(data):
+    if "-o" in args and args[args.index("-o") + 1] != "/dev/null":
+        open(args[args.index("-o") + 1], "wb").write(data)
+    elif "-D" not in args:
+        sys.stdout.buffer.write(data)
+base = "https://api.github.com/repos/owner/repo/"
+if url.startswith(base + "actions/workflows/release.yml/runs"):
+    assert "Bearer" in cfg
+    out(json.dumps({"workflow_runs": state["runs"]}).encode())
+elif url.startswith(base + "actions/runs/") and "/artifacts" in url:
+    assert "Bearer" in cfg
+    out(json.dumps({"artifacts": state["artifacts"]}).encode())
+elif url.startswith(base + "actions/artifacts/"):
+    assert "Bearer" in cfg
+    if "-D" in args:
+        sys.stdout.write("HTTP/2 302\r\nlocation: https://blob.example/" + url.split("/")[-2] + "\r\n\r\n")
+    else:
+        sys.exit(22)
+elif url.startswith("https://blob.example/"):
+    assert "Bearer" not in cfg and "Authorization" not in " ".join(args)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for name, text in state["blobs"][url.rsplit("/", 1)[1]].items():
+            z.writestr(name, text)
+    out(buf.getvalue())
+else:
+    sys.stderr.write("unexpected url " + url + "\n")
+    sys.exit(22)
+"""
+
+    @classmethod
+    def functions(cls):
+        text = (RELEASE / "gate.sh").read_text()
+        return text[text.index("api_url=https://api.github.com"):text.index('mkdir "$G/dl"\nsha= run_id=')]
+
+    def run_fetch(self, runs, artifacts=None, blobs=None, token="secret-token-value"):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "bin").mkdir()
+            curl = tmp / "bin" / "curl"
+            curl.write_text(self.CURL)
+            curl.chmod(0o755)
+            (tmp / "token").write_text(token + "\n")
+            (tmp / "state.json").write_text(json.dumps({"runs": runs, "artifacts": artifacts or [], "blobs": blobs or {}}))
+            (tmp / "G").mkdir()
+            for d in ("dl", "assets", "kit"):
+                (tmp / "G" / d).mkdir()
+            script = f"""set -uo pipefail
+G={tmp / 'G'}; report={tmp / 'report'}; slug=owner/repo; UA=release-check; version=0.2.0
+FO2_GITHUB_TOKEN_FILE={tmp / 'token'}
+line() {{ echo "$*"; }}
+finish() {{ echo "finish $1"; exit "$1"; }}
+{self.functions()}
+fetch_set_artifacts
+echo "sha=$sha run=$run_id"
+"""
+            r = subprocess.run(["bash", "-c", script], capture_output=True, text=True,
+                               env={"PATH": f"{tmp / 'bin'}:/usr/bin:/bin", "STUB_LOG": str(tmp / "log"),
+                                    "STUB_STATE": str(tmp / "state.json")})
+            names = {d: sorted(p.name for p in (tmp / "G" / d).iterdir()) for d in ("assets", "kit")}
+            log = (tmp / "log").read_text() if (tmp / "log").exists() else ""
+            return r, names, log
+
+    SHA = "ab" * 20
+    RUN = {"id": 77, "display_title": "draft v0.2.0", "head_branch": "main", "head_sha": SHA, "conclusion": "success",
+           "created_at": "2026-12-24T10:00:00Z"}
+    ARTS = [{"name": "draft-kit", "expired": False, "archive_download_url": "https://api.github.com/repos/owner/repo/actions/artifacts/11/zip"},
+            {"name": "draft-player", "expired": False, "archive_download_url": "https://api.github.com/repos/owner/repo/actions/artifacts/12/zip"},
+            {"name": "kit-linux-x64", "expired": False, "archive_download_url": "https://api.github.com/repos/owner/repo/actions/artifacts/13/zip"}]
+    BLOBS = {"11": {"SHA256SUMS": "x\n", "fo2-kit-win-x64.zip": "z"}, "12": {"FlatOut2Recomp-Launcher-x86_64.exe": "e"}}
+
+    def test_the_newest_matching_run_is_used_and_both_sets_land_in_their_directories(self):
+        older = dict(self.RUN, id=70, head_sha="cd" * 20, created_at="2026-12-23T10:00:00Z")
+        other = dict(self.RUN, id=71, display_title="draft v0.1.9")
+        failed = dict(self.RUN, id=72, conclusion="failure")
+        elsewhere = dict(self.RUN, id=73, head_branch="topic")
+        r, names, log = self.run_fetch([older, self.RUN, other, failed, elsewhere], self.ARTS, self.BLOBS)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn(f"sha={self.SHA} run=77", r.stdout)
+        self.assertEqual(names["kit"], ["SHA256SUMS", "fo2-kit-win-x64.zip"])
+        self.assertEqual(names["assets"], ["FlatOut2Recomp-Launcher-x86_64.exe"])
+        # the token reached api.github.com only (on stdin, not in an argument) and never the blob host or the logs
+        for entry in map(json.loads, log.splitlines()):
+            if entry["url"].startswith("https://api.github.com/"):
+                self.assertIn("Bearer secret-token-value", entry["config"])
+            else:
+                self.assertNotIn("secret-token-value", entry["config"])
+            self.assertNotIn("secret-token-value", " ".join(entry["args"]))
+        self.assertNotIn("secret-token-value", r.stdout + r.stderr)
+
+    def test_no_matching_run_or_artifact_fails(self):
+        for runs in ([], [dict(self.RUN, display_title="build x")], [dict(self.RUN, conclusion="failure")]):
+            r, names, _ = self.run_fetch(runs, self.ARTS, self.BLOBS)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            self.assertIn("no successful dispatch run", r.stdout)
+        r, _, _ = self.run_fetch([self.RUN], [a for a in self.ARTS if a["name"] != "draft-kit"], self.BLOBS)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("artifact draft-kit", r.stdout)
+        expired = [dict(a, expired=True) for a in self.ARTS]
+        r, _, _ = self.run_fetch([self.RUN], expired, self.BLOBS)
+        self.assertEqual(r.returncode, 1)
+
+    def test_a_hostile_artifact_url_is_not_followed(self):
+        arts = [dict(a, archive_download_url="https://evil.example/zip") for a in self.ARTS]
+        r, _, log = self.run_fetch([self.RUN], arts, self.BLOBS)
+        self.assertEqual(r.returncode, 1)
+        self.assertNotIn("evil.example", log)
+
+    def test_an_odd_member_name_is_refused(self):
+        blobs = {"11": {"SHA256SUMS": "x\n"}, "12": {"-rf": "e"}}
+        r, _, _ = self.run_fetch([self.RUN], self.ARTS, blobs)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("unexpected entry", r.stdout)
+
+    def test_a_missing_token_file_fails_cleanly(self):
+        for token in ("", "has space", "a\"b"):
+            r, _, log = self.run_fetch([self.RUN], self.ARTS, self.BLOBS, token=token)
+            self.assertEqual(r.returncode, 1, token)
+            self.assertEqual(log, "", token)   # nothing was sent
 
 
 class Run(unittest.TestCase):

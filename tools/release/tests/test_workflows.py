@@ -1,17 +1,17 @@
-"""release.yml and promote.yml must agree with the asset set that promote_check.sh defines.
+"""release.yml must agree with the asset set that sums_check.sh defines, and it must stay a draft-only workflow.
 
-promote_check.sh is the single definition of the set; nothing here opens the network. The checks are textual, on
-purpose: they fail when someone writes a count or a file list into a workflow that disagrees with the script."""
+sums_check.sh is the single definition of the set; nothing here opens the network. The checks are textual, on purpose:
+they fail when someone writes a count or a file list into a workflow that disagrees with the script, or brings back a
+nightly, a schedule, a push-publish or an undraft."""
 
 from pathlib import Path
 import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
-CHECK = (ROOT / "tools/release/promote_check.sh").read_text()
+CHECK = (ROOT / "tools/release/release_check.sh").read_text()
 SUMS = (ROOT / "tools/release/sums_check.sh").read_text()
 RELEASE = (ROOT / ".github/workflows/release.yml").read_text()
-PROMOTE = (ROOT / ".github/workflows/promote.yml").read_text()
 LAUNCHERS = ["FlatOut2Recomp-Launcher-x86_64.exe", "FlatOut2Recomp-Launcher-x86_64.AppImage"]
 
 
@@ -22,8 +22,12 @@ def script_set():
     return kit, launchers
 
 
-def publish_job():
-    return RELEASE[RELEASE.index("\n  publish:"):]
+def draft_job():
+    return RELEASE[RELEASE.index("\n  draft:"):]
+
+
+def code_of(text):
+    return "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("#"))
 
 
 class Workflows(unittest.TestCase):
@@ -34,51 +38,84 @@ class Workflows(unittest.TestCase):
         for f in LAUNCHERS:
             self.assertNotIn(f, kit)
 
-    def test_publish_creates_exactly_the_two_sets(self):
-        job = publish_job()
-        # the kit release: the nine kit files and SHA256SUMS, a prerelease that is never latest, a draft first
+    def test_no_nightly_no_schedule_no_promotion_anywhere(self):
+        self.assertFalse((ROOT / ".github/workflows/promote.yml").exists())
+        self.assertFalse((ROOT / "tools/release/promote_check.sh").exists())
+        for path in sorted((ROOT / ".github/workflows").glob("*.yml")) + sorted((ROOT / "tools/release").glob("*.sh")):
+            code = code_of(path.read_text())
+            self.assertNotRegex(code, r"(?i)nightly", path.name)
+            self.assertNotRegex(code, r"(?m)^\s*schedule:", path.name)
+            self.assertNotIn("cron", code, path.name)
+        self.assertNotIn("push-publish", RELEASE)
+
+    def test_triggers_are_push_and_a_dispatch_with_a_version(self):
+        head = RELEASE[:RELEASE.index("\npermissions:")]
+        self.assertRegex(head, r"push:\n\s+branches: \[main\]")
+        self.assertRegex(head, r"workflow_dispatch:\n\s+inputs:\n\s+version:\n(?:.*\n)*?\s+required: true")
+        self.assertIn("format('draft v{0}', inputs.version)", head)   # the gate finds the run by this title
+
+    def test_the_draft_job_runs_only_on_a_dispatch_and_is_the_only_writer_besides_preflight(self):
+        self.assertRegex(draft_job(), r"if: github\.event_name == 'workflow_dispatch'")
+        self.assertRegex(draft_job(), r"needs: \[kit, launcher, win-dry-run\]")
+        writers = re.findall(r"^  (\w[\w-]*):\n(?:(?!^  \w).*\n)*?    permissions:\n      contents: write", RELEASE, re.M)
+        self.assertEqual(sorted(writers), ["draft", "preflight"])
+        self.assertRegex(RELEASE[:RELEASE.index("\njobs:")], r"permissions:\n  contents: read")
+
+    def test_it_never_publishes_never_undrafts_never_deletes_never_marks_latest(self):
+        code = code_of(RELEASE)
+        self.assertNotRegex(code, r"draft=false")
+        self.assertNotIn("make_latest", code)
+        self.assertNotRegex(code, r"--latest(?!=false)")
+        self.assertNotRegex(code, r"gh release (delete|edit|upload)")
+        self.assertNotRegex(code, r"-X (PATCH|DELETE|PUT|POST)")
+        self.assertNotRegex(code, r"--cleanup-tag")
+        # both creations are drafts
+        self.assertEqual(len(re.findall(r"gh release create", code)), 2)
+        for create in re.findall(r"gh release create.*?--notes \"\$notes\"", code, re.S):
+            self.assertIn("--draft", create)
+
+    def test_the_drafts_hold_exactly_the_two_sets(self):
+        job = draft_job()
         self.assertRegex(job, r'gh release create "\$kit_tag" "\$\{kit_files\[@\]\}" SHA256SUMS --target "\$GITHUB_SHA" \\\n\s+--prerelease --latest=false --draft')
         self.assertIn('kit_files=("${SUMS_KIT_FIXED[@]}" "${ffmpeg_source[0]}")', job)
-        # the player release: only the launchers, no SHA256SUMS
-        self.assertRegex(job, r'gh release create "\$TAG" "\$\{SUMS_LAUNCHERS\[@\]\}" --target "\$GITHUB_SHA" --prerelease --draft')
-        # SHA256SUMS has the eleven lines
+        self.assertRegex(job, r'gh release create "\$tag" "\$\{SUMS_LAUNCHERS\[@\]\}" --target "\$GITHUB_SHA" --latest=false --draft')
         self.assertIn('sha256sum "${kit_files[@]}" "${SUMS_LAUNCHERS[@]}" > SHA256SUMS', job)
         self.assertIn('sums_expect_exact SHA256SUMS "${kit_files[@]}" "${SUMS_LAUNCHERS[@]}"', job)
+        self.assertIn("tag=v$VERSION", job)
 
-    def test_publication_order_is_kit_then_public_check_then_player(self):
-        job = publish_job()
-        order = [job.index(m) for m in ("Publish the kit release", "Check the published kit through the public endpoint",
-                                        "Publish the player release")]
+    def test_kit_draft_before_player_draft_and_refusal_before_both(self):
+        job = draft_job()
+        order = [job.index(m) for m in ("Refuse again", "Create the kit draft", "Create the player draft", "Stage the drafts")]
         self.assertEqual(order, sorted(order))
 
-    def test_publish_and_promote_share_one_concurrency_group(self):
-        for text in (publish_job(), PROMOTE):
-            self.assertRegex(text, r"group: release-write\n\s+cancel-in-progress: false")
+    def test_the_version_input_reaches_the_scripts_only_through_the_environment(self):
+        self.assertNotRegex(code_of(RELEASE), r"run: .*\$\{\{ *inputs\.version")
+        for m in re.finditer(r"run: \|\n((?:\s{10}.*\n)+)", RELEASE):
+            self.assertNotIn("${{ inputs", m.group(1))
 
-    def test_publish_needs_and_downloads(self):
-        publish = RELEASE[RELEASE.index("\n  publish:"):]
-        self.assertRegex(publish, r"needs: \[kit, launcher, win-dry-run, prune\]")
-        self.assertRegex(publish, r"needs\.prune\.result == 'success'\)\)")
-        push_arm = re.search(r"\(github\.event_name == 'push'.*?\)\s*\|\|", publish, re.S).group(0)
-        self.assertIn("needs.launcher.result == 'success'", push_arm)
-        schedule_arm = publish[publish.index("(github.event_name == 'schedule'"):publish.index("runs-on")]
-        self.assertNotIn("launcher", schedule_arm)
+    def test_the_heavy_jobs_wait_for_the_preflight_and_run_on_push_too(self):
+        for job in ("kit", "launcher"):
+            text = RELEASE[RELEASE.index(f"\n  {job}:"):]
+            text = text[:text.index("\n    runs-on")]
+            self.assertIn("needs: [preflight]", text)
+            self.assertIn("needs.preflight.result == 'skipped'", text)
+
+    def test_the_draft_job_keeps_the_gate_artifacts_for_14_days(self):
+        job = draft_job()
+        for name in ("draft-kit", "draft-player"):
+            self.assertRegex(job, rf"name: {name}\n\s+retention-days: 14")
+
+    def test_draft_job_downloads(self):
+        job = draft_job()
         for name in ("kit-linux-x64", "kit-win-x64", "launcher-linux-x64", "launcher-win-x64"):
-            self.assertRegex(publish, rf"name: {name}\n")
-        self.assertNotIn("pattern: kit-", publish)
+            self.assertRegex(job, rf"name: {name}\n")
+        self.assertNotIn("pattern: kit-", job)
 
     def test_win_dry_run_runs_the_launcher(self):
-        job = RELEASE[RELEASE.index("\n  win-dry-run:"):RELEASE.index("\n  prune:")]
+        job = RELEASE[RELEASE.index("\n  win-dry-run:"):RELEASE.index("\n  draft:")]
         self.assertIn("needs: [kit, launcher]", job)
         self.assertIn("name: launcher-win-x64", job)
         self.assertIn("'--version', '--self-check'", job)
-
-    def test_launcher_job_is_not_on_schedule(self):
-        job = RELEASE[RELEASE.index("\n  launcher:"):RELEASE.index("\n  win-dry-run:")]
-        self.assertIn("github.event_name != 'schedule'", job)
-        self.assertIn("tools/fo2launcher/ci/build.sh", job)
-        for name in ("launcher-linux-x64", "launcher-win-x64"):
-            self.assertIn(f"artifact: {name}", job)
 
     def test_launcher_job_builds_and_checks_the_appimage(self):
         job = RELEASE[RELEASE.index("\n  launcher:"):RELEASE.index("\n  win-dry-run:")]
@@ -86,52 +123,14 @@ class Workflows(unittest.TestCase):
         for flag in ("--appimage-extract-and-run", "--version", "--self-check", "--licenses"):
             self.assertIn(flag, job)
         self.assertIn("ci/build.sh", job)
+        self.assertIn("tools/fo2launcher/ci/build.sh", job)
+        for name in ("launcher-linux-x64", "launcher-win-x64"):
+            self.assertIn(f"artifact: {name}", job)
         self.assertIn('"$EXE" --version', job)
         self.assertIn('"$EXE" --self-check', job)
 
-    def test_promote_has_no_hard_coded_counts_or_file_lists(self):
-        # a number compared with an asset count, or a literal file name of the kit set, would drift from the scripts
-        self.assertNotRegex(PROMOTE, r"-eq \d{2,}")
-        self.assertNotRegex(PROMOTE, r"assets \| length\b.*\d{2,}")
-        kit, _ = script_set()
-        for name in kit:
-            self.assertNotIn(name, PROMOTE, name)
-        self.assertIn("player_count=$player_count", PROMOTE)
-        self.assertIn("kit_count=$kit_count", PROMOTE)
-        self.assertIn("-eq $PLAYER_COUNT", PROMOTE)
-        self.assertIn("$KIT_COUNT", PROMOTE)
-
-    def test_promote_publishes_two_files_and_never_touches_the_kit(self):
-        job = PROMOTE[PROMOTE.index("\n  publish:"):]
-        self.assertNotRegex(job, r"gh release (delete|edit|upload)")
-        self.assertNotRegex(job, r"-X (PATCH|DELETE)[^\n]*kit")
-        code = "\n".join(l for l in job.splitlines() if not l.lstrip().startswith("#"))
-        self.assertNotIn("sha256sum -c", code)   # the draft has no SHA256SUMS: sums_check.sh checks the subset
-        self.assertIn('sums_extract "$sums" "$subset" "${SUMS_LAUNCHERS[@]}"', job)
-        self.assertIn("-F draft=false -F prerelease=false -f make_latest=true", job)
-        self.assertIn("rl_tag_commit", job)
-
-    def test_stable_notes_say_the_launcher_updates_itself(self):
-        job = PROMOTE[PROMOTE.index("\n  publish:"):]
-        notes = re.search(r'notes="Stable release.*?(?=\n\s*gh release create)', job, re.S).group(0)
-        for f in LAUNCHERS:
-            self.assertIn(f, notes)
-        self.assertIn("v0.1.0 users: download this launcher once; from now on it updates itself.", notes)
-        self.assertIn("Windows was tested under Wine and in a game-free native dry run, not on a Windows PC.", notes)
-        self.assertNotIn("fo2-kit-", notes)
-
-    def test_nightly_notes_point_only_to_the_launchers(self):
-        notes = re.search(r'notes="Experimental nightly.*?(?=\n\s*gh release create)', RELEASE, re.S).group(0)
-        for f in LAUNCHERS:
-            self.assertIn(f, notes)
-        self.assertNotIn("fo2-kit", notes)
-        self.assertIn("GITHUB_SHA", notes)
-        self.assertIn("$kit_tag", notes)
-
-    def test_script_reports_the_counts_promote_reads(self):
-        self.assertIn("player assets ${#SUMS_LAUNCHERS[@]}, kit assets $((${#kit_files[@]} + 1))", CHECK)
-        self.assertIn("player assets \\([0-9]", PROMOTE)
-        self.assertIn("kit assets \\([0-9]", PROMOTE)
+    def test_release_check_reports_the_counts(self):
+        self.assertIn("player assets ${#SUMS_LAUNCHERS[@]}, kit assets $((${#kit_files[@]} + 1 + has_sig))", CHECK)
 
     def test_every_run_script_parses_as_bash_and_the_yaml_loads(self):
         # a stand-in for actionlint, which is not installed everywhere: the YAML loads and each `run:` body is valid bash

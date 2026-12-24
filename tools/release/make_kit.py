@@ -160,7 +160,7 @@ def write_notices(kit, stage):
                      "FlatOut 2 belongs to its rights holders and is not distributed with this kit.\n"
                      "DXVK, pcrecomp and the Portmaster runtime include FlatOut2Recomp patches applied in CI.\n"
                      "The VP3-only FFmpeg libraries are shared and replaceable. Exact source and build "
-                     "configuration accompany the nightly.\n"
+                     "configuration accompany the release (the kit-<commit> release).\n"
                      "The lift-patch address map credits Chloe's FlatOut2AILimitAdjuster (MPL-2.0):\n"
                      "https://github.com/gaycoderprincess/FlatOut2AILimitAdjuster\n"
                      "tools/recomp/lift-patches.txt is treated as covered by MPL-2.0 and ships in this kit as "

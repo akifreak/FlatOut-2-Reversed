@@ -1,11 +1,22 @@
-name: Experimental release kits
+name: Release kits and drafts
+
+# Every push to main builds and tests the kits and the launchers (artifacts for 14 days); nothing is published.
+# A release exists only when someone dispatches this workflow with a version: it builds the dispatched commit (it must
+# be main's head) and creates two DRAFTS, the kit release `kit-<commit>` and the player release `vX.Y.Z`. The workflow
+# never undrafts and never marks anything latest: the maintainer signs SHA256SUMS and publishes with
+# tools/release/publish.sh (docs/release.md).
 
 "on":
   push:
     branches: [main]
   workflow_dispatch:
-  schedule:
-    - cron: '39 3 * * *'
+    inputs:
+      version:
+        description: 'Release version X.Y.Z (creates the drafts vX.Y.Z and kit-<commit>)'
+        required: true
+        type: string
+
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('draft v{0}', inputs.version) || format('build {0}', github.sha) }}
 
 permissions:
   contents: read
@@ -15,8 +26,28 @@ defaults:
     shell: bash
 
 jobs:
+  # A dispatch is refused before any build when it cannot become a draft (tools/release/draft_check.sh).
+  preflight:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write   # drafts are invisible to a read-only token: the check must see them
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+      - name: Refuse a dispatch that cannot become a draft
+        run: bash tools/release/draft_check.sh "$VERSION"
+
   kit:
-    if: github.event_name != 'schedule'
+    needs: [preflight]
+    if: ${{ !cancelled() && (needs.preflight.result == 'success' || needs.preflight.result == 'skipped') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -43,7 +74,7 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang ninja-build cmake pkgconf rsync zstd hwdata fonts-dejavu-core \
+          sudo apt-get install -y minisign clang ninja-build cmake pkgconf rsync zstd hwdata fonts-dejavu-core \
             libasound2-dev libpulse-dev libpipewire-0.3-dev libudev-dev libdbus-1-dev \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev libxtst-dev \
             libxkbcommon-dev libwayland-dev wayland-protocols
@@ -54,7 +85,7 @@ jobs:
           fi
       - name: Test the kit checker and the release workflows' rehearsals
         run: |
-          # the rehearsals (tools/release/tests/test_promote_workflow.py) read the workflow YAML
+          # the rehearsals (tools/release/tests/test_draft_workflow.py) read the workflow YAML
           python -m pip install PyYAML==6.0.2
           python -m unittest -v
       - name: Build and collect the platform dependencies
@@ -114,7 +145,8 @@ jobs:
   # The launcher: tools/fo2launcher/ci/build.sh <linux|windows> <out-dir> builds the platform's single launcher file
   # (the AppImage or the .exe) into <out-dir> and prints its path on the last line of stdout.
   launcher:
-    if: github.event_name != 'schedule'
+    needs: [preflight]
+    if: ${{ !cancelled() && (needs.preflight.result == 'success' || needs.preflight.result == 'skipped') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
@@ -253,34 +285,16 @@ jobs:
             if ($p.ExitCode -ne 0) { Write-Host "::error::launcher $flag exited with $($p.ExitCode)"; exit 1 }
           }
 
-  prune:
-    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+  # The drafts (docs/release.md, "Release layout 2"): the kit release `kit-<commit>` first (9 kit files + SHA256SUMS
+  # over them and the two launchers), then the player release `vX.Y.Z` (the two launchers). Both stay drafts. The files
+  # that went into the drafts are kept as the artifacts `draft-kit` and `draft-player`, so the gate can read them without
+  # a write token. The steps are separate so that tools/release/tests/test_draft_workflow.py can run each `run:` script
+  # against a fake gh.
+  draft:
+    needs: [kit, launcher, win-dry-run]
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    outputs:
-      candidates: ${{ steps.find.outputs.candidates }}
-    env:
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - name: Find published nightlies older than 14 days
-        id: find
-        run: |
-          candidates=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
-            jq -c '[.[][] | select(.prerelease and (.draft | not) and (.published_at != null)
-               and (.tag_name | test("^nightly-[0-9]{8}-[0-9a-f]{7,40}$"))
-               and ((.published_at | fromdateiso8601) < (now - 14 * 86400))) | .tag_name]')
-          echo "candidates=$candidates" >> "$GITHUB_OUTPUT"
-
-  # Release layout 2 (docs/release.md): the kit release `kit-<commit>` goes first (draft, checked, published, checked
-  # again through the public endpoint), then the player release `nightly-<day>-<sha12>` with only the two launchers. The
-  # steps are separate so that tools/release/tests/test_promote_workflow.py can run each `run:` script against a fake gh.
-  publish:
-    needs: [kit, launcher, win-dry-run, prune]
-    if: >-
-      always() && github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'push' && needs.kit.result == 'success' && needs.launcher.result == 'success' &&
-        needs.win-dry-run.result == 'success') ||
-       (github.event_name == 'schedule' && needs.prune.result == 'success'))
-    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions:
       contents: write
     concurrency:
@@ -289,64 +303,41 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      VERSION: ${{ inputs.version }}
     steps:
-      - name: Check whether today's nightly already exists
-        id: nightly
-        if: github.event_name == 'push'
-        run: |
-          day=$(date -u +%Y%m%d)
-          existing=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
-            jq -r --arg prefix "nightly-$day-" 'any(.[][]; .tag_name | startswith($prefix))')
-          echo "existing=$existing" >> "$GITHUB_OUTPUT"
-          echo "tag=nightly-$day-${GITHUB_SHA:0:12}" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
-        if: github.event_name == 'schedule' || steps.nightly.outputs.existing == 'false'
         with:
           persist-credentials: false
           submodules: false
+      - name: Refuse again, right before the first write
+        run: bash tools/release/draft_check.sh "$VERSION"
       - name: Check the licence review
-        id: gate
-        if: steps.nightly.outputs.existing == 'false'
         run: |
-          if grep -Fx 'Publication status: cleared' docs/release.md; then
-            echo "cleared=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "cleared=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Publication is blocked: docs/release.md is not cleared. The kits were built and checked, nothing is published."
-          fi
+          grep -Fx 'Publication status: cleared' docs/release.md \
+            || { echo "::error::docs/release.md is not cleared: no draft is created"; exit 1; }
       - uses: actions/download-artifact@v4
-        if: steps.nightly.outputs.existing == 'false' && steps.gate.outputs.cleared == 'true'
         with:
           name: kit-linux-x64
           path: kit-assets
       - uses: actions/download-artifact@v4
-        if: steps.nightly.outputs.existing == 'false' && steps.gate.outputs.cleared == 'true'
         with:
           name: kit-win-x64
           path: kit-assets
       - uses: actions/download-artifact@v4
-        if: steps.nightly.outputs.existing == 'false' && steps.gate.outputs.cleared == 'true'
         with:
           name: launcher-linux-x64
           path: kit-assets
       - uses: actions/download-artifact@v4
-        if: steps.nightly.outputs.existing == 'false' && steps.gate.outputs.cleared == 'true'
         with:
           name: launcher-win-x64
           path: kit-assets
       - name: Check the files and write SHA256SUMS
-        id: files
-        if: steps.nightly.outputs.existing == 'false' && steps.gate.outputs.cleared == 'true'
         working-directory: kit-assets
         run: |
           shopt -s nullglob
           source ../tools/release/sums_check.sh
           for f in "${SUMS_LAUNCHERS[@]}"; do
-            if [ ! -s "$f" ]; then
-              echo "::notice::No launcher artifacts ($f missing): nothing is published."
-              echo "ready=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
+            [ -s "$f" ] || { echo "::error::launcher $f is missing: no draft is created"; exit 1; }
           done
           ffmpeg_source=(ffmpeg-*.tar.xz)
           test "${#ffmpeg_source[@]}" -eq 1
@@ -366,34 +357,7 @@ jobs:
           sha256sum "${kit_files[@]}" "${SUMS_LAUNCHERS[@]}" > SHA256SUMS
           sums_expect_exact SHA256SUMS "${kit_files[@]}" "${SUMS_LAUNCHERS[@]}"
           sums_check_dir SHA256SUMS . "${kit_files[@]}" "${SUMS_LAUNCHERS[@]}"
-          echo "ready=true" >> "$GITHUB_OUTPUT"
-      - name: Classify the publication state of the two tags
-        id: state
-        if: steps.files.outputs.ready == 'true'
-        env:
-          TAG: ${{ steps.nightly.outputs.tag }}
-        run: |
-          source tools/release/release_lib.sh
-          kit_tag=kit-$GITHUB_SHA
-          releases=$(rl_releases) || { echo "::error::the release list could not be read; nothing is created (re-run publish)"; exit 1; }
-          action=publish
-          for tag in "$kit_tag" "$TAG"; do
-            commit=$(rl_tag_commit "$tag") \
-              || { echo "::error::the Git tag $tag could not be looked up cleanly; nothing is created (re-run publish)"; exit 1; }
-            state=$(rl_release_state "$releases" "$tag")
-            if [[ $commit != absent && $commit != "$GITHUB_SHA" ]]; then
-              echo "::error::the Git tag $tag exists at $commit, not at $GITHUB_SHA: nothing is created"
-              exit 1
-            fi
-            if [[ $commit != absent || $state != absent ]]; then
-              echo "::warning::$tag is not free (Git tag: $commit, release: $state): nothing is created, rebuilt or paired; an existing draft or orphan is kept"
-              action=keep
-            fi
-          done
-          echo "action=$action" >> "$GITHUB_OUTPUT"
-      - name: Publish the kit release (draft, check, publish)
-        id: kit
-        if: steps.state.outputs.action == 'publish'
+      - name: Create the kit draft and check it
         working-directory: kit-assets
         run: |
           shopt -s nullglob
@@ -402,109 +366,64 @@ jobs:
           kit_tag=kit-$GITHUB_SHA
           ffmpeg_source=(ffmpeg-*.tar.xz)
           kit_files=("${SUMS_KIT_FIXED[@]}" "${ffmpeg_source[0]}")
-          notes="Game-free kit files for commit $GITHUB_SHA. Players do not download these by hand: get a launcher from the release that names this commit. The FFmpeg source here is the corresponding source for the FFmpeg libraries in the kits (LGPL-2.1)."
+          notes="Game-free kit files for commit $GITHUB_SHA (release v$VERSION). Players do not download these by hand: the launcher of v$VERSION installs them. The FFmpeg source here is the corresponding source for the FFmpeg libraries in the kits (LGPL-2.1)."
           gh release create "$kit_tag" "${kit_files[@]}" SHA256SUMS --target "$GITHUB_SHA" \
             --prerelease --latest=false --draft --title "$kit_tag" --notes "$notes"
           releases=$(rl_releases)
           id=$(rl_release_id "$releases" "$kit_tag" true) || { echo "::error::the draft for $kit_tag was not found exactly once"; exit 1; }
           release=$(rl_api "repos/$GH_REPO/releases/$id")
-          jq -e '.draft == true and .prerelease == true' <<< "$release" > /dev/null \
-            || { echo "::error::the draft $kit_tag is not a prerelease draft"; exit 1; }
+          jq -e --arg sha "$GITHUB_SHA" '.draft == true and .prerelease == true and .target_commitish == $sha' <<< "$release" > /dev/null \
+            || { echo "::error::the draft $kit_tag is not a prerelease draft for $GITHUB_SHA"; exit 1; }
           check=$RUNNER_TEMP/draft-kit
           rl_fetch_assets "$release" "$check" "${kit_files[@]}" SHA256SUMS
           cmp "$check/SHA256SUMS" SHA256SUMS
+          for f in "${kit_files[@]}"; do cmp "$check/$f" "$f"; done
           sums_check_dir SHA256SUMS "$check" "${kit_files[@]}"
-          gh api -X PATCH "repos/$GH_REPO/releases/$id" -F draft=false -F prerelease=true -f make_latest=false > /dev/null
-          echo "Published $kit_tag."
-      - name: Check the published kit through the public endpoint
-        if: steps.state.outputs.action == 'publish'
+          echo "Drafted $kit_tag (10 assets; it stays a draft)."
+      - name: Create the player draft and check it
         working-directory: kit-assets
-        run: |
-          shopt -s nullglob
-          source ../tools/release/release_lib.sh
-          source ../tools/release/sums_check.sh
-          kit_tag=kit-$GITHUB_SHA
-          ffmpeg_source=(ffmpeg-*.tar.xz)
-          kit_files=("${SUMS_KIT_FIXED[@]}" "${ffmpeg_source[0]}")
-          # any difference leaves the kit as an orphan (kept) and the player release uncreated
-          pub=$(rl_api "repos/$GH_REPO/releases/tags/$kit_tag") \
-            || { echo "::error::$kit_tag is not visible through the public endpoint; the player release is not created"; exit 1; }
-          jq -e '.draft == false and .prerelease == true' <<< "$pub" > /dev/null \
-            || { echo "::error::$kit_tag is not a published prerelease; the player release is not created"; exit 1; }
-          check=$RUNNER_TEMP/public-kit
-          rl_fetch_assets "$pub" "$check" "${kit_files[@]}" SHA256SUMS \
-            || { echo "::error::$kit_tag does not have exactly its ten assets; the player release is not created"; exit 1; }
-          [[ $(sums_digest "$check/SHA256SUMS") == "$(sums_digest SHA256SUMS)" ]] \
-            || { echo "::error::$kit_tag's SHA256SUMS differs from the local one; the player release is not created"; exit 1; }
-          [[ $(rl_tag_commit "$kit_tag") == "$GITHUB_SHA" ]] \
-            || { echo "::error::$kit_tag does not dereference to $GITHUB_SHA; the player release is not created"; exit 1; }
-          echo "$kit_tag verified: 10 assets, SHA256SUMS digest $(sums_digest SHA256SUMS)"
-      - name: Publish the player release (draft, check, publish)
-        if: steps.state.outputs.action == 'publish'
-        working-directory: kit-assets
-        env:
-          TAG: ${{ steps.nightly.outputs.tag }}
         run: |
           source ../tools/release/release_lib.sh
           source ../tools/release/sums_check.sh
+          tag=v$VERSION
           kit_tag=kit-$GITHUB_SHA
           exe_hash=$(sums_line SHA256SUMS FlatOut2Recomp-Launcher-x86_64.exe)
           appimage_hash=$(sums_line SHA256SUMS FlatOut2Recomp-Launcher-x86_64.AppImage)
-          notes="Experimental nightly built from commit $GITHUB_SHA."
+          notes="FlatOut2Recomp $VERSION, built from commit $GITHUB_SHA."
           notes+=$'\n\n'"Download FlatOut2Recomp-Launcher-x86_64.AppImage (Linux) or FlatOut2Recomp-Launcher-x86_64.exe (Windows) and run it."
-          notes+=$'\n\n'"The kit this launcher installs is the release $kit_tag."
+          notes+=$'\n\n'"The kit this launcher installs is the release $kit_tag; its SHA256SUMS is signed (minisign) and the launcher checks the signature."
           notes+=$'\n\n'"SHA-256:"$'\n'"$appimage_hash  FlatOut2Recomp-Launcher-x86_64.AppImage"$'\n'"$exe_hash  FlatOut2Recomp-Launcher-x86_64.exe"
-          gh release create "$TAG" "${SUMS_LAUNCHERS[@]}" --target "$GITHUB_SHA" --prerelease --draft \
-            --title "$TAG" --notes "$notes"
+          notes+=$'\n\n'"Windows was tested under Wine and in a game-free native dry run, not on a Windows PC."
+          gh release create "$tag" "${SUMS_LAUNCHERS[@]}" --target "$GITHUB_SHA" --latest=false --draft \
+            --title "$tag" --notes "$notes"
           releases=$(rl_releases)
-          id=$(rl_release_id "$releases" "$TAG" true) || { echo "::error::the draft for $TAG was not found exactly once"; exit 1; }
+          id=$(rl_release_id "$releases" "$tag" true) || { echo "::error::the draft for $tag was not found exactly once"; exit 1; }
           release=$(rl_api "repos/$GH_REPO/releases/$id")
-          jq -e --arg sha "$GITHUB_SHA" '.draft == true and .prerelease == true and .target_commitish == $sha' <<< "$release" > /dev/null \
-            || { echo "::error::the draft $TAG does not target $GITHUB_SHA"; exit 1; }
+          jq -e --arg sha "$GITHUB_SHA" '.draft == true and .prerelease == false and .target_commitish == $sha' <<< "$release" > /dev/null \
+            || { echo "::error::the draft $tag does not target $GITHUB_SHA"; exit 1; }
           check=$RUNNER_TEMP/draft-player
           rl_fetch_assets "$release" "$check" "${SUMS_LAUNCHERS[@]}"
+          for f in "${SUMS_LAUNCHERS[@]}"; do cmp "$check/$f" "$f"; done
           sums_check_dir SHA256SUMS "$check" "${SUMS_LAUNCHERS[@]}"
-          gh api -X PATCH "repos/$GH_REPO/releases/$id" -F draft=false -F prerelease=true -f make_latest=false > /dev/null
-          # the tag is created by the undraft: it must now dereference to the commit
-          final=$(rl_api "repos/$GH_REPO/releases/tags/$TAG")
-          jq -e '.draft == false and .prerelease == true' <<< "$final" > /dev/null
-          [[ $(rl_tag_commit "$TAG") == "$GITHUB_SHA" ]] || { echo "::error::$TAG does not dereference to $GITHUB_SHA"; exit 1; }
-          echo "Published $TAG (kit $kit_tag)."
-      - name: Remove eligible nightlies and their tags
-        if: github.event_name == 'schedule'
-        env:
-          CANDIDATES: ${{ needs.prune.outputs.candidates }}
+          echo "Drafted $tag (2 assets; it stays a draft)."
+      - name: Stage the drafts' files for the gate
+        working-directory: kit-assets
         run: |
-          # Recheck the read-only job's candidates before deleting anything. A failed deletion stops the run (nothing
-          # below it, in particular no kit deletion, happens).
-          for tag in $(jq -r '.[]' <<< "$CANDIDATES"); do
-            [[ $tag =~ ^nightly-[0-9]{8}-[0-9a-f]{7,40}$ ]] || exit 1
-            release=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag")
-            if jq -e '.prerelease and (.draft | not) and (.published_at != null)
-                and ((.published_at | fromdateiso8601) < (now - 14 * 86400))' <<< "$release" >/dev/null; then
-              gh release delete "$tag" --yes --cleanup-tag
-            fi
-          done
-      - name: Remove kit releases that no remaining release names
-        if: github.event_name == 'schedule'
-        run: |
-          # Recomputed from fresh API reads after the nightlies are gone. Fail closed: any API error, malformed answer or
-          # tag that cannot be dereferenced ends the step red without deleting a kit.
-          source tools/release/release_lib.sh
-          age=$((14 * 86400))
-          releases=$(rl_releases) || { echo "::error::release list unreadable: no kit is deleted"; exit 1; }
-          protected=$(rl_protected_commits) || { echo "::error::protected set unreadable: no kit is deleted"; exit 1; }
-          candidates=$(rl_kit_candidates "$releases" "$protected" "$age") || { echo "::error::kit candidates unreadable: no kit is deleted"; exit 1; }
-          for tag in $candidates; do
-            [[ $tag =~ ^kit-([0-9a-f]{40})$ ]] || exit 1
-            suffix=${BASH_REMATCH[1]}
-            # recheck right before the deletion, from fresh reads
-            release=$(rl_api "repos/$GH_REPO/releases/tags/$tag") || { echo "::error::$tag could not be re-read: stopping"; exit 1; }
-            jq -e '.prerelease and (.draft | not) and (.published_at != null)
-                and ((.published_at | fromdateiso8601) < (now - 14 * 86400))' <<< "$release" > /dev/null || continue
-            [[ $(rl_tag_commit "$tag") == "$suffix" ]] || continue
-            protected=$(rl_protected_commits) || { echo "::error::protected set unreadable: stopping"; exit 1; }
-            if grep -qxF -- "$suffix" <<< "$protected"; then continue; fi
-            gh release delete "$tag" --yes --cleanup-tag
-            echo "Deleted $tag."
-          done
+          shopt -s nullglob
+          source ../tools/release/sums_check.sh
+          mkdir -p "$RUNNER_TEMP/draft-artifacts/kit" "$RUNNER_TEMP/draft-artifacts/player"
+          ffmpeg_source=(ffmpeg-*.tar.xz)
+          cp -- "${SUMS_KIT_FIXED[@]}" "${ffmpeg_source[0]}" SHA256SUMS "$RUNNER_TEMP/draft-artifacts/kit/"
+          cp -- "${SUMS_LAUNCHERS[@]}" "$RUNNER_TEMP/draft-artifacts/player/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: draft-kit
+          retention-days: 14
+          if-no-files-found: error
+          path: ${{ runner.temp }}/draft-artifacts/kit/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: draft-player
+          retention-days: 14
+          if-no-files-found: error
+          path: ${{ runner.temp }}/draft-artifacts/player/*

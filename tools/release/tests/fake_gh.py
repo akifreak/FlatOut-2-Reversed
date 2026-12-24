@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""A fake `gh` for tools/release/tests/test_promote_workflow.py: the few commands the release workflows use, on a small
+"""A fake `gh` for tools/release/tests/test_draft_workflow.py: the few commands the release workflows use, on a small
 GitHub model kept in the JSON file $FAKE_GH_STATE. Every call is appended to $FAKE_GH_LOG (one line, the arguments).
 Nothing here touches a network.
 
 State: {"releases": [...], "tags": {name: {"type", "sha"}}, "tag_objects": {sha: {"object": {...}, "message": ...}},
-"next_id", "clock", "latest", "fail": [substrings], "corrupt": [tags whose first uploaded asset is altered], "hooks": [a third party adds a Git tag after N matching calls], "malformed": ["releases", "releases-shape", "refs"] (answers that are cut off or of the wrong shape), "runs": [...], "jobs": {run id: [...]}}.
+"next_id", "clock", "latest", "fail": [substrings], "corrupt": [tags whose first uploaded asset is altered], "heads": {branch: commit}, "hooks": [a third party adds a Git tag after N matching calls], "malformed": ["releases", "releases-shape", "refs"] (answers that are cut off or of the wrong shape), "runs": [...], "jobs": {run id: [...]}}.
 A release: id, tag_name, draft, prerelease, target_commitish, published_at, assets [{id, name, data(b64)}].
 `fail`: every call whose argument line contains one of these substrings fails with HTTP 500 (a `delete:<tag>` entry
 makes `gh release delete <tag>` fail), so a test can say "the API broke here"."""
@@ -150,6 +150,11 @@ def api(state, args):
         if name not in state["tags"]:
             not_found()
         emit({"ref": f"refs/tags/{name}", "object": state["tags"][name]}, args, False)
+    elif rest.startswith("git/ref/heads/"):
+        name = rest[len("git/ref/heads/"):]
+        if name not in state.get("heads", {}):
+            not_found()
+        emit({"ref": f"refs/heads/{name}", "object": {"type": "commit", "sha": state["heads"][name]}}, args, False)
     elif rest.startswith("git/tags/"):
         obj = state["tag_objects"].get(rest[len("git/tags/"):])
         if obj is None:
@@ -209,6 +214,20 @@ def release(state, args):
                 state["latest"] = tag
         state["releases"].append(rel)
         save(state)
+    elif sub == "upload":
+        tag = rest[0]
+        rel = next((r for r in state["releases"] if r["tag_name"] == tag), None)
+        if rel is None:
+            die(1, "release not found", None)
+        for name in [a for a in rest[1:] if not a.startswith("--")]:
+            base = os.path.basename(name)
+            if any(a["name"] == base for a in rel["assets"]) and "--clobber" not in rest:
+                die(1, f"Validation Failed: asset under the same name already exists: {base} (HTTP 422)", None)
+            state["next_id"] = state.get("next_id", 1000) + 1
+            with open(name, "rb") as f:
+                data = f.read()
+            rel["assets"].append({"id": state["next_id"], "name": base, "data": base64.b64encode(data).decode()})
+        save(state)
     elif sub == "delete":
         tag = rest[0]
         rel = next((r for r in state["releases"] if r["tag_name"] == tag), None)
@@ -255,6 +274,8 @@ def main():
         api(state, args[1:])
     elif args[0] == "release":
         release(state, args[1:])
+    elif args[:2] == ["auth", "status"]:
+        sys.exit(0 if "no-auth" not in state.get("malformed", []) else 1)
     else:
         die(1, f"unsupported gh command {args[0]}", None)
 
