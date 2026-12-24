@@ -109,9 +109,9 @@ echo "== FlatOut2.exe: seeds and catalog ($lift_route)"
 invalidate_exe_catalog_on_mode_change "$work" "$gen" "$route_stamp"
 if [[ ! -f $work/catalog.done ]]; then
     [[ -f $work/vtable_seeds.json ]] || "${py[@]}" "$PCRECOMP/tools/cpp/vtable_scan.py" "$exe" --seeds "$work/vtable_seeds.json" | tail -1
-    [[ -f $work/rtti_seeds.json ]] || "${py[@]}" "$PCRECOMP/tools/cpp/rtti.py" "$exe" --seeds "$work/rtti_seeds.json" | tail -1
+    [[ -f $work/rtti_seeds.json ]] || lift_step "$lift_route" rtti "$PCRECOMP/tools/cpp/rtti.py" "$exe" --seeds "$work/rtti_seeds.json" | tail -1
     # catalog.ps1 never runs this, though NOTES.md §5 counts on its seeds
-    [[ -f $work/reloc_seeds.json ]] || "${py[@]}" "$scripts/reloc_seeds.py" "$exe" "$work/reloc_seeds.json"
+    [[ -f $work/reloc_seeds.json ]] || lift_step "$lift_route" reloc-seeds "$scripts/reloc_seeds.py" "$exe" "$work/reloc_seeds.json"
     catalog_passes "$exe" "$work" "$lift_route"
     "${py[@]}" "$scripts/sled_seeds.py" "$exe" "$work/catalog.json"
     "${py[@]}" "$scripts/data_pointer_rescue.py" "$exe" "$work/catalog.json"
@@ -214,6 +214,6 @@ else
 fi
 
 echo "== exe profile and .text switch tables for this lift"
-"${py[@]}" "$scripts/make_exe_profile.py" "$exe" "$inc/fo2_exe_profile.h"
-"${py[@]}" "$scripts/make_text_tables.py" "$exe" "$gen" "$inc/fo2_text_tables.h"
+lift_step "$lift_route" exe-profile "$scripts/make_exe_profile.py" "$exe" "$inc/fo2_exe_profile.h"
+lift_step "$lift_route" text-tables "$scripts/make_text_tables.py" "$exe" "$gen" "$inc/fo2_text_tables.h"
 echo "lift complete: $gen"
