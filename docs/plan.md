@@ -159,7 +159,7 @@ Agents run the work in rounds: Opus plans, Astra (GPT-6.3) reviews the plan, Son
 
 ## Automatic releases (decided 2026-12-21)
 
-Players download a small launcher (Rust with GPUI, like Longshot; an exe on Windows and an AppImage on Linux), point it at their own FlatOut 2 folder, and it builds the game on their PC from a kit that contains nothing from the game. The kit and nightly pre-releases are built by GitHub Actions; stable releases promote a tested nightly. Later the lift is ported from Python to Rust (`tools/fo2lift`, checked byte for byte against the Python lift; the catalog, lift-patches and lw steps are done), so the kit needs no Python. Details and stages: the roadmap in `~/.opencode/plan/roadmap.md`, and `docs/release.md` once it exists.
+Players download a small launcher (Rust with GPUI, like Longshot; an exe on Windows and an AppImage on Linux), point it at their own FlatOut 2 folder, and it builds the game on their PC from a kit that contains nothing from the game. The kit and nightly pre-releases are built by GitHub Actions; stable releases promote a tested nightly. Later the lift is ported from Python to Rust (`tools/fo2lift`, checked byte for byte against the Python lift; every step is done: catalog, seeds, lift with SIMD, writer, lift-patches, lw, profile and tables, and `tools/recomp/lift.sh` uses it by default, with `FO2_LIFTER=python` as the oracle route), so the kit needs no Python. Details and stages: the roadmap in `~/.opencode/plan/roadmap.md`, and `docs/release.md` once it exists.
 
 ## Long term: the rebuild
 
