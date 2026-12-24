@@ -52,7 +52,8 @@ pub fn build() -> Vec<u8> {
     // import directory
     put32(&mut b, opt + 96 + 8, 0x2000);
     put32(&mut b, opt + 100 + 8, 0x28);
-    let sections: [(&[u8], u32, u32, u32, u32, u32); 4] = [
+    type Header<'a> = (&'a [u8], u32, u32, u32, u32, u32);
+    let sections: [Header; 4] = [
         (b".text", 0x100, 0x1000, 0x200, 0x400, 0x6000_0020),
         (b".rdata", 0x400, 0x2000, 0x400, 0x600, 0x4000_0040),
         (b".data", 0x100, 0x3000, 0x200, 0xa00, 0xc000_0040),
