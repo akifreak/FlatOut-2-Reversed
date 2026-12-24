@@ -38,7 +38,10 @@ fn profile_text_for_a_synthetic_image() {
         lines[14],
         "    {0x004020a0u, \"kernel32.dll\", \"ExitProcess\"},"
     );
-    assert_eq!(lines[15], "    {0x004020b0u, \"ws2_32.dll\", \"WSAStartup\"},");
+    assert_eq!(
+        lines[15],
+        "    {0x004020b0u, \"ws2_32.dll\", \"WSAStartup\"},"
+    );
     assert_eq!(lines[16], "};");
     assert_eq!(lines[17], "}  // namespace fo2exe");
 }
