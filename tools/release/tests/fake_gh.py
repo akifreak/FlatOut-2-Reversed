@@ -214,6 +214,20 @@ def release(state, args):
                 state["latest"] = tag
         state["releases"].append(rel)
         save(state)
+    elif sub == "upload":
+        tag = rest[0]
+        rel = next((r for r in state["releases"] if r["tag_name"] == tag), None)
+        if rel is None:
+            die(1, "release not found", None)
+        for name in [a for a in rest[1:] if not a.startswith("--")]:
+            base = os.path.basename(name)
+            if any(a["name"] == base for a in rel["assets"]) and "--clobber" not in rest:
+                die(1, f"Validation Failed: asset under the same name already exists: {base} (HTTP 422)", None)
+            state["next_id"] = state.get("next_id", 1000) + 1
+            with open(name, "rb") as f:
+                data = f.read()
+            rel["assets"].append({"id": state["next_id"], "name": base, "data": base64.b64encode(data).decode()})
+        save(state)
     elif sub == "delete":
         tag = rest[0]
         rel = next((r for r in state["releases"] if r["tag_name"] == tag), None)
@@ -260,6 +274,8 @@ def main():
         api(state, args[1:])
     elif args[0] == "release":
         release(state, args[1:])
+    elif args[:2] == ["auth", "status"]:
+        sys.exit(0 if "no-auth" not in state.get("malformed", []) else 1)
     else:
         die(1, f"unsupported gh command {args[0]}", None)
 
