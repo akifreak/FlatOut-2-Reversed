@@ -23,7 +23,6 @@ mod flow;
 mod fpu;
 mod misc;
 mod operands;
-mod simd_dispatch;
 
 const USAGE: &str = "fo2lift lift <image> <catalog.json> <gen-dir> [--prefix <p>] --config <dir>";
 static RETURN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\breturn;").unwrap());
@@ -323,7 +322,7 @@ impl<'a> Lifter<'a> {
         } else {
             mnemonic
         };
-        if simd_dispatch::handles(insn) {
+        if crate::simd::handles(insn) {
             let mut lines = Vec::new();
             if let Err(message) = crate::simd::emit(insn, self, &mut lines) {
                 lines.push(format!("RECOMP_UNIMPL(0x{address:08X}u, \"{mnemonic} {op_str} ({message})\");"));
