@@ -64,3 +64,50 @@ exists the folder shows "not checked yet"). Events go to the UI.
 under `-I`, `clang`, `clang++`, the Vulkan loader); `--licenses` (the embedded notices);
 `--headless-install --channel <stable|nightly> [--release <tag>] --game <dir> [--data-dir <dir>]` exits 0 or 1 with
 progress on stdout; `--smoke-window` (L0: open the real window, wait for the first presented frame, exit 0).
+
+## Release layout 2 (decided 2026-12-24; the contract between the release workflow (RL) and the launcher (LU))
+
+| Release | Tag | Kind | Assets (exactly) |
+|---|---|---|---|
+| player, nightly | `nightly-YYYYMMDD-<12 hex>` | published prerelease | `FlatOut2Recomp-Launcher-x86_64.exe`, `FlatOut2Recomp-Launcher-x86_64.AppImage` |
+| player, stable | `vX.Y.Z` | published release, latest | the same two files, byte-identical to the nightly's |
+| kit | `kit-<40 lowercase hex>` (the full commit) | published prerelease, never latest | `fo2-kit-linux-x64.tar.zst`, `fo2-kit-win-x64.zip`, both `…-manifest.json`, both `…-LICENSES.txt`, `ffmpeg-<ver>.tar.xz`, `ffmpeg-{linux,win}-x64-config.txt`, `SHA256SUMS` (10 assets) |
+
+- The kit release's `SHA256SUMS` has 11 lines (the 9 kit files and the two launchers) and is the one source of every
+  hash. The player release has no `SHA256SUMS`. One kit release per commit; a nightly and the stable promoted from it share it.
+- Publication order: the kit release first (draft, checked, published, checked through the public endpoint), then the
+  player release. A launcher that sees a player release always finds its kit.
+- **Layout 1** (v0.1.0 and the nightlies 2026-12-21 to 2026-12-23) has kits, manifests, LICENSES, FFmpeg and `SHA256SUMS`
+  in the player release. Supported sets: (a) the 9 kit files and `SHA256SUMS`, no launchers; (b) the same plus the two
+  launchers. Anything else, in either layout, is "unknown layout".
+- `flow::Release`: `assets` are the kit's files (layout 1: the player release's; layout 2: the kit release's),
+  `kit_release` is `Some("kit-<commit>")` in layout 2, `launcher_assets` the player release's launcher files,
+  `page_url` the player release page. The kit's download cache stays keyed by the player tag.
+- Error kinds: an unknown layout, a draft kit release or a kit tag at another commit is `Verify`; a 404 for the kit
+  release is `Other` ("the kit for <tag> is not published yet").
+
+## Self-update (LU)
+
+- Own commit = the one `--version` prints; `unknown` or not 40 lowercase hex never offers an update.
+- Offer only when `GET /compare/<own>...<C>` says `status == "ahead"` (both validated full SHAs, response ≤ 1 MiB); behind,
+  diverged, identical, 404, unknown status or a malformed body is `NotNewer`; a rate limit or network error is `Unavailable`.
+- The expected SHA-256 comes from the kit release's `SHA256SUMS` (layout 1: the player release's) before the download.
+  Mandatory checks: SHA-256, magic bytes (ELF + `AI\x02` / `MZ` + PE machine 0x8664), and the candidate's `--version`
+  printing exactly C (60 s; on Linux with `--appimage-extract-and-run` and `APPIMAGE`, `APPDIR`, `ARGV0`, `OWD` removed).
+- Placement: Linux only for an AppImage (`$APPIMAGE` absolute, a regular file owned by the user, the file this process
+  started from, a non-link parent that is the user's or not world-writable); Windows: `current_exe()` canonical, no
+  reparse points. Preflight before any download; a failure is link-only (`https://github.com/<repo>/releases/tag/<tag>`
+  built from the compile-time repository and the validated tag).
+- `<data>/update.lock` is taken before anything beside the target is written; under it the target's identity is re-read
+  (changed → `Stale`) and the file re-hashed. `<data>/update-journal.json` (atomic) names every file the updater may touch.
+  Linux: exclusive temp file beside the target (0700), write, fsync, re-hash, chmod to the old mode masked 0755, rename
+  over the target, fsync the directory. Windows: `<target>.new-<random>` (CREATE_NEW), write, re-hash, a free
+  `<target>.old-<random>`, rename target to backup, rename new to target (3 × 500 ms retries), roll back on failure.
+  An unrelated `.old`/`.new` file is never touched.
+- Restart: the new file is started detached with the original arguments (earlier `--updated-from`, `--self-update`,
+  `--check-update` removed) plus `--updated-from <old commit>`, which suppresses update discovery for that start; the
+  old process exits normally. `recover_at_start` (journal-driven) runs at every start before the UI.
+- Headless: `--check-update [--channel c] [--release <tag>]` prints one line (`update: available <tag> <commit>`,
+  `update: none (<reason>)`, `update: unavailable (<reason>)`) and exits 0; `--self-update [--channel c]` does check,
+  download, verify and placement without restarting (prints the new path or `link-only: <url>`; exit 0 when replaced or
+  up to date, else 1); `--self-update --restart` also restarts. `--updated-from <commit>` is internal.

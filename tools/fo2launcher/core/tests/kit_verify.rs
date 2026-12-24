@@ -23,6 +23,9 @@ fn release(platform: KitPlatform, sha: &str) -> (KitId, Release) {
             tag: "v0.1.0".into(),
             git_commit: sha.into(),
             fell_back: false,
+            kit_release: None,
+            launcher_assets: Vec::new(),
+            page_url: String::new(),
             assets: [
                 platform.archive_name(),
                 platform.manifest_name(),

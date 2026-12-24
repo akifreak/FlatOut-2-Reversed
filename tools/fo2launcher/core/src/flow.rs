@@ -133,7 +133,14 @@ pub struct Release {
     pub fell_back: bool,
     /// 40 lowercase hex characters, equal to the commit the tag names (INTERFACES.md "Kit identity").
     pub git_commit: String,
+    /// The kit's files: in layout 1 the player release's own assets, in layout 2 the assets of `kit-<commit>`.
     pub assets: Vec<Asset>,
+    /// The `kit-<commit>` tag (layout 2), `None` for layout 1 (INTERFACES.md "Release layout 2").
+    pub kit_release: Option<String>,
+    /// The player release's launcher files (layout 2, and layout 1 set (b)); empty when it has none.
+    pub launcher_assets: Vec<Asset>,
+    /// The player release's page, for "download it yourself" links.
+    pub page_url: String,
 }
 
 /// The identity of a kit: its directory is `kits/<git_commit>-<platform>/`.

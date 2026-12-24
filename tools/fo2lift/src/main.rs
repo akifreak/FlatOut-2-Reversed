@@ -16,6 +16,14 @@ const COMMANDS: &[(&str, Command)] = &[
     ("reachable-filter", fo2lift::reachable::run),
     ("lift-patches", fo2lift::lift_patches::run),
     ("lw", fo2lift::lw::run),
+    ("reloc-seeds", fo2lift::reloc_seeds::run),
+    ("exe-profile", fo2lift::exe_profile::run),
+    ("text-tables", fo2lift::text_tables::run),
+    ("rtti", fo2lift::rtti::run),
+    ("vtable-scan", fo2lift::vtable::run),
+    ("sled-seeds", fo2lift::sled::run),
+    ("data-pointer-rescue", fo2lift::rescue::run),
+    ("lift", fo2lift::lift::run),
 ];
 
 fn version(args: &[OsString]) -> CommandResult {

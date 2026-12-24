@@ -14,6 +14,9 @@ fn release() -> Release {
         channel: Channel::Nightly,
         fell_back: true,
         git_commit: COMMIT.into(),
+        kit_release: None,
+        launcher_assets: Vec::new(),
+        page_url: String::new(),
         assets: vec![
             Asset {
                 name: "kit.tar.xz".into(),

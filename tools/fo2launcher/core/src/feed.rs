@@ -32,6 +32,8 @@ struct ApiRelease {
     draft: bool,
     prerelease: bool,
     published_at: Option<String>,
+    #[serde(default)]
+    html_url: String,
     assets: Vec<ApiAsset>,
 }
 
@@ -163,11 +165,20 @@ impl GitHubFeed {
                 size: asset.size,
             });
         }
+        // Layout 1 (INTERFACES.md): the kit files and, in set (b), the two launchers are in this one release.
+        let launcher_assets = assets
+            .iter()
+            .filter(|asset| asset.name.starts_with("FlatOut2Recomp-Launcher-x86_64."))
+            .cloned()
+            .collect();
         Ok(Release {
             tag: release.tag_name,
             git_commit: commit,
             channel: picked,
             assets,
+            kit_release: None,
+            launcher_assets,
+            page_url: release.html_url,
             fell_back: channel.is_none() && explicit_tag.is_none() && picked == Channel::Nightly,
         })
     }

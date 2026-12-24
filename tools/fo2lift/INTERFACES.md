@@ -221,3 +221,21 @@ runtime check of the native shim layout and a fixed synthetic decode;
 the skeleton returns exit 1 until the shim is present.
 
 `main.rs`'s subcommand table and `PINNED.md` are append-only registries.
+
+## Round-1 (run 2) commands: frozen signatures
+
+Each row's arguments follow the Python script's own argument parsing. `--config` of `lift` is the one documented deviation:
+`run_lift.py` finds its config beside its scripts directory, the binary cannot (the builder will pass it in S4).
+
+| Command | Arguments | Python | Owner |
+|---|---|---|---|
+| `reloc-seeds` | `<exe> <out.json>` | portmaster `scripts/reloc_seeds.py` | R4c |
+| `exe-profile` | `<exe> <out.h>` | portmaster `scripts/make_exe_profile.py` | R4c |
+| `text-tables` | `<exe> <gen-dir> <out.h>` | portmaster `scripts/make_text_tables.py` | R4c |
+| `rtti` | `<exe> --seeds <out.json>` | pcrecomp `tools/cpp/rtti.py` | R4c |
+| `vtable-scan` | `<exe> --seeds <out.json>` | pcrecomp `tools/cpp/vtable_scan.py` | R4c stretch |
+| `sled-seeds` | `<exe> <catalog.json>` (in place) | portmaster `scripts/sled_seeds.py` | R4c stretch |
+| `data-pointer-rescue` | `<exe> <catalog.json>` (in place) | portmaster `scripts/data_pointer_rescue.py` | R4c stretch |
+| `lift` | `<image> <catalog.json> <gen-dir> [--prefix <p>] --config <dir>` | portmaster `scripts/run_lift.py lift` | R6 |
+
+The module `simd` (R7) has no command: R6's checkpoint 1 freezes its interface in `LIFTER.md` and `src/simd/mod.rs`.

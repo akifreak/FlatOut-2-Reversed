@@ -12,3 +12,4 @@ pub mod download;
 pub mod verify;
 pub mod extract;
 pub mod kits;
+pub mod update;
