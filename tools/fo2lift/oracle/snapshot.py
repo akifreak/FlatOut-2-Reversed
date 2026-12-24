@@ -208,7 +208,9 @@ def synthesize_history(main, directory):
     """No earlier reference tree is left: take the last accepted lift in main/build (gen and include) as the history."""
     for folder in ("gen", "include"):
         root = main / "build" / folder
-        lines = [f"{sha256(p)}  {p.relative_to(root).as_posix()}" for p in sorted(root.rglob("*")) if p.is_file()]
+        # lw.done is a developer marker of lift.sh; the builder's lift never writes it.
+        lines = [f"{sha256(p)}  {p.relative_to(root).as_posix()}" for p in sorted(root.rglob("*"))
+                 if p.is_file() and p.name != "lw.done"]
         if not lines:
             raise RuntimeError(f"{root} is empty: nothing to accept the snapshot against")
         (directory / f"{folder}.sha").write_text("\n".join(lines) + "\n")
