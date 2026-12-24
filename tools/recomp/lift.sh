@@ -103,6 +103,14 @@ catalog_passes() {   # <analysis image> <work dir> <route>
     done
 }
 
+# run_lift.py lift, or fo2lift lift with the staged config (the Rust route has no scripts directory to find it in)
+lift_module() {  # <image> <catalog> <gen dir> [--prefix <p>]
+    if [[ $lift_route == rust ]]; then
+        "$fo2lift" lift "$@" --config "$lport/config"
+    else
+        "${py[@]}" "$scripts/run_lift.py" lift "$@"
+    fi
+}
 lift_summary() { grep -E '"functions"|lift_failures|unimplemented_total|seconds' || true; }
 
 echo "== FlatOut2.exe: seeds and catalog ($lift_route)"
@@ -140,7 +148,7 @@ if [[ -f $work/lift.done && $pstamp -nt $work/lift.done ]]; then
 fi
 if [[ ! -f $work/lift.done ]]; then
     rm -f -- "$gen/lw.done"
-    "${py[@]}" "$scripts/run_lift.py" lift "$exe" "$work/catalog.json" "$gen" | lift_summary
+    lift_module "$exe" "$work/catalog.json" "$gen" | lift_summary
     lift_step "$lift_route" lift-patches "$root/tools/recomp/lift_patches.py" \
         "$lport/config/lift-patches.txt" "$gen" "$inc/fo2_lift_patches.h"
     touch "$work/lift.done"
@@ -171,7 +179,7 @@ if [[ ! -f $dwork/lift.done ]]; then
         "${py[@]}" -B "$root/tools/recomp/dll_catalog.py" "$exe" "$dll" "$dwork" --portmaster "$lport"
     fi
     rm -f -- "$gen"/d3dx_* "$gen/lw.done"
-    "${py[@]}" "$scripts/run_lift.py" lift "$dll" "$dwork/catalog_reachable.json" "$gen" --prefix d3dx_ | lift_summary
+    lift_module "$dll" "$dwork/catalog_reachable.json" "$gen" --prefix d3dx_ | lift_summary
     printf '%s\n' "$dll_stamp" > "$dwork/catalog.mode"
     touch "$dwork/lift.done"
 fi
