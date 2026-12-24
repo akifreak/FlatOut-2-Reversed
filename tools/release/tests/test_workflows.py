@@ -9,40 +9,56 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
 CHECK = (ROOT / "tools/release/promote_check.sh").read_text()
+SUMS = (ROOT / "tools/release/sums_check.sh").read_text()
 RELEASE = (ROOT / ".github/workflows/release.yml").read_text()
 PROMOTE = (ROOT / ".github/workflows/promote.yml").read_text()
 LAUNCHERS = ["FlatOut2Recomp-Launcher-x86_64.exe", "FlatOut2Recomp-Launcher-x86_64.AppImage"]
 
 
 def script_set():
-    """(fixed files, number of assets including the FFmpeg source archive and SHA256SUMS)"""
-    body = re.search(r"^fixed=\(\n(.*?)^\)", CHECK, re.S | re.M).group(1)
-    fixed = body.split()
-    return fixed, len(fixed) + 2
+    """(the eight fixed kit files, the two launchers): sums_check.sh is the single definition of the sets."""
+    kit = re.search(r"^SUMS_KIT_FIXED=\(\n(.*?)^\)", SUMS, re.S | re.M).group(1).split()
+    launchers = re.search(r"^SUMS_LAUNCHERS=\((.*?)\)", SUMS, re.M).group(1).split()
+    return kit, launchers
 
 
-def release_files():
-    body = re.search(r"^\s*files=\(\n(.*?)^\s*\)", RELEASE, re.S | re.M).group(1)
-    return [w.strip('"') for w in body.split()]
+def publish_job():
+    return RELEASE[RELEASE.index("\n  publish:"):]
 
 
 class Workflows(unittest.TestCase):
-    def test_the_script_set_has_twelve_assets(self):
-        fixed, count = script_set()
-        self.assertEqual(count, 12)
+    def test_the_sets_are_nine_kit_files_and_two_launchers(self):
+        kit, launchers = script_set()
+        self.assertEqual(len(kit) + 1, 9)   # plus the FFmpeg source archive
+        self.assertEqual(launchers, LAUNCHERS)
         for f in LAUNCHERS:
-            self.assertIn(f, fixed)
+            self.assertNotIn(f, kit)
 
-    def test_release_publishes_exactly_the_script_set(self):
-        fixed, count = script_set()
-        names = release_files()
-        self.assertEqual(sorted(n for n in names if n != '${ffmpeg_source[0]}'), sorted(fixed))
-        self.assertIn("${ffmpeg_source[0]}", names)
-        self.assertEqual(len(names) + 1, count)  # plus SHA256SUMS
+    def test_publish_creates_exactly_the_two_sets(self):
+        job = publish_job()
+        # the kit release: the nine kit files and SHA256SUMS, a prerelease that is never latest, a draft first
+        self.assertRegex(job, r'gh release create "\$kit_tag" "\$\{kit_files\[@\]\}" SHA256SUMS --target "\$GITHUB_SHA" \\\n\s+--prerelease --latest=false --draft')
+        self.assertIn('kit_files=("${SUMS_KIT_FIXED[@]}" "${ffmpeg_source[0]}")', job)
+        # the player release: only the launchers, no SHA256SUMS
+        self.assertRegex(job, r'gh release create "\$TAG" "\$\{SUMS_LAUNCHERS\[@\]\}" --target "\$GITHUB_SHA" --prerelease --draft')
+        # SHA256SUMS has the eleven lines
+        self.assertIn('sha256sum "${kit_files[@]}" "${SUMS_LAUNCHERS[@]}" > SHA256SUMS', job)
+        self.assertIn('sums_expect_exact SHA256SUMS "${kit_files[@]}" "${SUMS_LAUNCHERS[@]}"', job)
+
+    def test_publication_order_is_kit_then_public_check_then_player(self):
+        job = publish_job()
+        order = [job.index(m) for m in ("Publish the kit release", "Check the published kit through the public endpoint",
+                                        "Publish the player release")]
+        self.assertEqual(order, sorted(order))
+
+    def test_publish_and_promote_share_one_concurrency_group(self):
+        for text in (publish_job(), PROMOTE):
+            self.assertRegex(text, r"group: release-write\n\s+cancel-in-progress: false")
 
     def test_publish_needs_and_downloads(self):
         publish = RELEASE[RELEASE.index("\n  publish:"):]
         self.assertRegex(publish, r"needs: \[kit, launcher, win-dry-run, prune\]")
+        self.assertRegex(publish, r"needs\.prune\.result == 'success'\)\)")
         push_arm = re.search(r"\(github\.event_name == 'push'.*?\)\s*\|\|", publish, re.S).group(0)
         self.assertIn("needs.launcher.result == 'success'", push_arm)
         schedule_arm = publish[publish.index("(github.event_name == 'schedule'"):publish.index("runs-on")]
@@ -97,6 +113,7 @@ class Workflows(unittest.TestCase):
             self.assertIn(f, notes)
         self.assertNotIn("fo2-kit", notes)
         self.assertIn("GITHUB_SHA", notes)
+        self.assertIn("$kit_tag", notes)
 
     def test_script_reports_the_count_promote_reads(self):
         self.assertIn("assets $((${#expected[@]} + 1))", CHECK)
