@@ -1,9 +1,9 @@
-"""tools/release/promote_check.sh on a synthetic release set and on tampered copies of it.
+"""tools/release/promote_check.sh (two sets: player dir and kit dir) on a synthetic release and on tampered copies.
 
-The synthetic set (SyntheticSet) is built in a temporary directory: small real archives, manifests, licences, a fake
+The synthetic release (SyntheticSet) is built in a temporary directory: small real archives, manifests, licences, a fake
 ELF/AppImage and a fake PE launcher, no network. Every tampered copy replaces exactly one file or rule.
-RealNightly downloads the public pre-launcher nightly (about 200 MB, generic User-Agent) once and checks that its
-layout is now REJECTED because the launcher assets are missing; it is skipped when the download fails, when
+RealNightly downloads the public layout-1 nightly (about 200 MB, generic User-Agent) once and checks that its
+layout is REJECTED ("layout 1 cannot be promoted"); it is skipped when the download fails, when
 FO2_PROMOTE_OFFLINE is set, or when tools are missing; FO2_PROMOTE_ASSETS=<dir> uses an existing download
 (read only)."""
 
@@ -22,6 +22,9 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "tools/release/promote_check.sh"
+KIT_FIXED = ["fo2-kit-linux-x64.tar.zst", "fo2-kit-win-x64.zip", "fo2-kit-linux-x64-manifest.json",
+             "fo2-kit-win-x64-manifest.json", "fo2-kit-linux-x64-LICENSES.txt", "fo2-kit-win-x64-LICENSES.txt",
+             "ffmpeg-8.1.4.tar.xz", "ffmpeg-linux-x64-config.txt", "ffmpeg-win-x64-config.txt"]
 TAG = "nightly-20261221-75c05ee5169e"
 SHORT = "75c05ee5169e"
 FIXED = ["fo2-kit-linux-x64.tar.zst", "fo2-kit-win-x64.zip", "fo2-kit-linux-x64-manifest.json",
@@ -67,21 +70,25 @@ def sha256(path):
     return h.hexdigest()
 
 
-def write_sums(d):
-    names = sorted(p.name for p in d.iterdir() if p.name != "SHA256SUMS")
-    (d / "SHA256SUMS").write_text("".join(f"{sha256(d / n)}  {n}\n" for n in names))
+def write_sums(kit, player):
+    """SHA256SUMS in the kit dir over the nine kit files and the two launchers (eleven lines)."""
+    lines = [f"{sha256(kit / n)}  {n}" for n in KIT_FIXED] + [f"{sha256(player / n)}  {n}" for n in (EXE, APPIMAGE)]
+    (kit / "SHA256SUMS").write_text("\n".join(sorted(lines, key=lambda l: l.split("  ")[1])) + "\n")
 
 
-def build_set(d):
-    """The expected set for SYN_SHA (eleven files and SHA256SUMS) in the new directory d."""
+def build_set(root):
+    """The two sets for SYN_SHA: root/player (two launchers) and root/kit (nine kit files and SHA256SUMS)."""
+    root.mkdir()
+    d, player = root / "kit", root / "player"
     d.mkdir()
+    player.mkdir()
     for platform in ("linux-x64", "win-x64"):
         manifest = json.dumps({"git_commit": SYN_SHA, "platform": platform, "dry_run": False}).encode()
         licences = f"licences of {platform}\n".encode()
         (d / f"fo2-kit-{platform}-manifest.json").write_bytes(manifest)
         (d / f"fo2-kit-{platform}-LICENSES.txt").write_bytes(licences)
         (d / f"ffmpeg-{platform}-config.txt").write_text(f"configure {platform}\n")
-        member = d.parent / ("m-" + platform)
+        member = root / ("m-" + platform)
         member.mkdir()
         (member / "manifest.json").write_bytes(manifest)
         (member / "LICENSES.txt").write_bytes(licences)
@@ -93,9 +100,9 @@ def build_set(d):
                 z.write(member / "manifest.json", "manifest.json")
                 z.write(member / "LICENSES.txt", "LICENSES.txt")
     (d / "ffmpeg-8.1.4.tar.xz").write_bytes(b"source archive")
-    (d / EXE).write_bytes(fake_exe())
-    (d / APPIMAGE).write_bytes(fake_appimage())
-    write_sums(d)
+    (player / EXE).write_bytes(fake_exe())
+    (player / APPIMAGE).write_bytes(fake_appimage())
+    write_sums(d, player)
 
 
 def need_tools():
@@ -123,149 +130,234 @@ class SyntheticSet(unittest.TestCase):
     def setUpClass(cls):
         need_tools()
         scratch_dir(cls)
-        cls.assets = cls.scratch / "assets"
-        build_set(cls.assets)
+        cls.release = cls.scratch / "release"
+        build_set(cls.release)
+        cls.player, cls.kit = cls.release / "player", cls.release / "kit"
 
     def variant(self):
-        """A new copy of the set; tamper by replacing files, then call write_sums when only content should differ."""
-        d = Path(tempfile.mkdtemp(prefix="v.", dir=self.scratch)) / "set"
-        shutil.copytree(self.assets, d)
-        return d
+        """A new copy of both sets (player, kit); tamper by replacing files, then refresh SHA256SUMS if only content should differ."""
+        root = Path(tempfile.mkdtemp(prefix="v.", dir=self.scratch)) / "set"
+        shutil.copytree(self.release, root)
+        return root / "player", root / "kit"
 
-    def run_check(self, d, sha=None, tag=SYN_TAG):
-        return subprocess.run(["bash", str(SCRIPT), str(d), tag, sha or self.sha], capture_output=True, text=True)
+    def run_check(self, player, kit, sha=None, tag=SYN_TAG):
+        return subprocess.run(["bash", str(SCRIPT), str(player), str(kit), tag, sha or self.sha],
+                              capture_output=True, text=True)
 
-    def assertRejected(self, d, text, **kw):
-        r = self.run_check(d, **kw)
+    def assertRejected(self, sets, text, **kw):
+        r = self.run_check(*sets, **kw)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn(text, r.stderr)
 
-    def tampered(self, name, data):
-        d = self.variant()
-        replace(d / name, data)
-        write_sums(d)
-        return d
+    def tampered_kit(self, name, data):
+        player, kit = self.variant()
+        replace(kit / name, data)
+        write_sums(kit, player)
+        return player, kit
 
-    def test_set_passes_and_reports_its_size(self):
-        r = self.run_check(self.assets)
+    def tampered_launcher(self, name, data):
+        player, kit = self.variant()
+        replace(player / name, data)
+        write_sums(kit, player)
+        return player, kit
+
+    def test_set_passes_and_reports_both_sizes(self):
+        r = self.run_check(self.player, self.kit)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn(f"SHA256SUMS digest {sha256(self.assets / 'SHA256SUMS')}, assets 12", r.stdout)
-        self.assertEqual(len(list(self.assets.iterdir())), 12)
+        self.assertEqual(r.stdout.strip().splitlines()[-1],
+                         f"promote_check: ok: {SYN_TAG}, commit {SYN_SHA}, SHA256SUMS digest "
+                         f"{sha256(self.kit / 'SHA256SUMS')}, player assets 2, kit assets 10")
+        self.assertEqual(len(list(self.player.iterdir())), 2)
+        self.assertEqual(len(list(self.kit.iterdir())), 10)
+        self.assertEqual(len((self.kit / "SHA256SUMS").read_text().splitlines()), 11)
 
     def test_wrong_commit(self):
-        self.assertRejected(self.assets, "does not name commit", sha="0" * 40)
+        self.assertRejected((self.player, self.kit), "does not name commit", sha="0" * 40)
 
     def test_usage_errors(self):
         self.assertEqual(subprocess.run(["bash", str(SCRIPT)], capture_output=True).returncode, 2)
-        self.assertEqual(self.run_check(self.assets, sha="abab").returncode, 2)
-        self.assertEqual(self.run_check(self.assets, tag="v0.1.0").returncode, 2)
-        self.assertEqual(subprocess.run(["bash", str(SCRIPT), str(self.scratch / "nope"), SYN_TAG, self.sha],
-                                        capture_output=True).returncode, 2)
+        self.assertEqual(subprocess.run(["bash", str(SCRIPT), str(self.kit), SYN_TAG, self.sha],
+                                        capture_output=True).returncode, 2)   # the old three-argument form
+        self.assertEqual(self.run_check(self.player, self.kit, sha="abab").returncode, 2)
+        self.assertEqual(self.run_check(self.player, self.kit, tag="v0.1.0").returncode, 2)
+        self.assertEqual(self.run_check(self.scratch / "nope", self.kit).returncode, 2)
+        self.assertEqual(self.run_check(self.player, self.scratch / "nope").returncode, 2)
 
-    def test_extra_file(self):
-        d = self.variant()
-        (d / "notes.txt").write_text("x")
-        self.assertRejected(d, "unexpected asset: notes.txt")
+    def test_old_single_directory_layout_cannot_be_promoted(self):
+        # layout 1: launchers, kit files and SHA256SUMS together in one directory
+        player, kit = self.variant()
+        one = kit.parent / "one"
+        one.mkdir()
+        for d in (player, kit):
+            for p in d.iterdir():
+                shutil.copy(p, one / p.name)
+        r = self.run_check(one, one)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("layout 1 cannot be promoted", r.stderr)
+        # the same set as the player dir with an empty kit dir is no better
+        empty = kit.parent / "empty"
+        empty.mkdir()
+        r = self.run_check(one, empty)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("unexpected asset in the player dir", r.stderr)
 
-    def test_second_ffmpeg_archive(self):
-        d = self.variant()
-        (d / "ffmpeg-9.0.tar.xz").write_text("x")
-        self.assertRejected(d, "second FFmpeg")
+    # the player dir: exactly the two launchers
+    def test_extra_file_in_player_dir(self):
+        player, kit = self.variant()
+        (player / "notes.txt").write_text("x")
+        self.assertRejected((player, kit), "unexpected asset in the player dir: notes.txt")
 
-    def test_missing_file(self):
-        d = self.variant()
-        (d / "ffmpeg-win-x64-config.txt").unlink()
-        self.assertRejected(d, "missing asset: ffmpeg-win-x64-config.txt")
+    def test_sums_in_player_dir(self):
+        player, kit = self.variant()
+        shutil.copy(kit / "SHA256SUMS", player / "SHA256SUMS")
+        self.assertRejected((player, kit), "unexpected asset in the player dir: SHA256SUMS")
+
+    def test_kit_file_in_player_dir(self):
+        player, kit = self.variant()
+        shutil.copy(kit / "fo2-kit-win-x64.zip", player / "fo2-kit-win-x64.zip")
+        self.assertRejected((player, kit), "unexpected asset in the player dir: fo2-kit-win-x64.zip")
 
     def test_missing_launchers(self):
         for name in (EXE, APPIMAGE):
-            d = self.variant()
-            (d / name).unlink()
-            self.assertRejected(d, f"missing asset: {name}")
+            player, kit = self.variant()
+            (player / name).unlink()
+            self.assertRejected((player, kit), f"missing launcher in the player dir: {name}")
+
+    def test_launcher_in_kit_dir(self):
+        player, kit = self.variant()
+        shutil.copy(player / EXE, kit / EXE)
+        self.assertRejected((player, kit), f"unexpected asset in the kit dir: {EXE}")
+
+    # the kit dir: the nine kit files and SHA256SUMS
+    def test_extra_file_in_kit_dir(self):
+        player, kit = self.variant()
+        (kit / "notes.txt").write_text("x")
+        self.assertRejected((player, kit), "unexpected asset in the kit dir: notes.txt")
+
+    def test_second_ffmpeg_archive(self):
+        player, kit = self.variant()
+        (kit / "ffmpeg-9.0.tar.xz").write_text("x")
+        self.assertRejected((player, kit), "second FFmpeg")
+
+    def test_missing_kit_file(self):
+        player, kit = self.variant()
+        (kit / "ffmpeg-win-x64-config.txt").unlink()
+        self.assertRejected((player, kit), "missing asset in the kit dir: ffmpeg-win-x64-config.txt")
 
     def test_missing_sums(self):
-        d = self.variant()
-        (d / "SHA256SUMS").unlink()
-        self.assertRejected(d, "missing asset: SHA256SUMS")
+        player, kit = self.variant()
+        (kit / "SHA256SUMS").unlink()
+        self.assertRejected((player, kit), "missing asset in the kit dir: SHA256SUMS")
 
     def test_subdirectory_and_symlink(self):
-        d = self.variant()
-        (d / "sub").mkdir()
-        self.assertRejected(d, "not a regular file: sub")
-        d = self.variant()
-        (d / EXE).unlink()
-        os.symlink(self.assets / EXE, d / EXE)
-        self.assertRejected(d, f"not a regular file: {EXE}")
+        player, kit = self.variant()
+        (kit / "sub").mkdir()
+        self.assertRejected((player, kit), "not a regular file in the kit dir: sub")
+        player, kit = self.variant()
+        (player / EXE).unlink()
+        os.symlink(self.player / EXE, player / EXE)
+        self.assertRejected((player, kit), f"missing launcher in the player dir: {EXE}")   # a link is not a regular file
 
-    def test_flipped_byte(self):
-        d = self.variant()
-        data = bytearray((d / "ffmpeg-linux-x64-config.txt").read_bytes())
+    # SHA256SUMS
+    def test_flipped_byte_in_a_kit_file(self):
+        player, kit = self.variant()
+        data = bytearray((kit / "ffmpeg-linux-x64-config.txt").read_bytes())
         data[10] ^= 1
-        replace(d / "ffmpeg-linux-x64-config.txt", bytes(data))
-        self.assertRejected(d, "hash does not match")
+        replace(kit / "ffmpeg-linux-x64-config.txt", bytes(data))
+        self.assertRejected((player, kit), "hash does not match")
+
+    def test_launcher_hash_wrong_in_sums(self):
+        player, kit = self.variant()
+        text = (kit / "SHA256SUMS").read_text()
+        good = sha256(player / APPIMAGE)
+        replace(kit / "SHA256SUMS", text.replace(good, "0" * 64).encode())
+        self.assertRejected((player, kit), "a launcher does not match SHA256SUMS")
+
+    def test_launcher_changed_after_sums(self):
+        player, kit = self.variant()
+        replace(player / EXE, fake_exe() + b"x")
+        self.assertRejected((player, kit), "a launcher does not match SHA256SUMS")
 
     def test_sums_missing_a_line(self):
-        d = self.variant()
-        lines = (d / "SHA256SUMS").read_text().splitlines()
-        replace(d / "SHA256SUMS", ("\n".join(lines[:-1]) + "\n").encode())
-        self.assertRejected(d, "does not list exactly")
+        for drop in (APPIMAGE, "fo2-kit-win-x64.zip"):
+            player, kit = self.variant()
+            lines = [l for l in (kit / "SHA256SUMS").read_text().splitlines() if not l.endswith("  " + drop)]
+            replace(kit / "SHA256SUMS", ("\n".join(lines) + "\n").encode())
+            self.assertRejected((player, kit), "does not list exactly")
+
+    def test_sums_with_a_duplicate_line(self):
+        player, kit = self.variant()
+        first = (kit / "SHA256SUMS").read_text().splitlines()[0]
+        replace(kit / "SHA256SUMS", (kit / "SHA256SUMS").read_bytes() + (first + "\n").encode())
+        self.assertRejected((player, kit), "twice")
 
     def test_sums_with_an_extra_line(self):
-        d = self.variant()
-        replace(d / "SHA256SUMS", (d / "SHA256SUMS").read_bytes() + f"{'0' * 64}  other.bin\n".encode())
-        self.assertRejected(d, "does not list exactly")
+        player, kit = self.variant()
+        replace(kit / "SHA256SUMS", (kit / "SHA256SUMS").read_bytes() + f"{'0' * 64}  other.bin\n".encode())
+        self.assertRejected((player, kit), "does not list exactly")
 
+    def test_sums_name_with_path_separator_or_whitespace(self):
+        for odd in ("../evil", "sub/f.txt", "has space", "tab\tname", "-option"):
+            player, kit = self.variant()
+            lines = (kit / "SHA256SUMS").read_text().splitlines()
+            lines[0] = lines[0].split("  ")[0] + "  " + odd
+            replace(kit / "SHA256SUMS", ("\n".join(lines) + "\n").encode())
+            r = self.run_check(player, kit)
+            self.assertEqual(r.returncode, 1, (odd, r.stdout + r.stderr))
+            self.assertIn("is not '<sha256>  <plain name>'", r.stderr)
+
+    # manifests and archives
     def test_dry_run_manifest(self):
         name = "fo2-kit-linux-x64-manifest.json"
-        m = json.loads((self.assets / name).read_bytes())
+        m = json.loads((self.kit / name).read_bytes())
         m["dry_run"] = True
-        self.assertRejected(self.tampered(name, json.dumps(m).encode()), "dry_run")
+        self.assertRejected(self.tampered_kit(name, json.dumps(m).encode()), "dry_run")
 
     def test_manifest_other_commit(self):
         name = "fo2-kit-win-x64-manifest.json"
-        m = json.loads((self.assets / name).read_bytes())
+        m = json.loads((self.kit / name).read_bytes())
         m["git_commit"] = "2" * 40
-        self.assertRejected(self.tampered(name, json.dumps(m).encode()), name)
+        self.assertRejected(self.tampered_kit(name, json.dumps(m).encode()), name)
 
     def test_external_manifest_differs_from_archive(self):
         name = "fo2-kit-linux-x64-manifest.json"
-        d = self.tampered(name, (self.assets / name).read_bytes() + b"\n")  # valid JSON, only the bytes differ
-        self.assertRejected(d, "manifest.json in the Linux archive differs")
+        sets = self.tampered_kit(name, (self.kit / name).read_bytes() + b"\n")  # valid JSON, only the bytes differ
+        self.assertRejected(sets, "manifest.json in the Linux archive differs")
 
     def test_external_licences_differ_from_archive(self):
         name = "fo2-kit-win-x64-LICENSES.txt"
-        d = self.tampered(name, (self.assets / name).read_bytes() + b"x")
-        self.assertRejected(d, "LICENSES.txt in the Windows archive differs")
+        sets = self.tampered_kit(name, (self.kit / name).read_bytes() + b"x")
+        self.assertRejected(sets, "LICENSES.txt in the Windows archive differs")
 
     # the launcher rules, one tampered copy each (SHA256SUMS is refreshed, so only the content rule can fire)
     def test_empty_launchers(self):
-        self.assertRejected(self.tampered(EXE, b""), f"{EXE} is empty")
-        self.assertRejected(self.tampered(APPIMAGE, b""), f"{APPIMAGE} is empty")
+        self.assertRejected(self.tampered_launcher(EXE, b""), f"{EXE} is empty")
+        self.assertRejected(self.tampered_launcher(APPIMAGE, b""), f"{APPIMAGE} is empty")
 
     def test_appimage_without_elf_magic(self):
-        self.assertRejected(self.tampered(APPIMAGE, b"#!/bin/sh\n" + fake_appimage()[10:]), "ELF magic")
+        self.assertRejected(self.tampered_launcher(APPIMAGE, b"#!/bin/sh\n" + fake_appimage()[10:]), "ELF magic")
 
     def test_appimage_without_type2_magic(self):
-        self.assertRejected(self.tampered(APPIMAGE, fake_appimage(b"AI\x01")), "type-2 magic")
-        self.assertRejected(self.tampered(APPIMAGE, fake_appimage(b"\x00\x00\x00")), "type-2 magic")
+        self.assertRejected(self.tampered_launcher(APPIMAGE, fake_appimage(b"AI\x01")), "type-2 magic")
+        self.assertRejected(self.tampered_launcher(APPIMAGE, fake_appimage(b"\x00\x00\x00")), "type-2 magic")
 
     def test_exe_without_mz(self):
-        self.assertRejected(self.tampered(EXE, fake_exe(mz=b"ZM")), "does not start with MZ")
+        self.assertRejected(self.tampered_launcher(EXE, fake_exe(mz=b"ZM")), "does not start with MZ")
 
     def test_exe_wrong_machine(self):
-        self.assertRejected(self.tampered(EXE, fake_exe(machine=0x014C)), "machine 0x8664")
-        self.assertRejected(self.tampered(EXE, fake_exe(machine=0xAA64)), "machine 0x8664")
+        self.assertRejected(self.tampered_launcher(EXE, fake_exe(machine=0x014C)), "machine 0x8664")
+        self.assertRejected(self.tampered_launcher(EXE, fake_exe(machine=0xAA64)), "machine 0x8664")
 
     def test_exe_without_pe_signature(self):
-        self.assertRejected(self.tampered(EXE, fake_exe(pe=b"XX\x00\x00")), "machine 0x8664")
+        self.assertRejected(self.tampered_launcher(EXE, fake_exe(pe=b"XX\x00\x00")), "machine 0x8664")
 
     def test_exe_pe_header_out_of_range(self):
-        self.assertRejected(self.tampered(EXE, fake_exe(e_lfanew=0x7FFFFFF0)), "machine 0x8664")
-        self.assertRejected(self.tampered(EXE, b"MZ" + b"\x00" * 10), "has no PE header")
+        self.assertRejected(self.tampered_launcher(EXE, fake_exe(e_lfanew=0x7FFFFFF0)), "machine 0x8664")
+        self.assertRejected(self.tampered_launcher(EXE, b"MZ" + b"\x00" * 10), "has no PE header")
 
 
 class RealNightly(unittest.TestCase):
-    """The real nightly from before the launcher files existed: its layout is now a negative case."""
+    """The real layout-1 nightly (everything in one release): it can never be promoted."""
 
     @classmethod
     def setUpClass(cls):
@@ -294,11 +386,11 @@ class RealNightly(unittest.TestCase):
             except OSError as e:
                 raise unittest.SkipTest(f"download of {name} failed: {e}")
 
-    def test_nightly_without_launchers_is_rejected(self):
-        r = subprocess.run(["bash", str(SCRIPT), str(self.assets), TAG, self.sha], capture_output=True, text=True)
-        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-        self.assertIn(f"missing asset: {EXE}", r.stderr)
-        self.assertIn(f"missing asset: {APPIMAGE}", r.stderr)
+    def test_layout_1_nightly_is_rejected(self):
+        r = subprocess.run(["bash", str(SCRIPT), str(self.assets), str(self.assets), TAG, self.sha],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("layout 1 cannot be promoted", r.stderr)
 
 
 if __name__ == "__main__":

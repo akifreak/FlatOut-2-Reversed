@@ -52,8 +52,11 @@ jobs:
             sudo apt-get install -y gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64
             rustup target add x86_64-pc-windows-gnu
           fi
-      - name: Test the kit checker
-        run: python -m unittest -v
+      - name: Test the kit checker and the release workflows' rehearsals
+        run: |
+          # the rehearsals (tools/release/tests/test_promote_workflow.py) read the workflow YAML
+          python -m pip install PyYAML==6.0.2
+          python -m unittest -v
       - name: Build and collect the platform dependencies
         id: stage
         run: |
@@ -267,18 +270,21 @@ jobs:
                and ((.published_at | fromdateiso8601) < (now - 14 * 86400))) | .tag_name]')
           echo "candidates=$candidates" >> "$GITHUB_OUTPUT"
 
+  # Release layout 2 (docs/release.md): the kit release `kit-<commit>` goes first (draft, checked, published, checked
+  # again through the public endpoint), then the player release `nightly-<day>-<sha12>` with only the two launchers. The
+  # steps are separate so that tools/release/tests/test_promote_workflow.py can run each `run:` script against a fake gh.
   publish:
     needs: [kit, launcher, win-dry-run, prune]
     if: >-
       always() && github.ref == 'refs/heads/main' &&
       ((github.event_name == 'push' && needs.kit.result == 'success' && needs.launcher.result == 'success' &&
         needs.win-dry-run.result == 'success') ||
-       (github.event_name == 'schedule' && needs.prune.result == 'success' && needs.prune.outputs.candidates != '[]'))
+       (github.event_name == 'schedule' && needs.prune.result == 'success'))
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     concurrency:
-      group: experimental-nightly-write
+      group: release-write
       cancel-in-progress: false
     env:
       GH_TOKEN: ${{ github.token }}
@@ -294,7 +300,7 @@ jobs:
           echo "existing=$existing" >> "$GITHUB_OUTPUT"
           echo "tag=nightly-$day-${GITHUB_SHA:0:12}" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
-        if: steps.nightly.outputs.existing == 'false'
+        if: github.event_name == 'schedule' || steps.nightly.outputs.existing == 'false'
         with:
           persist-credentials: false
           submodules: false
@@ -328,28 +334,23 @@ jobs:
         with:
           name: launcher-win-x64
           path: kit-assets
-      - name: Verify and publish the nightly
+      - name: Check the files and write SHA256SUMS
+        id: files
         if: steps.nightly.outputs.existing == 'false' && steps.gate.outputs.cleared == 'true'
-        env:
-          TAG: ${{ steps.nightly.outputs.tag }}
         working-directory: kit-assets
         run: |
           shopt -s nullglob
-          for f in FlatOut2Recomp-Launcher-x86_64.exe FlatOut2Recomp-Launcher-x86_64.AppImage; do
+          source ../tools/release/sums_check.sh
+          for f in "${SUMS_LAUNCHERS[@]}"; do
             if [ ! -s "$f" ]; then
               echo "::notice::No launcher artifacts ($f missing): nothing is published."
+              echo "ready=false" >> "$GITHUB_OUTPUT"
               exit 0
             fi
           done
           ffmpeg_source=(ffmpeg-*.tar.xz)
           test "${#ffmpeg_source[@]}" -eq 1
-          files=(
-            fo2-kit-linux-x64.tar.zst fo2-kit-win-x64.zip
-            fo2-kit-linux-x64-manifest.json fo2-kit-win-x64-manifest.json
-            fo2-kit-linux-x64-LICENSES.txt fo2-kit-win-x64-LICENSES.txt
-            "${ffmpeg_source[0]}" ffmpeg-linux-x64-config.txt ffmpeg-win-x64-config.txt
-            FlatOut2Recomp-Launcher-x86_64.exe FlatOut2Recomp-Launcher-x86_64.AppImage
-          )
+          kit_files=("${SUMS_KIT_FIXED[@]}" "${ffmpeg_source[0]}")
           python3 ../tools/release/check_kit.py fo2-kit-linux-x64.tar.zst
           python3 ../tools/release/check_kit.py fo2-kit-win-x64.zip
           for platform in linux-x64 win-x64; do
@@ -361,20 +362,121 @@ jobs:
           tar --zstd -xOf fo2-kit-linux-x64.tar.zst LICENSES.txt | cmp - fo2-kit-linux-x64-LICENSES.txt
           unzip -p fo2-kit-win-x64.zip manifest.json | cmp - fo2-kit-win-x64-manifest.json
           unzip -p fo2-kit-win-x64.zip LICENSES.txt | cmp - fo2-kit-win-x64-LICENSES.txt
-          sha256sum "${files[@]}" > SHA256SUMS
-          sha256sum -c SHA256SUMS
+          # eleven lines: the nine kit files and the two launchers; the player release itself has no SHA256SUMS
+          sha256sum "${kit_files[@]}" "${SUMS_LAUNCHERS[@]}" > SHA256SUMS
+          sums_expect_exact SHA256SUMS "${kit_files[@]}" "${SUMS_LAUNCHERS[@]}"
+          sums_check_dir SHA256SUMS . "${kit_files[@]}" "${SUMS_LAUNCHERS[@]}"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Classify the publication state of the two tags
+        id: state
+        if: steps.files.outputs.ready == 'true'
+        env:
+          TAG: ${{ steps.nightly.outputs.tag }}
+        run: |
+          source tools/release/release_lib.sh
+          kit_tag=kit-$GITHUB_SHA
+          releases=$(rl_releases) || { echo "::error::the release list could not be read; nothing is created (re-run publish)"; exit 1; }
+          action=publish
+          for tag in "$kit_tag" "$TAG"; do
+            commit=$(rl_tag_commit "$tag") \
+              || { echo "::error::the Git tag $tag could not be looked up cleanly; nothing is created (re-run publish)"; exit 1; }
+            state=$(rl_release_state "$releases" "$tag")
+            if [[ $commit != absent && $commit != "$GITHUB_SHA" ]]; then
+              echo "::error::the Git tag $tag exists at $commit, not at $GITHUB_SHA: nothing is created"
+              exit 1
+            fi
+            if [[ $commit != absent || $state != absent ]]; then
+              echo "::warning::$tag is not free (Git tag: $commit, release: $state): nothing is created, rebuilt or paired; an existing draft or orphan is kept"
+              action=keep
+            fi
+          done
+          echo "action=$action" >> "$GITHUB_OUTPUT"
+      - name: Publish the kit release (draft, check, publish)
+        id: kit
+        if: steps.state.outputs.action == 'publish'
+        working-directory: kit-assets
+        run: |
+          shopt -s nullglob
+          source ../tools/release/release_lib.sh
+          source ../tools/release/sums_check.sh
+          kit_tag=kit-$GITHUB_SHA
+          ffmpeg_source=(ffmpeg-*.tar.xz)
+          kit_files=("${SUMS_KIT_FIXED[@]}" "${ffmpeg_source[0]}")
+          notes="Game-free kit files for commit $GITHUB_SHA. Players do not download these by hand: get a launcher from the release that names this commit. The FFmpeg source here is the corresponding source for the FFmpeg libraries in the kits (LGPL-2.1)."
+          gh release create "$kit_tag" "${kit_files[@]}" SHA256SUMS --target "$GITHUB_SHA" \
+            --prerelease --latest=false --draft --title "$kit_tag" --notes "$notes"
+          releases=$(rl_releases)
+          id=$(rl_release_id "$releases" "$kit_tag" true) || { echo "::error::the draft for $kit_tag was not found exactly once"; exit 1; }
+          release=$(rl_api "repos/$GH_REPO/releases/$id")
+          jq -e '.draft == true and .prerelease == true' <<< "$release" > /dev/null \
+            || { echo "::error::the draft $kit_tag is not a prerelease draft"; exit 1; }
+          check=$RUNNER_TEMP/draft-kit
+          rl_fetch_assets "$release" "$check" "${kit_files[@]}" SHA256SUMS
+          cmp "$check/SHA256SUMS" SHA256SUMS
+          sums_check_dir SHA256SUMS "$check" "${kit_files[@]}"
+          gh api -X PATCH "repos/$GH_REPO/releases/$id" -F draft=false -F prerelease=true -f make_latest=false > /dev/null
+          echo "Published $kit_tag."
+      - name: Check the published kit through the public endpoint
+        if: steps.state.outputs.action == 'publish'
+        working-directory: kit-assets
+        run: |
+          shopt -s nullglob
+          source ../tools/release/release_lib.sh
+          source ../tools/release/sums_check.sh
+          kit_tag=kit-$GITHUB_SHA
+          ffmpeg_source=(ffmpeg-*.tar.xz)
+          kit_files=("${SUMS_KIT_FIXED[@]}" "${ffmpeg_source[0]}")
+          # any difference leaves the kit as an orphan (kept) and the player release uncreated
+          pub=$(rl_api "repos/$GH_REPO/releases/tags/$kit_tag") \
+            || { echo "::error::$kit_tag is not visible through the public endpoint; the player release is not created"; exit 1; }
+          jq -e '.draft == false and .prerelease == true' <<< "$pub" > /dev/null \
+            || { echo "::error::$kit_tag is not a published prerelease; the player release is not created"; exit 1; }
+          check=$RUNNER_TEMP/public-kit
+          rl_fetch_assets "$pub" "$check" "${kit_files[@]}" SHA256SUMS \
+            || { echo "::error::$kit_tag does not have exactly its ten assets; the player release is not created"; exit 1; }
+          [[ $(sums_digest "$check/SHA256SUMS") == "$(sums_digest SHA256SUMS)" ]] \
+            || { echo "::error::$kit_tag's SHA256SUMS differs from the local one; the player release is not created"; exit 1; }
+          [[ $(rl_tag_commit "$kit_tag") == "$GITHUB_SHA" ]] \
+            || { echo "::error::$kit_tag does not dereference to $GITHUB_SHA; the player release is not created"; exit 1; }
+          echo "$kit_tag verified: 10 assets, SHA256SUMS digest $(sums_digest SHA256SUMS)"
+      - name: Publish the player release (draft, check, publish)
+        if: steps.state.outputs.action == 'publish'
+        working-directory: kit-assets
+        env:
+          TAG: ${{ steps.nightly.outputs.tag }}
+        run: |
+          source ../tools/release/release_lib.sh
+          source ../tools/release/sums_check.sh
+          kit_tag=kit-$GITHUB_SHA
+          exe_hash=$(sums_line SHA256SUMS FlatOut2Recomp-Launcher-x86_64.exe)
+          appimage_hash=$(sums_line SHA256SUMS FlatOut2Recomp-Launcher-x86_64.AppImage)
           notes="Experimental nightly built from commit $GITHUB_SHA."
           notes+=$'\n\n'"Download FlatOut2Recomp-Launcher-x86_64.AppImage (Linux) or FlatOut2Recomp-Launcher-x86_64.exe (Windows) and run it."
-          gh release create "$TAG" "${files[@]}" SHA256SUMS --target "$GITHUB_SHA" \
-            --title "$TAG" --notes "$notes" \
-            --prerelease --draft
-          gh release edit "$TAG" --draft=false
+          notes+=$'\n\n'"The kit this launcher installs is the release $kit_tag."
+          notes+=$'\n\n'"SHA-256:"$'\n'"$appimage_hash  FlatOut2Recomp-Launcher-x86_64.AppImage"$'\n'"$exe_hash  FlatOut2Recomp-Launcher-x86_64.exe"
+          gh release create "$TAG" "${SUMS_LAUNCHERS[@]}" --target "$GITHUB_SHA" --prerelease --draft \
+            --title "$TAG" --notes "$notes"
+          releases=$(rl_releases)
+          id=$(rl_release_id "$releases" "$TAG" true) || { echo "::error::the draft for $TAG was not found exactly once"; exit 1; }
+          release=$(rl_api "repos/$GH_REPO/releases/$id")
+          jq -e --arg sha "$GITHUB_SHA" '.draft == true and .prerelease == true and .target_commitish == $sha' <<< "$release" > /dev/null \
+            || { echo "::error::the draft $TAG does not target $GITHUB_SHA"; exit 1; }
+          check=$RUNNER_TEMP/draft-player
+          rl_fetch_assets "$release" "$check" "${SUMS_LAUNCHERS[@]}"
+          sums_check_dir SHA256SUMS "$check" "${SUMS_LAUNCHERS[@]}"
+          gh api -X PATCH "repos/$GH_REPO/releases/$id" -F draft=false -F prerelease=true -f make_latest=false > /dev/null
+          # the tag is created by the undraft: it must now dereference to the commit
+          final=$(rl_api "repos/$GH_REPO/releases/tags/$TAG")
+          jq -e '.draft == false and .prerelease == true' <<< "$final" > /dev/null
+          [[ $(rl_tag_commit "$TAG") == "$GITHUB_SHA" ]] || { echo "::error::$TAG does not dereference to $GITHUB_SHA"; exit 1; }
+          echo "Published $TAG (kit $kit_tag)."
       - name: Remove eligible nightlies and their tags
         if: github.event_name == 'schedule'
         env:
           CANDIDATES: ${{ needs.prune.outputs.candidates }}
         run: |
-          # Recheck the read-only job's candidates before deleting anything.
+          # Recheck the read-only job's candidates before deleting anything. A failed deletion stops the run (nothing
+          # below it, in particular no kit deletion, happens).
           for tag in $(jq -r '.[]' <<< "$CANDIDATES"); do
             [[ $tag =~ ^nightly-[0-9]{8}-[0-9a-f]{7,40}$ ]] || exit 1
             release=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag")
@@ -382,4 +484,27 @@ jobs:
                 and ((.published_at | fromdateiso8601) < (now - 14 * 86400))' <<< "$release" >/dev/null; then
               gh release delete "$tag" --yes --cleanup-tag
             fi
+          done
+      - name: Remove kit releases that no remaining release names
+        if: github.event_name == 'schedule'
+        run: |
+          # Recomputed from fresh API reads after the nightlies are gone. Fail closed: any API error, malformed answer or
+          # tag that cannot be dereferenced ends the step red without deleting a kit.
+          source tools/release/release_lib.sh
+          age=$((14 * 86400))
+          releases=$(rl_releases) || { echo "::error::release list unreadable: no kit is deleted"; exit 1; }
+          protected=$(rl_protected_commits) || { echo "::error::protected set unreadable: no kit is deleted"; exit 1; }
+          candidates=$(rl_kit_candidates "$releases" "$protected" "$age") || { echo "::error::kit candidates unreadable: no kit is deleted"; exit 1; }
+          for tag in $candidates; do
+            [[ $tag =~ ^kit-([0-9a-f]{40})$ ]] || exit 1
+            suffix=${BASH_REMATCH[1]}
+            # recheck right before the deletion, from fresh reads
+            release=$(rl_api "repos/$GH_REPO/releases/tags/$tag") || { echo "::error::$tag could not be re-read: stopping"; exit 1; }
+            jq -e '.prerelease and (.draft | not) and (.published_at != null)
+                and ((.published_at | fromdateiso8601) < (now - 14 * 86400))' <<< "$release" > /dev/null || continue
+            [[ $(rl_tag_commit "$tag") == "$suffix" ]] || continue
+            protected=$(rl_protected_commits) || { echo "::error::protected set unreadable: stopping"; exit 1; }
+            if grep -qxF -- "$suffix" <<< "$protected"; then continue; fi
+            gh release delete "$tag" --yes --cleanup-tag
+            echo "Deleted $tag."
           done

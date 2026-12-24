@@ -127,6 +127,62 @@ class GateLib(unittest.TestCase):
         self.assertEqual(r.stdout.strip(), "1")
 
 
+class GateLayout2(unittest.TestCase):
+    """gate_python_identity and gate_update_check (gate_lib.sh), on stubs."""
+
+    def test_update_check_passes_only_on_exact_output_and_exit_0(self):
+        good = "update: none (same commit)"
+        self.assertEqual(lib('gate_update_check printf "%s\\n" "$1"', good).returncode, 0)
+        self.assertEqual(lib('gate_update_check printf "%s\\r\\n" "$1"', good).returncode, 0)   # Wine's line ends
+        for bad in ("update: unavailable (rate limit)", "update: available nightly-20261224-abababababab " + "ab" * 20,
+                    "update: none (behind)", "", good + " ", "x " + good):
+            r = lib('gate_update_check printf "%s\\n" "$1"', bad)
+            self.assertEqual(r.returncode, 1, bad)
+        r = lib('gate_update_check printf "%s\\n%s\\n" "$1" "$2"', good, "extra")
+        self.assertEqual(r.returncode, 1)
+        r = lib('gate_update_check sh -c \'echo "$1"; exit 1\' _ "$1"', good)   # the right text but a failed run
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("exited 1", r.stderr)
+
+    def identity(self, path):
+        home = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, home, ignore_errors=True)
+        return lib('gate_python_identity "$@"', path, home)
+
+    def test_identity_names_the_interpreter_and_its_modules(self):
+        r = self.identity(str(Path(sys.executable).parent))
+        lines = {l.split(" ", 1)[0]: l for l in r.stdout.splitlines()}
+        for key in ("interpreter", "version", "venv", "capstone", "pefile"):
+            self.assertIn(key, lines, r.stdout)
+        self.assertRegex(lines["version"], r"^version \d+\.\d+\.\d+")
+        self.assertEqual(r.returncode, 0 if "missing" not in r.stdout else 1)
+
+    def test_identity_of_a_venv_says_it_is_emulated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            venv = Path(tmp) / "v"
+            subprocess.run([sys.executable, "-m", "venv", "--without-pip", "--system-site-packages", str(venv)], check=True)
+            r = self.identity(f"{venv}/bin:/usr/bin:/bin")
+            self.assertIn("venv yes", r.stdout)
+            self.assertIn("player prerequisite emulated by a venv", r.stdout)
+            self.assertIn(str(venv), r.stdout.splitlines()[0])   # found as <venv>/bin/python3, resolved to the base
+
+    def test_identity_without_a_venv_has_no_emulation_line(self):
+        base = subprocess.run([sys.executable, "-c", "import sys;print(sys.base_prefix)"], capture_output=True, text=True).stdout.strip()
+        if sys.prefix != sys.base_prefix:
+            self.skipTest("the tests themselves run in a venv")
+        r = self.identity("/usr/bin:/bin")
+        self.assertIn("venv no", r.stdout)
+        self.assertNotIn("emulated", r.stdout)
+
+    def test_identity_without_capstone_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            venv = Path(tmp) / "v"
+            subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(venv)], check=True)   # no system site packages
+            r = self.identity(f"{venv}/bin:/nonexistent")
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("capstone missing", r.stdout)
+
+
 class GateScript(unittest.TestCase):
     """What gate.sh must do for the player's path, checked on its text (the run itself is a heavy job)."""
 
@@ -152,6 +208,28 @@ class GateScript(unittest.TestCase):
                        'smoke.sh" installed "$linst"', 'gate_compare.py" "$lwork"', 'gate_check_kit_download',
                        '"$ld/data/work:$ld/data/install"'):
             self.assertIn(needle, t)
+
+    def test_the_two_sets_download_verify_and_update_check(self):
+        t = self.text
+        order = [t.index(x) for x in ('fetch_release "$tag" assets 2', 'sha=$(deref_tag "$tag")', 'kit_tag=kit-$sha',
+                                       'fetch_release "$kit_tag" kit 10', 'check sums_names sums_validate',
+                                       'check sha256sum_c', 'check promote_check', 'check check_kit_linux')]
+        self.assertEqual(order, sorted(order))
+        self.assertIn('[[ $(deref_tag "$kit_tag") == "$sha" ]]', t)
+        self.assertIn("sha256sum --strict -c SHA256SUMS", t)
+        self.assertIn('promote_check.sh" "$G/assets" "$G/kit" "$tag" "$sha"', t)
+        self.assertIn('ln "$f" "$G/union/${f##*/}"', t)
+        self.assertIn('check_kit.py" "$G/kit/fo2-kit-linux-x64.tar.zst"', t)
+        self.assertIn('gate_check_kit_download "$G/kit/SHA256SUMS"', t)
+        self.assertNotIn('"$G/assets/SHA256SUMS"', t)
+        # every asset in its own new, empty directory first
+        self.assertIn('mkdir "$G/dl/$set/$name.d"', t)
+        # the update check is blocking on Linux, a gap under Wine, and uses the release's tag
+        self.assertIn('check launcher_update_check gate_update_check', t)
+        self.assertIn('--check-update --channel nightly --release "$tag"', t)
+        self.assertIn("GAP   wine_launcher_update_check", t)
+        # the interpreter is recorded the launcher's way
+        self.assertIn('check linux_python gate_python_identity "$lpath" "$G/linux/home"', t)
 
     def test_wine_launcher_and_skip_wine(self):
         t = self.text
