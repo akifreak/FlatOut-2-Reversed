@@ -23,15 +23,15 @@ on Linux. It does none of the heavy work itself; the builder (`tools/release/fo2
    `validate` lines while it runs, the `failed` line (and nothing invented around it) when it refuses. A wrong
    `FlatOut2.exe` (anything but 2.1.0.9, MD5 `1f8cae2b47276ca134750ba438aa35ca`), a missing `d3dx9_30.dll` or an
    incomplete archive set stop here, before any build.
-3. **Channel.** Nightly or stable (stable exists once the licences are cleared). Shows which kit version is active and
-   which is available. Downloading is described below.
+3. **Release.** An optional tag (`vX.Y.Z`); by default the newest published release. Shows which kit version is active
+   and which was last resolved. There are no channels. Downloading is described below.
 4. **Build.** Runs the builder with `--game`, `--out`, `--work` and `--jobs`. A progress bar for the current stage
    (the `<percent>` field), the stage list (`validate`, `lift`, `compile`, `archive`, `install`), the last message, a
    "running for N s" label from heartbeats, a Cancel button and a link to `<work>/logs`. The lift takes long and
    compiles for a long time; the bar and the heartbeat are the only signs of life, so both are always shown.
 5. **Play.** Starts the installed game from `--out` (Linux `fo2.x86_64`, Windows `FlatOut2.exe`) as a plain child
    process, working directory the install folder. The launcher can stay open or exit (a setting).
-6. **Update.** When a newer kit exists for the channel, the Build screen offers "Update": download, verify and switch
+6. **Update.** When a newer published release exists, the Build screen offers "Update": download, verify and switch
    (below), then build again. The builder's keys decide what is redone: an unchanged lift is reused, so most updates
    only recompile.
 
@@ -149,20 +149,26 @@ no information about the player's installs anywhere.
 
 ## Downloading and verifying a kit
 
-Built in `fo2launcher-core`. Release layout from `docs/release.md`: per platform an
-archive (`fo2-kit-linux-x64.tar.zst` or `fo2-kit-win-x64.zip`), the per-platform `manifest.json` (byte-identical to the
-one inside the archive) and `SHA256SUMS` that also covers the complete archives.
+Built in `fo2launcher-core`. Release layout 2 from `docs/release.md`: the player release `vX.Y.Z` holds the two launchers; its
+`kit-<commit>` release holds per platform an archive (`fo2-kit-linux-x64.tar.zst` or `fo2-kit-win-x64.zip`), the
+per-platform `manifest.json` (byte-identical to the one inside the archive), `SHA256SUMS` (it also covers the complete
+archives and the two launchers) and `SHA256SUMS.minisig`. The launcher reads only published `vX.Y.Z` releases and their
+`kit-<commit>`; drafts, prereleases other than the kit and any other layout are ignored (a named one is an error). It cannot
+see drafts, so its update check against a fresh release is tested by `publish.sh` after publication, not by the gate.
 
 1. **Find the release.** Query the GitHub releases API unauthenticated, within its rate limits (cache the answer; use
-   `ETag`/`If-None-Match`; on a rate limit show the reset time and keep the active kit). Choose the newest nightly or
-   stable release of the selected channel. The request carries a generic User-Agent and no information about the
+   `ETag`/`If-None-Match`; on a rate limit show the reset time and keep the active kit). Choose the newest published `vX.Y.Z`
+   release (or the named tag). The request carries a generic User-Agent and no information about the
    user, the game or the installed kit beyond what the URL itself says.
 2. **Download.** Fetch the archive, the per-platform manifest and `SHA256SUMS` from the release's asset URLs. Asset
    downloads are redirected to another host; the client follows redirects (HTTPS only, a bounded number, no downgrade
    to HTTP). An interrupted download is resumed with a `Range` request if the server accepts it (and the partial file
    still matches the release's identity), else restarted from zero. Files go to the downloads directory under a
    temporary name.
-3. **Check the archive.** Compute the archive's SHA-256 and compare it with its line in `SHA256SUMS`. Only on a match
+3. **Check the archive.** Verify `SHA256SUMS.minisig` over the downloaded bytes of `SHA256SUMS` against the public key
+   compiled into the launcher (`tools/release/minisign.pub`, SLH-DSA; legacy signatures are refused). A missing or bad
+   signature is a `Verify` error, never a fallback, and no hash is used before it verifies. Then compute the archive's
+   SHA-256 and compare it with its line in `SHA256SUMS`. Only on a match
    unpack it into a **new, empty directory** next to the kits (not into an existing kit). The unpacker rejects absolute
    paths, `..` components, links that leave the root, device files and entries that would be written twice.
 4. **Check the payload.** Compare the unpacked tree with `manifest.json`: `kit_version` is a version this launcher
@@ -174,18 +180,18 @@ one inside the archive) and `SHA256SUMS` that also covers the complete archives.
    which check failed.
 
 What this does **not** protect against:
-- The release host itself. Format 1 has no signatures, and `SHA256SUMS` is fetched from the same place as the archive
-  and is unsigned. Someone who can change the release assets can change both. The checks catch corruption, truncated
-  downloads and mistakes, not a malicious publisher or a compromised account.
-- A compromised launcher or build pipeline: the launcher's own update is a separate, unbuilt problem.
+- A compromise of the signing key (held by the user only) or of the launcher you already run. A forged release cannot pass
+  without the private key, but a signed old release is still valid.
+- A compromised build pipeline before the user signs: the user signs after the gate has run against the drafts.
 - Everything the kit does on the player's PC after it is verified: the builder runs the kit's Python, compilers and the
   game it builds. Verification says "this is what the project published", not "this is safe".
-- Rollback: a valid older release is accepted if the API offers it; there is no signed freshness information.
+- Rollback: a validly signed older release is accepted if the API offers it; there is no signed freshness information.
+  The launcher's self-update never downgrades.
 - Plain HTTP interception is handled by requiring HTTPS; a TLS certificate problem is a hard error with no "continue
   anyway" button.
 
-A later signing scheme (a signature over `SHA256SUMS` with a key built into the launcher) would close the first gap; it
-needs a key policy decision from the project owner and is out of scope here.
+Signatures: one minisign 2 SLH-DSA key pair; the private key is the user's alone, the public key is committed and compiled
+in (`core/src/sig.rs`, `minisign-verify` 0.3.2, MIT). The signing steps are in `docs/release.md`.
 
 ## The Rust launcher (round 5)
 
@@ -195,13 +201,20 @@ and the headless command line.
 
 - **Modules (`core`)**: detection (Steam VDF, GOG, Heroic, Lutris, Wine prefixes, the Windows registry behind a trait),
   paths, free space, the prerequisites check, the runner (stop file, reader thread, 20 s grace, tree kill: a Job Object on
-  Windows), the progress parser, Play, the flow state machine, the releases feed with the channel rules, the HTTPS download
+  Windows), the progress parser, Play, the flow state machine, the releases feed (layout 2 only), the HTTPS download
   (redirects, `Range`, size caps, system TLS: OpenSSL on Linux, Schannel on Windows), strict verification and extraction
   (the rules of "Downloading and verifying a kit" are implemented, with structured entry inspection) and the kit store (lock,
   staging, activation, rollback, repair after an interruption).
 - **Headless**: `--version`, `--licenses` (every crate's licence and the AppImage runtime's), `--self-check` (paths and
-  prerequisites, no network), `--smoke-window`, and `--headless-install --channel <stable|nightly> [--release <tag>] --game <dir>
-  [--data-dir <dir>]` (download, verify, check the game, build). The gate uses the last one.
+  prerequisites, no network), `--smoke-window`, and `--headless-install [--release <tag>] --game <dir> [--data-dir <dir>]` (download, verify, check the game, build),
+  `--check-update` and `--self-update`. `--channel` anywhere is a usage error ("--channel was removed"). The gate does not
+  use the launcher's feed.
+- **Self-update** (opt-in, never forced): the newest published release is offered only when its commit is a verified
+  descendant of the running commit (never a downgrade). `SHA256SUMS` and its signature are verified before the launcher's
+  hash is read; the binary's hash, format and `--version` are checked, and again after staging. Linux writes beside
+  `$APPIMAGE` and renames over it; Windows renames the running exe to `.old-*`, places the new one and deletes the backup at
+  the next start; a journal recovers an interruption. An unwritable or unrecognised location only gets the release link. A
+  restart passes `--updated-from`, which shows the previous commit and suppresses the check for that start.
 - **Tests**: the core's tests run on Linux, on native Windows in `fo2launcher.yml`, and under Wine locally
   (`tools/fo2launcher/ci/wine-test.sh`, with `FO2_TEST_PYTHON` for the runner tests). The kit rules are tested with
   hostile archives built in the tests, and once against the real published kits (`FO2_REAL_KIT_DIR`).
@@ -214,7 +227,7 @@ and the headless command line.
 - **The details** of each package: [launcher-notes.md](launcher-notes.md); the decision record of the toolkit:
   `tools/fo2launcher/SPIKE.md`.
 
-Deferred: the launcher's self-update, signatures over `SHA256SUMS`, the HD texture pack step, the Clean-build button,
+Deferred: the HD texture pack step, the Clean-build button,
 a native test on a real Windows PC, the Linux supervisor that kills the tools when the builder dies (a forced kill of the
 builder leaves tools running; the cooperative stop file is the real path). The builder is Python for now; stage 5 replaces
 it with Rust, and the launcher would then call it as a library or keep the same line protocol.

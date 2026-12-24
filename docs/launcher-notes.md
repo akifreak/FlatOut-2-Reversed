@@ -150,9 +150,9 @@ responses. Unit tests are in the relevant modules unless a test file is given.
 
 | Rule | Test |
 |---|---|
-| Anonymous GitHub feed, pagination, newest published stable, skip drafts and malformed or wrong-channel tags, annotated stable tag resolves to its exact commit | `pages_filters_and_resolves_annotated_stable_tag` |
-| Newest matching nightly, automatic fallback, ETag/304, rate-limit reset | `nightly_fallback_etag_and_rate_limit` |
-| Explicit channel/tag mismatch, nightly short tag must prefix the resolved commit, duplicate release assets rejected | `explicit_tag_rejects_mismatch_and_duplicate_assets` |
+| Anonymous GitHub feed, pagination, newest published `vX.Y.Z`, skip drafts and malformed tags, annotated tag resolves to its exact commit (layout 2; the channel rows of round 5 were removed by LS) | `pages_filters_and_resolves_annotated_stable_tag` |
+| ETag/304, rate-limit reset; nightlies and layout-1 releases ignored | `etag_and_rate_limit`, `only_nightlies_and_layout_1_releases_means_no_release` |
+| Explicit tag with a wrong pattern or layout, duplicate release assets rejected | `explicit_tag_rejects_wrong_patterns_layouts_and_duplicates` |
 | Generic User-Agent, exact Range resume, invalid Content-Range refused without discarding the partial | `resumes_after_disconnect_and_requires_the_correct_range` |
 | Server ignores Range: start at zero | `server_ignoring_range_restarts_file` |
 | Changed asset identity: do not mix in the old partial | `changed_asset_identity_does_not_resume_old_bytes` |
@@ -186,7 +186,7 @@ test checks both packages against the commit declared by the Linux manifest.
 From `tools/fo2launcher`:
 
 ```sh
-FO2_REAL_KIT_DIR=/path/to/nightly FO2_REAL_KIT_COMMIT=<commit> \
+FO2_REAL_KIT_DIR=/path/to/kit-download FO2_REAL_KIT_COMMIT=<commit> \
   cargo test --locked -p fo2launcher-core --test kit_verify real_downloaded_kit_tar_zst_and_zip
 ```
 
@@ -197,10 +197,10 @@ The published assets were not fetched in L2.
 ## L3 — launcher UI
 
 The GPUI window follows the first-run flow: choose a game folder, choose a
-channel and optional release tag, download or reuse a verified kit, check the
+optional release tag, download or reuse a verified kit, check the
 game, build it, then Play. Browse expands the detected Steam/GOG and other
-installations alongside the editable path. Automatic prefers stable and reports
-the nightly fallback. The release choice is resolved when the player starts the
+installations alongside the editable path. The newest published `vX.Y.Z` is
+used (there are no channels since LS). The release choice is resolved when the player starts the
 operation. The active kit is shown by its on-disk ID.
 
 The UI consumes `flow::Event`s from `kits::run_kit_flow`. Detection, settings
@@ -228,8 +228,7 @@ is project-made text under the repo's MIT licence, using the system font.
   text, cancellation, and readiness after the terminal event.
 - `python3 -I tools/fo2launcher/notices.py --check` passed (502 registry crate
   versions). `--version`, byte-identical `--licenses`, `--self-check` with the
-  configured virtualenv interpreter, and the invalid-channel
-  `--headless-install` path were checked.
+  configured virtualenv interpreter, and an invalid `--headless-install` path were checked.
 - The debug `--smoke-window` passed under Xvfb/llvmpipe with actual framebuffer
   evidence. The regular app ran for five seconds on the local Wayland display
   without exiting; that compositor did not acknowledge a smoke-test frame.
@@ -245,5 +244,50 @@ No dependency or frozen interface change. GPUI's offline test platform is
 unavailable (`gpui_bench_metrics` was not cached), so the automated UI tests
 exercise the view-model without a window. The existing core interface delivers
 the verdict at the end of `--check-game`; the UI shows a checking status while
-it runs. The real nightly `--headless-install` and native Windows acceptance
+it runs. The real `--headless-install` against a published release and native Windows acceptance
 remain integrator checks.
+
+## LS: layout 2 only and signature checks (run 2, round 2)
+
+- `core/src/sig.rs`: `TrustedKey` (`production()` = `include_str!("../../../release/minisign.pub")`, `parse(text)` for
+  tests) and `verify_sums(sums_bytes, minisig_bytes)`, using `minisign-verify =0.3.2` (MIT, no dependencies). The committed
+  key is a minisign 2 **SLH-DSA** key, which 0.2.x cannot read. Legacy (non-prehashed) signatures are refused; the trusted
+  comment is not used.
+- `feed.rs`: only published, non-prerelease `vX.Y.Z` releases whose assets are exactly the two launchers; the kit is
+  `kit-<commit>` with exactly 11 assets (including `SHA256SUMS.minisig`), a published prerelease with its tag at the same
+  commit. Nightlies, drafts and layout-1 releases are ignored when listing and `Verify`/`Other` errors when named.
+- `flow.rs`: `Channel`, `fell_back`, `ReleaseRequest.channel` and `Event::Resolved.channel` are gone; `--channel` is a usage
+  error ("--channel was removed"). `verify.rs`: `ArchiveKitVerifier { key }` (`Default` = production key, `with_key` for
+  tests) verifies the signature over the downloaded `SHA256SUMS` before `parse_sums`. `update.rs`: the self-update verifies
+  `SHA256SUMS` + `.minisig` before reading the launcher's hash (`check_with` takes the key); a failure is `Unavailable`.
+  `download.rs`: `SHA256SUMS.minisig` is a known asset (64 KiB cap; SLH-DSA signatures are ~8 KB).
+- Tests make their keys at test time (`core/tests/common_sig.rs`: a deterministic Ed25519 key, a small BLAKE2b-512, the
+  minisign `ED` format; dev-dependency `ed25519-compact =2.8.0`, MIT). One committed public fixture
+  (`core/tests/fixtures/sig/`) was made with the real `minisign -G -W` / `-S` (SLH-DSA, throw-away key) so the production
+  algorithm is exercised too. The key is passed in; there is no global override.
+
+## LU: launcher self-update (run 2, round 1)
+
+The kit cache is keyed by the player tag. A published `kit-<commit>` must point at that exact commit, and both releases'
+asset URLs stay pinned to the IDs in their listing. Updates are opt-in: the newest published release must point at a
+descendant of the running commit. The launcher fetches `SHA256SUMS` (and verifies its signature) for discovery, checks the
+target before fetching the binary, verifies the binary's hash, format and `--version`, and verifies the staged replacement
+again before changing the target. Linux replaces its AppImage beside the running mount; Windows keeps an `.old-*` backup
+until the next start. Journal recovery retains the previous file and reports its path if the rollback cannot complete. The
+app implements the banner, dismissal, status, safe release link, recovery message and the headless flags; a restart passes
+`--updated-from`.
+
+| Rule | Tests |
+|---|---|
+| Exact 2 + 11 asset sets and IDs; missing, draft, mismatched and malformed kit releases; duplicate names; nightlies and layout-1 releases ignored | `feed::tests::exact_kit_release_layout`, `explicit_tag_rejects_wrong_patterns_layouts_and_duplicates`, `pages_filters_and_resolves_annotated_stable_tag`, `only_nightlies_and_layout_1_releases_means_no_release`, `etag_and_rate_limit` |
+| Descendant offer, downgrade refused, same/unknown/diverged commits, malformed or oversized compare body, 404, rate limit | `update::tests::newer_release_offers_and_older_does_not`, `same_unknown_or_ambiguous_commits_never_offer` |
+| Missing checksum line, bad hash or format, version mismatch, unsigned/wrongly signed/tampered sums | `update::tests::launcher_checksum_line_is_required_before_offering`, `an_unsigned_wrongly_signed_or_tampered_sums_file_never_offers`, `download_rejects_wrong_checksum_and_matching_checksum_with_wrong_magic`, `version_output_requires_one_launcher_line_with_a_full_commit`, `version_probe_checks_commit_and_cleans_appimage_environment`, `windows_version_probe_rejects_a_different_commit` |
+| Capped, resumable downloads, HTTPS/redirect safeguards | `download::tests::launcher_download_resumes_and_has_its_own_cap`, `resumes_after_disconnect_and_requires_the_correct_range`, `production_agent_rejects_plain_http_and_limits_redirects` |
+| Unsafe AppImage context, read-only location, link-only path | `update::tests::appimage_target_checks_the_runtime_and_rejects_missing_or_linked_paths`, `read_only_appimage_folder_fails_preflight`, `windows_directory_acl_denies_preflight`; app `cli::tests::link_only_does_not_download_with_an_unsafe_target` |
+| Concurrent lock use, stale identity, unrelated `.old`/`.new` files, re-hash before any rename | `update::tests::one_placement_wins_and_unrelated_new_and_old_files_survive`, `placement_rehashes_the_cache_before_any_rename` |
+| Journal interruption, running Windows exe, failed second rename and rollback | `update::tests::startup_recovers_prepared_and_replaced_journals`, `windows_replaces_a_running_executable_and_cleans_up_on_next_start`, `windows_second_rename_failure_rolls_back_or_keeps_backup` |
+| Restart argument stripping, banner suppression, progress, stale/link-only/recovery messages | `update::tests::restart_strips_update_flags_and_retains_the_other_arguments`; app `tests::updated_from_marks_restart_without_retaining_the_flag`, `view_model::tests::launcher_update_banner_progress_dismissal_and_recovery` |
+
+Wine did not enforce the fixture's directory ACL, so that assertion is pending the Windows CI job. The app tests had not been
+run in the package's worktree. The real release/update/restart checks (the packaged AppImage's runtime provenance) happen
+after the first signed publication, through `publish.sh`.

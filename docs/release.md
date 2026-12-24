@@ -174,13 +174,64 @@ the completeness check; updating to it costs one fresh lift per work folder. The
 
 The builder and `tools/recomp/lift.sh` catalog `d3dx9_30.dll` through `tools/recomp/dll_catalog.py`: pcrecomp's own discovery passes and Portmaster's reachable filter run unchanged, but decoded instruction data is cached and shared across passes. The output is identical to the old two passes (parsed JSON of the reachable catalog, byte for byte for the full catalog and the seeds), measured on the real DLL: discovery 415 s instead of 2,076 s and 5.3 GB peak instead of 25.9 GB. The kit ships the script; the lift key hashes its contents and the algorithm name. `FO2_DLL_CATALOG=full tools/recomp/lift.sh` selects the original passes as an oracle; switching routes clears the DLL catalogs, the merged and jump-table seeds and the x87 marker, keeps the relocated DLL, regenerates the DLL units and reapplies the x87 window (`build/lift_d3dx/catalog.mode` records the route).
 
-### The stable gate and promotion (round 4)
+### Releases, drafts and the gate (run 2)
 
-A stable `vX.Y.Z` is promoted from a tested nightly, never rebuilt.
+**No nightlies.** A push to main builds and tests the kits and launchers in CI (artifacts for 14 days) and publishes
+nothing; there is no schedule, no promotion and no pruning. A release exists only as `vX.Y.Z`, created on purpose:
 
-- `tools/release/gate.sh <nightly tag> [game dir]` (dev only, never in a kit) downloads the nightly's files from the public release URLs, checks them against `SHA256SUMS` and with `promote_check.sh` and `check_kit.py`, builds the Linux kit with its `fo2build.py` on the real game (peak memory and disk sampled), runs `smoke.sh linux`/`race` on the installed game, then builds under Wine and runs `smoke.sh win64` (the race under Wine is a reported gap if Wine rejects the trace path), runs the installed game as the launcher starts it (`smoke.sh installed <out>`: working directory `<out>`, no arguments, `<out>/gamedata`, the game folder unchanged), and compares the two work folders' `gen`/`include` (counts only; any unexplained difference blocks). `GATE_BASE` must point to a real disk (the default `/tmp/opencode/gate` is a tmpfs; the gate wants 60 GB free); `GATE_SKIP_WINE=1` gives a partial gate (exit 3). `report.txt` stays local.
-- `tools/release/promote_check.sh <dir> <tag> <full sha>` checks the exact asset set, every hash, both manifests' `git_commit` and `dry_run`, and the in-archive manifests and LICENSES against the external ones.
-- `.github/workflows/promote.yml` runs on a `v*` tag: `verify` (read-only) requires an annotated tag with `nightly: <tag>` and `sha256sums: <digest>` in its message, the commit on main, the nightly's assets matching that digest, `promote_check.sh` passing and the commit's `win-dry-run` green; `publish` (the only job with `contents: write`) refuses if the release exists, creates a draft with `--verify-tag`, checks the draft's assets against the digest and only then publishes. Only nightlies built after `promote.yml` is on main can be promoted. Windows is tested under Wine and in the game-free native dry run, not on a Windows PC.
+`Actions → Release kits and drafts → Run workflow` with `version = X.Y.Z` builds main's head and creates two **drafts**
+(`release.yml`; the workflow never publishes, never sets latest, never deletes):
+
+| Release | Tag | Kind | Assets |
+|---|---|---|---|
+| player | `vX.Y.Z` | draft, later a published release (latest) | exactly `FlatOut2Recomp-Launcher-x86_64.exe` and `...AppImage` |
+| kit | `kit-<full commit>` | draft, later a published prerelease (never latest) | the 9 kit files and `SHA256SUMS` (10 assets); with the signature 11 |
+
+The kit's `SHA256SUMS` has 11 lines (the nine kit files and the two launchers) and is the one source of every hash; the
+player release has no `SHA256SUMS`. The FFmpeg source stays beside the FFmpeg binaries in the kit release for the LGPL.
+
+- **Refusals** (`tools/release/draft_check.sh`, in `preflight` before any build and again before the first write): the
+  version is not `X.Y.Z`, the ref is not main, the commit is not main's head, or `vX.Y.Z` / `kit-<commit>` exists as a
+  draft, release or Git tag. An API error is a refusal, never "absent".
+- **Flags**: kit draft + prerelease + `--latest=false`; player draft, not a prerelease, `--target <commit>`. The draft job
+  downloads both drafts' assets and compares them byte for byte with the files it uploaded, and keeps those files as the
+  artifacts `draft-kit` and `draft-player` (14 days).
+- **The gate** (`tools/release/gate.sh X.Y.Z [game dir]`, dev only, never in a kit) runs against the drafts. A draft is
+  invisible to the read-only token, so by default it finds the newest successful `workflow_dispatch` run titled
+  `draft vX.Y.Z`, takes its `head_sha` as the commit and downloads `draft-kit` and `draft-player` (token from
+  `~/.config/fo2recomp/github-token`, `Actions: read`, sent only to `api.github.com`; no write token anywhere in the
+  loop). `GATE_GH_AUTH=1` reads the drafts through `gh` with the maintainer's login instead (for the maintainer, never
+  the loop). The gate checks both sets with `release_check.sh` (without `--require-signature`: the signature does not exist
+  yet) and `check_kit.py`, builds the Linux kit on the real game (peak memory and disk sampled), runs `smoke.sh linux` and
+  `race` on the installed game, builds under Wine and runs `smoke.sh win64` (the race under Wine is a reported gap if Wine
+  rejects the trace path), runs the installed game as the launcher starts it (`smoke.sh installed <out>`), and compares
+  the two work folders' `gen`/`include` (counts only; any unexplained difference blocks). It does what the launcher does
+  with the kit, using the hash-verified kit from the draft: it unpacks `fo2-kit-linux-x64.tar.zst` and runs its
+  `tools/release/fo2build.py` under the player's `env -i` environment. The launcher itself is exercised by `--version` and
+  `--self-check`. The launcher cannot see drafts, so its download and verify path and `--check-update` are not part of the
+  gate: `publish.sh` runs the published AppImage's `--check-update --data-dir <fresh>` (it must print exactly
+  `update: none (same commit)`), and the launcher's own tests cover the rest.
+- **GATE_BASE** must point to a real disk (the default `/tmp/opencode/gate` is a tmpfs; the gate wants 60 GB free);
+  `GATE_SKIP_WINE=1` gives a partial gate (exit 3). `report.txt` stays local.
+- **The gate's Python.** The launcher runs with `GATE_LAUNCHER_PATH` (default `/usr/bin:/bin`; the loop sets
+  `<repo>/.venv/bin:/usr/bin:/bin`, because the machine's system Python has no capstone or pefile). The report records the
+  interpreter the launcher will find (resolved path, version, venv or not, capstone and pefile versions) and, for a venv,
+  "player prerequisite emulated by a venv". No system packages are installed for the gate.
+- **Signing and publication are the user's.** The private key is the user's alone. The public key,
+  `tools/release/minisign.pub`, is a minisign 2 **SLH-DSA** key, committed and compiled into the launcher. After a green
+  gate the user signs `SHA256SUMS` in the kit draft locally:
+  `minisign -S -x SHA256SUMS.minisig -m SHA256SUMS` (the `-x` is needed: minisign 2 would write `.minisig2`; the asset
+  must be named `SHA256SUMS.minisig`, the 11th kit asset) and runs `bash tools/release/publish.sh X.Y.Z`. It checks the
+  drafts, verifies the signature (`minisign -V -p tools/release/minisign.pub -x SHA256SUMS.minisig -m SHA256SUMS`),
+  re-checks with `release_check.sh --require-signature` (exactly 11 kit assets), publishes the kit release (prerelease,
+  not latest), then the player release (latest), checks both through the public endpoint and runs the check-update above.
+  The signature covers the exact bytes of `SHA256SUMS`; it must be uploaded unchanged. A missing verifier with
+  `--require-signature` is exit 2, never a silent pass. The loop never signs, publishes, undrafts or deletes a release or
+  tag, and never runs `publish.sh`.
+- `release_check.sh <player dir> <kit dir> <tag vX.Y.Z> <full commit> [--require-signature]` replaces the old `promote_check.sh`: exact asset
+  sets, every hash, both manifests' `git_commit` and `dry_run`, the in-archive manifests and LICENSES against the external
+  ones, the AppImage's ELF/type-2 magic, the exe's `MZ` and PE machine x86-64.
+- Windows is tested under Wine and in the game-free native dry run, not on a Windows PC.
 
 ### Cancel, the playable install and the supervisor (round 4)
 
@@ -190,12 +241,10 @@ A stable `vX.Y.Z` is promoted from a tested nightly, never rebuilt.
 
 ### The launcher assets (round 5)
 
-Every release has two files for players, `FlatOut2Recomp-Launcher-x86_64.exe` (Windows) and
-`FlatOut2Recomp-Launcher-x86_64.AppImage` (Linux); the release notes point only to them. The kits, manifests, LICENSES and the
-FFmpeg source stay as assets in the same release (the launcher downloads the kit; the FFmpeg source is there for the LGPL).
-`publish` makes a nightly only when both launcher files exist (`release.yml`), and `promote_check.sh` expects exactly 11 files
-plus `SHA256SUMS` (the AppImage must carry the ELF and AppImage type-2 magic, the exe `MZ` and PE machine x86-64).
-`promote.yml` takes the asset count from `promote_check.sh`, so the two cannot drift apart.
+Every player release `vX.Y.Z` has exactly two files, `FlatOut2Recomp-Launcher-x86_64.exe` (Windows) and
+`FlatOut2Recomp-Launcher-x86_64.AppImage` (Linux); the release notes point only to them and carry their hashes. The kits,
+manifests, LICENSES and the FFmpeg source are in the commit's `kit-<commit>` release (the launcher downloads the kit; the
+FFmpeg source is there for the LGPL). The draft job needs both launcher files, and `release_check.sh` checks the sets.
 
 - The Windows exe is **unsigned**: SmartScreen will warn ("Windows protected your PC"; More info, Run anyway). It is one
   statically linked file (`crt-static`); CI checks its direct imports against a list of Windows system DLLs, `--version` and
@@ -206,9 +255,8 @@ plus `SHA256SUMS` (the AppImage must carry the ELF and AppImage type-2 magic, th
 - `tools/release/launcher_pins.txt` pins appimagetool and the type-2 runtime with SHA-256 values (a mismatch fails the job).
   To update a pin: download the files into an empty directory, read them, compute the hashes, edit the file.
 - The runtime's notices (including libfuse under LGPL-2.1, with the source and replacement statement) are part of `--licenses`.
-- The first stable release, `v0.1.0`, was promoted from `nightly-20261223-e648f8682f54` (commit `e648f86`) after a full gate pass (Linux build through the AppImage, Linux smoke, race and installed run; the Windows exe's `--version` and `--self-check`, the Windows kit's build, `smoke.sh win64`, the race (a reported gap step) and the installed run under Wine; `gen`/`include` of both builds equal up to CRLF; the game folder unchanged). Peaks: 13.6 GB memory, 3.4 GB disk; the Linux build took 14 min, the Windows build under Wine 17 min. `promote.yml` published it and its `SHA256SUMS` equals the nightly's. Windows was not tested on a real PC. The gate (`gate.sh`) follows the player's path through the AppImage: `--headless-install` against the nightly, with a clean
-  environment and absolute paths; its install runs `smoke.sh linux`, `race` and `installed`. The gate has not run on a
-  candidate yet.
+- Earlier releases (`v0.1.0`, the `nightly-*` releases and `kit-305295d4d305…`, layout 1) are to be removed by the user; the
+  launcher reads layout 2 only and has no compatibility with them.
 
 ## Manifest and publication
 
@@ -219,10 +267,9 @@ to its lowercase hex SHA-256). Paths are root-relative with `/` separators.
 `manifest.json` does not hash itself. The external per-platform manifest
 is byte-for-byte identical; `SHA256SUMS` also covers the complete archives.
 
-A main push may create one published nightly per UTC day. The archives,
-manifests, licence notices and the exact FFmpeg source tarball with both
-platforms' configure settings are release assets. Once published a nightly
-is left unchanged until the 14-day pruning job removes it.
+The archives, manifests, licence notices and the exact FFmpeg source tarball
+with both platforms' configure settings are assets of the kit release. Once
+published a release is left unchanged.
 
 The Portmaster Vorbis lookup header is byte-identical to
 [`lib/lookup_data.h` in libvorbis 1.2.0](https://github.com/xiph/vorbis/blob/v1.2.0/lib/lookup_data.h).

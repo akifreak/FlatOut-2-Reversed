@@ -40,7 +40,8 @@ the loop below runs by itself and stops for the user only on its stop conditions
 
 Merge one branch at a time. After every merge run ctest, `check.py --lift` and `check.py --lift --sanitize`. After the
 last merge of a round: the game build, `check.py --lift --linked build/fo2.x86_64`, `smoke.sh linux`, the race test
-(`smoke.sh race`). The round closes when everything is green, docs are synchronised (README, `src/README.md`,
+(`smoke.sh race`). When a release is wanted, the integrator may dispatch `release.yml` with a version (drafts only) and run
+`tools/release/gate.sh X.Y.Z` against the drafts. The round closes when everything is green, docs are synchronised (README, `src/README.md`,
 `docs/plan.md`) and what was deferred is written into the next plan.
 
 ## Red CI and the GitHub API
@@ -56,9 +57,15 @@ last merge of a round: the game build, `check.py --lift --linked build/fo2.x86_6
 
 - Nothing derived from the game leaves the machine: no `build/gen`, `build/lift`, `assets/`, generated C, the Ghidra
   names, or archives with game content in CI, releases or logs.
-- GitHub: the integrator pushes main after a round closes green (fetch first, never force) and promotes stable
-  releases as the roadmap says. Never force-push, rewrite history, move or delete tags or releases (except the CI's
-  14-day nightly pruning), or change repository settings or secrets.
+- No nightlies. CI builds and tests every push and publishes nothing. A release is `vX.Y.Z`, created only by a
+  `workflow_dispatch` of `release.yml` (input `version`, main's head) as two **drafts**: the player release `vX.Y.Z` (the
+  two launchers) and the kit release `kit-<commit>`. The loop may dispatch it and run the gate against the drafts (read from
+  the dispatch run's artifacts with the read-only token), but never signs, undrafts, publishes or promotes a release,
+  never runs `tools/release/publish.sh`, and never deletes or moves a release or tag (unless the user explicitly asks for
+  that deletion). The user signs `SHA256SUMS` (minisign, a key only the user holds, public key `tools/release/minisign.pub`)
+  and runs `publish.sh`.
+- GitHub: the integrator pushes main after a round closes green (fetch first, never force). Never force-push, rewrite
+  history, or change repository settings or secrets.
 - Stop and report to the user on: an unresolved mismatch against the lift or a suspected lifter bug; a race-test
   failure that bisecting does not isolate; a plan that leaves the two tracks, removes code or changes the global
   configuration; licensing uncertainty, off-allowlist archive content, failed release verification; a diverged

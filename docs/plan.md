@@ -159,7 +159,7 @@ Agents run the work in rounds: Opus plans, Astra (GPT-6.3) reviews the plan, Son
 
 ## Automatic releases (decided 2026-12-21)
 
-Players download a small launcher (Rust with GPUI, like Longshot; an exe on Windows and an AppImage on Linux), point it at their own FlatOut 2 folder, and it builds the game on their PC from a kit that contains nothing from the game. The kit and nightly pre-releases are built by GitHub Actions; stable releases promote a tested nightly. Later the lift is ported from Python to Rust (`tools/fo2lift`, checked byte for byte against the Python lift; every step is done: catalog, seeds, lift with SIMD, writer, lift-patches, lw, profile and tables, and `tools/recomp/lift.sh` uses it by default, with `FO2_LIFTER=python` as the oracle route), so the kit needs no Python. Details and stages: the roadmap in `~/.opencode/plan/roadmap.md`, and `docs/release.md` once it exists.
+Players download a small launcher (Rust with GPUI, like Longshot; an exe on Windows and an AppImage on Linux), point it at their own FlatOut 2 folder, and it builds the game on their PC from a kit that contains nothing from the game. CI builds the kits and launchers on every push but publishes nothing. A release `vX.Y.Z` is created on purpose by a dispatch of `release.yml` as drafts (the player release with the two launchers, and `kit-<commit>`); the loop runs the gate against the drafts, and the user signs `SHA256SUMS` (minisign) and publishes. There are no nightlies. Later the lift is ported from Python to Rust (`tools/fo2lift`, checked byte for byte against the Python lift; every step is done: catalog, seeds, lift with SIMD, writer, lift-patches, lw, profile and tables, and `tools/recomp/lift.sh` uses it by default, with `FO2_LIFTER=python` as the oracle route), so the kit needs no Python. Details and stages: the roadmap in `~/.opencode/plan/roadmap.md`, and `docs/release.md` once it exists.
 
 ## Long term: the rebuild
 
@@ -221,5 +221,5 @@ produces. That data has to be recoverable from the game code:
   tests check both transitions. Frame pacing with immediate present and the runtime limiter still needs
   testing on more setups.
 - Phase 4 (more players): done beyond the plan, 24 cars in a race and 24 players on a LAN (`recomp-build.md`, patches 0019 and 0032).
-- Releases: the first stable release `v0.1.0` (2026-12-23) with the Rust launcher as an exe and an AppImage; nightlies on every main push (one a day).
+- Releases: no nightlies. `v0.1.0` (2026-12-23, layout 1) and the earlier nightlies are to be removed by the user. Releases are `vX.Y.Z` as drafts from a dispatch, gated by the loop and signed and published by the user (`docs/release.md`); the launcher reads published layout-2 releases only, verifies the minisign signature before using any hash and offers a self-update for verified ahead commits. The first signed release is still to come.
 - Readable source: 143 functions (2.5 % of the code by size). The physics range 0x562000-0x576000 is the current track; see the section above.
