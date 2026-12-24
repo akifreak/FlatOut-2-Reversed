@@ -8,7 +8,7 @@ use fo2launcher_core::download::KitDownloader;
 use fo2launcher_core::feed::GitHubFeed;
 use fo2launcher_core::flow::{
     headless_install, parse_headless_args, BuildPaths, BuildProgress, BuildRunner, CancelToken,
-    Channel, ErrorKind, Flow, FlowConfig, FlowError, FlowState, KitHandle, Outcome, ReleaseRequest,
+    ErrorKind, Flow, FlowConfig, FlowError, FlowState, KitHandle, Outcome, ReleaseRequest,
     RunResult, Step,
 };
 use fo2launcher_core::kits::DiskKitStore;
@@ -77,21 +77,16 @@ pub(crate) fn apply_launcher_update(
 
 pub fn launcher_update(args: &[String], dirs: &Dirs) -> Result<ExitCode, String> {
     let check_only = args[0] == "--check-update";
-    let mut request = ReleaseRequest {
-        channel: None,
-        tag: None,
-    };
+    let mut request = ReleaseRequest::default();
     let mut restart = false;
     let mut options = args[1..].iter();
     while let Some(flag) = options.next() {
         match flag.as_str() {
-            "--channel" if request.channel.is_none() => {
-                request.channel = Some(
-                    options
-                        .next()
-                        .and_then(|value| Channel::parse(value))
-                        .ok_or("--channel requires stable or nightly")?,
-                );
+            "--channel" => {
+                return Err(
+                    "--channel was removed: the launcher reads only the newest published vX.Y.Z release"
+                        .into(),
+                )
             }
             "--release" if check_only && request.tag.is_none() => {
                 request.tag = Some(
@@ -218,7 +213,7 @@ pub fn install(args: &[String]) -> Result<ExitCode, String> {
     let flow = Flow {
         feed: &GitHubFeed::default(),
         downloader: &KitDownloader::default(),
-        verifier: &ArchiveKitVerifier,
+        verifier: &ArchiveKitVerifier::default(),
         store: &disk,
         runner: &runner,
     };
@@ -284,6 +279,18 @@ impl BuildRunner for InstallRunner {
 mod tests {
     use super::*;
     use fo2launcher_core::flow::Asset;
+
+    #[test]
+    fn the_removed_channel_flag_is_a_usage_error_before_any_network_use() {
+        let dirs = Dirs::under_root("/nonexistent-fo2-test-root");
+        for command in ["--check-update", "--self-update"] {
+            let args = [command.to_string(), "--channel".into(), "stable".into()];
+            let error = launcher_update(&args, &dirs).unwrap_err();
+            assert!(error.contains("--channel was removed"), "{error}");
+        }
+        let args = ["--headless-install", "--channel", "nightly", "--game", "g"].map(String::from);
+        assert!(install(&args).is_err());
+    }
 
     #[test]
     fn link_only_does_not_download_with_an_unsafe_target() {

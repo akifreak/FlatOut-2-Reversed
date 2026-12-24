@@ -5,7 +5,7 @@ build and dev dependencies selected for x86-64 GNU/Linux or Windows MSVC,
 including the build-side closure for native and cross compilation.
 Build and test dependencies may not be present in the shipped executables.
 
-Cargo.lock SHA-256: `c985ccb550af4b8e935dd8d682b217692021ab5de571b49ec94fb8a31c4f8188`
+Cargo.lock SHA-256: `ab71bed278f0f87074bb43eb8cbbec053fee2a9633cf88c0d2db735868b52f52`
 
 The bundled FreeType fallback is available under the FreeType licence (FTL),
 selected here. The KDE Wayland protocol XML is LGPL-2.1-or-later. The
@@ -765,30 +765,37 @@ Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 - `LICENSE-APACHE` ([text 12](#licence-text-12))
 - `LICENSE-MIT` ([text 1](#licence-text-1))
 
+## ed25519-compact 2.8.0
+
+Source: [published crate](https://crates.io/crates/ed25519-compact/2.8.0); targets: Linux, Windows.
+Declared licence: `MIT`. Allowed branch: `MIT`.
+
+- `LICENSE` ([text 75](#licence-text-75))
+
 ## either 1.19.0
 
 Source: [published crate](https://crates.io/crates/either/1.19.0); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 75](#licence-text-75))
+- `LICENSE-MIT` ([text 76](#licence-text-76))
 
 ## embed-resource 3.0.12
 
 Source: [published crate](https://crates.io/crates/embed-resource/3.0.12); targets: Linux, Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 76](#licence-text-76))
+- `LICENSE` ([text 77](#licence-text-77))
 
 ## encoding_rs 0.8.44
 
 Source: [published crate](https://crates.io/crates/encoding_rs/0.8.44); targets: Linux.
 Declared licence: `(Apache-2.0 OR MIT) AND BSD-3-Clause`. Allowed branch: `Apache-2.0 AND BSD-3-Clause`.
 
-- `COPYRIGHT` ([text 77](#licence-text-77))
+- `COPYRIGHT` ([text 78](#licence-text-78))
 - `LICENSE-APACHE` ([text 15](#licence-text-15))
-- `LICENSE-MIT` ([text 78](#licence-text-78))
-- `LICENSE-WHATWG` ([text 79](#licence-text-79))
+- `LICENSE-MIT` ([text 79](#licence-text-79))
+- `LICENSE-WHATWG` ([text 80](#licence-text-80))
 
 ## endi 1.1.1
 
@@ -802,16 +809,16 @@ Declared licence: `MIT`. Allowed branch: `MIT`.
 Source: [published crate](https://crates.io/crates/enumflags2/0.7.12); targets: Linux.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 80](#licence-text-80))
-- `LICENSE-MIT` ([text 81](#licence-text-81))
+- `LICENSE-APACHE` ([text 81](#licence-text-81))
+- `LICENSE-MIT` ([text 82](#licence-text-82))
 
 ## enumflags2_derive 0.7.12
 
 Source: [published crate](https://crates.io/crates/enumflags2_derive/0.7.12); targets: Linux.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 82](#licence-text-82))
-- `LICENSE-MIT` ([text 83](#licence-text-83))
+- `LICENSE-APACHE` ([text 83](#licence-text-83))
+- `LICENSE-MIT` ([text 84](#licence-text-84))
 
 ## enumn 0.1.14
 
@@ -827,7 +834,7 @@ Source: [published crate](https://crates.io/crates/equivalent/1.0.3); targets: L
 Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 84](#licence-text-84))
+- `LICENSE-MIT` ([text 85](#licence-text-85))
 
 ## errno 0.3.15
 
@@ -835,24 +842,24 @@ Source: [published crate](https://crates.io/crates/errno/0.3.15); targets: Linux
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 85](#licence-text-85))
+- `LICENSE-MIT` ([text 86](#licence-text-86))
 
 ## etagere 0.2.15
 
 Source: [published crate](https://crates.io/crates/etagere/0.2.15); targets: Linux, Windows.
 Declared licence: `MIT/Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 86](#licence-text-86))
-- `LICENSE-MIT` ([text 87](#licence-text-87))
+- `LICENSE-APACHE` ([text 87](#licence-text-87))
+- `LICENSE-MIT` ([text 88](#licence-text-88))
 
 ## euclid 0.22.14
 
 Source: [published crate](https://crates.io/crates/euclid/0.22.14); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `COPYRIGHT` ([text 88](#licence-text-88))
+- `COPYRIGHT` ([text 89](#licence-text-89))
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 89](#licence-text-89))
+- `LICENSE-MIT` ([text 90](#licence-text-90))
 
 ## event-listener 5.4.2
 
@@ -875,7 +882,7 @@ Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 Source: [published crate](https://crates.io/crates/exr/1.74.3); targets: Linux, Windows.
 Declared licence: `BSD-3-Clause`. Allowed branch: `BSD-3-Clause`.
 
-- `LICENSE.md` ([text 90](#licence-text-90))
+- `LICENSE.md` ([text 91](#licence-text-91))
 
 ## fastrand 2.5.0
 
@@ -890,22 +897,22 @@ Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 Source: [published crate](https://crates.io/crates/fax/0.2.7); targets: Linux, Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 91](#licence-text-91))
+- `LICENSE` ([text 92](#licence-text-92))
 
 ## fdeflate 0.3.7
 
 Source: [published crate](https://crates.io/crates/fdeflate/0.3.7); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 92](#licence-text-92))
-- `LICENSE-MIT` ([text 93](#licence-text-93))
+- `LICENSE-APACHE` ([text 93](#licence-text-93))
+- `LICENSE-MIT` ([text 94](#licence-text-94))
 
 ## filedescriptor 0.8.3
 
 Source: [published crate](https://crates.io/crates/filedescriptor/0.8.3); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE.md` ([text 94](#licence-text-94))
+- `LICENSE.md` ([text 95](#licence-text-95))
 
 ## filetime 0.2.30
 
@@ -929,14 +936,14 @@ Source: [published crate](https://crates.io/crates/flate2/1.1.11); targets: Linu
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 95](#licence-text-95))
+- `LICENSE-MIT` ([text 96](#licence-text-96))
 
 ## float-cmp 0.9.0
 
 Source: [published crate](https://crates.io/crates/float-cmp/0.9.0); targets: Linux, Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 96](#licence-text-96))
+- `LICENSE` ([text 97](#licence-text-97))
 
 ## float-ord 0.3.2
 
@@ -944,14 +951,14 @@ Source: [published crate](https://crates.io/crates/float-ord/0.3.2); targets: Li
 Declared licence: `MIT / Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 31](#licence-text-31))
-- `LICENSE-MIT` ([text 97](#licence-text-97))
+- `LICENSE-MIT` ([text 98](#licence-text-98))
 
 ## flume 0.12.0
 
 Source: [published crate](https://crates.io/crates/flume/0.12.0); targets: Linux, Windows.
 Declared licence: `Apache-2.0/MIT`. Allowed branch: `Apache-2.0`.
 
-- `LICENSE-APACHE` ([text 98](#licence-text-98))
+- `LICENSE-APACHE` ([text 99](#licence-text-99))
 - `LICENSE-MIT` ([text 1](#licence-text-1))
 
 ## foldhash 0.2.0
@@ -959,44 +966,44 @@ Declared licence: `Apache-2.0/MIT`. Allowed branch: `Apache-2.0`.
 Source: [published crate](https://crates.io/crates/foldhash/0.2.0); targets: Linux, Windows.
 Declared licence: `Zlib`. Allowed branch: `Zlib`.
 
-- `LICENSE` ([text 99](#licence-text-99))
+- `LICENSE` ([text 100](#licence-text-100))
 
 ## font-types 0.11.3
 
 Source: [published crate](https://crates.io/crates/font-types/0.11.3); targets: Linux.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 100](#licence-text-100))
-- `LICENSE-MIT` ([text 101](#licence-text-101))
+- `LICENSE-APACHE` ([text 101](#licence-text-101))
+- `LICENSE-MIT` ([text 102](#licence-text-102))
 
 ## font-types 0.12.7
 
 Source: [published crate](https://crates.io/crates/font-types/0.12.7); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 102](#licence-text-102))
-- `LICENSE-MIT` ([text 103](#licence-text-103))
+- `LICENSE-APACHE` ([text 103](#licence-text-103))
+- `LICENSE-MIT` ([text 104](#licence-text-104))
 
 ## fontconfig-parser 0.5.9
 
 Source: [published crate](https://crates.io/crates/fontconfig-parser/0.5.9); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 104](#licence-text-104))
+- `LICENSE` ([text 105](#licence-text-105))
 
 ## fontdb 0.23.0
 
 Source: [published crate](https://crates.io/crates/fontdb/0.23.0); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 105](#licence-text-105))
+- `LICENSE` ([text 106](#licence-text-106))
 
 ## fontdb 0.24.0
 
 Source: [published crate](https://crates.io/crates/fontdb/0.24.0); targets: Linux, Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 105](#licence-text-105))
+- `LICENSE` ([text 106](#licence-text-106))
 
 ## foreign-types 0.3.2
 
@@ -1004,7 +1011,7 @@ Source: [published crate](https://crates.io/crates/foreign-types/0.3.2); targets
 Declared licence: `MIT/Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 31](#licence-text-31))
-- `LICENSE-MIT` ([text 106](#licence-text-106))
+- `LICENSE-MIT` ([text 107](#licence-text-107))
 
 ## foreign-types-shared 0.1.1
 
@@ -1012,7 +1019,7 @@ Source: [published crate](https://crates.io/crates/foreign-types-shared/0.1.1); 
 Declared licence: `MIT/Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 31](#licence-text-31))
-- `LICENSE-MIT` ([text 106](#licence-text-106))
+- `LICENSE-MIT` ([text 107](#licence-text-107))
 
 ## form_urlencoded 1.2.3
 
@@ -1020,55 +1027,55 @@ Source: [published crate](https://crates.io/crates/form_urlencoded/1.2.3); targe
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 107](#licence-text-107))
+- `LICENSE-MIT` ([text 108](#licence-text-108))
 
 ## freetype-sys 0.20.1
 
 Source: [published crate](https://crates.io/crates/freetype-sys/0.20.1); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 108](#licence-text-108))
-- `freetype2/docs/FTL.TXT` ([text 109](#licence-text-109))
+- `LICENSE` ([text 109](#licence-text-109))
+- `freetype2/docs/FTL.TXT` ([text 110](#licence-text-110))
 
 ## futures 0.3.34
 
 Source: [published crate](https://crates.io/crates/futures/0.3.34); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 110](#licence-text-110))
-- `LICENSE-MIT` ([text 111](#licence-text-111))
+- `LICENSE-APACHE` ([text 111](#licence-text-111))
+- `LICENSE-MIT` ([text 112](#licence-text-112))
 
 ## futures-channel 0.3.34
 
 Source: [published crate](https://crates.io/crates/futures-channel/0.3.34); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 110](#licence-text-110))
-- `LICENSE-MIT` ([text 111](#licence-text-111))
+- `LICENSE-APACHE` ([text 111](#licence-text-111))
+- `LICENSE-MIT` ([text 112](#licence-text-112))
 
 ## futures-core 0.3.34
 
 Source: [published crate](https://crates.io/crates/futures-core/0.3.34); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 110](#licence-text-110))
-- `LICENSE-MIT` ([text 111](#licence-text-111))
+- `LICENSE-APACHE` ([text 111](#licence-text-111))
+- `LICENSE-MIT` ([text 112](#licence-text-112))
 
 ## futures-executor 0.3.34
 
 Source: [published crate](https://crates.io/crates/futures-executor/0.3.34); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 110](#licence-text-110))
-- `LICENSE-MIT` ([text 111](#licence-text-111))
+- `LICENSE-APACHE` ([text 111](#licence-text-111))
+- `LICENSE-MIT` ([text 112](#licence-text-112))
 
 ## futures-io 0.3.34
 
 Source: [published crate](https://crates.io/crates/futures-io/0.3.34); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 110](#licence-text-110))
-- `LICENSE-MIT` ([text 111](#licence-text-111))
+- `LICENSE-APACHE` ([text 111](#licence-text-111))
+- `LICENSE-MIT` ([text 112](#licence-text-112))
 
 ## futures-lite 2.7.0
 
@@ -1084,39 +1091,39 @@ Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 Source: [published crate](https://crates.io/crates/futures-macro/0.3.34); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 110](#licence-text-110))
-- `LICENSE-MIT` ([text 111](#licence-text-111))
+- `LICENSE-APACHE` ([text 111](#licence-text-111))
+- `LICENSE-MIT` ([text 112](#licence-text-112))
 
 ## futures-sink 0.3.34
 
 Source: [published crate](https://crates.io/crates/futures-sink/0.3.34); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 110](#licence-text-110))
-- `LICENSE-MIT` ([text 111](#licence-text-111))
+- `LICENSE-APACHE` ([text 111](#licence-text-111))
+- `LICENSE-MIT` ([text 112](#licence-text-112))
 
 ## futures-task 0.3.34
 
 Source: [published crate](https://crates.io/crates/futures-task/0.3.34); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 110](#licence-text-110))
-- `LICENSE-MIT` ([text 111](#licence-text-111))
+- `LICENSE-APACHE` ([text 111](#licence-text-111))
+- `LICENSE-MIT` ([text 112](#licence-text-112))
 
 ## futures-util 0.3.34
 
 Source: [published crate](https://crates.io/crates/futures-util/0.3.34); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 110](#licence-text-110))
-- `LICENSE-MIT` ([text 111](#licence-text-111))
+- `LICENSE-APACHE` ([text 111](#licence-text-111))
+- `LICENSE-MIT` ([text 112](#licence-text-112))
 
 ## generic-array 0.14.7
 
 Source: [published crate](https://crates.io/crates/generic-array/0.14.7); targets: Linux, Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 112](#licence-text-112))
+- `LICENSE` ([text 113](#licence-text-113))
 
 ## gethostname 1.1.0
 
@@ -1130,16 +1137,16 @@ Declared licence: `Apache-2.0`. Allowed branch: `Apache-2.0`.
 Source: [published crate](https://crates.io/crates/getrandom/0.3.4); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 113](#licence-text-113))
-- `LICENSE-MIT` ([text 114](#licence-text-114))
+- `LICENSE-APACHE` ([text 114](#licence-text-114))
+- `LICENSE-MIT` ([text 115](#licence-text-115))
 
 ## getrandom 0.4.4
 
 Source: [published crate](https://crates.io/crates/getrandom/0.4.4); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 113](#licence-text-113))
-- `LICENSE-MIT` ([text 115](#licence-text-115))
+- `LICENSE-APACHE` ([text 114](#licence-text-114))
+- `LICENSE-MIT` ([text 116](#licence-text-116))
 
 ## gif 0.14.2
 
@@ -1147,7 +1154,7 @@ Source: [published crate](https://crates.io/crates/gif/0.14.2); targets: Linux, 
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 116](#licence-text-116))
+- `LICENSE-MIT` ([text 117](#licence-text-117))
 
 ## gimli 0.34.1
 
@@ -1155,7 +1162,7 @@ Source: [published crate](https://crates.io/crates/gimli/0.34.1); targets: Linux
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 117](#licence-text-117))
+- `LICENSE-MIT` ([text 118](#licence-text-118))
 
 ## glow 0.18.0
 
@@ -1164,135 +1171,135 @@ Declared licence: `MIT OR Apache-2.0 OR Zlib`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
 - `LICENSE-MIT` ([text 1](#licence-text-1))
-- `LICENSE-ZLIB` ([text 118](#licence-text-118))
+- `LICENSE-ZLIB` ([text 119](#licence-text-119))
 
 ## gpu-allocator 0.28.0
 
 Source: [published crate](https://crates.io/crates/gpu-allocator/0.28.0); targets: Linux.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 119](#licence-text-119))
-- `LICENSE-MIT` ([text 120](#licence-text-120))
+- `LICENSE-APACHE` ([text 120](#licence-text-120))
+- `LICENSE-MIT` ([text 121](#licence-text-121))
 
 ## gpui 0.3.0
 
 Source: [published crate](https://crates.io/crates/gpui/0.3.0); targets: Linux, Windows.
 Declared licence: `Apache-2.0`. Allowed branch: `Apache-2.0`.
 
-- `LICENSE-APACHE` ([text 121](#licence-text-121))
+- `LICENSE-APACHE` ([text 122](#licence-text-122))
 
 ## gpui-macros 0.3.0
 
 Source: [published crate](https://crates.io/crates/gpui-macros/0.3.0); targets: Linux, Windows.
 Declared licence: `Apache-2.0`. Allowed branch: `Apache-2.0`.
 
-- `LICENSE-APACHE` ([text 121](#licence-text-121))
+- `LICENSE-APACHE` ([text 122](#licence-text-122))
 
 ## gpui_derive_refineable 0.3.0
 
 Source: [published crate](https://crates.io/crates/gpui_derive_refineable/0.3.0); targets: Linux, Windows.
 Declared licence: `Apache-2.0`. Allowed branch: `Apache-2.0`.
 
-- `LICENSE-APACHE` ([text 121](#licence-text-121))
+- `LICENSE-APACHE` ([text 122](#licence-text-122))
 
 ## gpui_http_client 0.3.0
 
 Source: [published crate](https://crates.io/crates/gpui_http_client/0.3.0); targets: Linux, Windows.
 Declared licence: `Apache-2.0`. Allowed branch: `Apache-2.0`.
 
-- `LICENSE-APACHE` ([text 121](#licence-text-121))
+- `LICENSE-APACHE` ([text 122](#licence-text-122))
 
 ## gpui_platform 0.3.0
 
 Source: [published crate](https://crates.io/crates/gpui_platform/0.3.0); targets: Linux, Windows.
 Declared licence: `Apache-2.0`. Allowed branch: `Apache-2.0`.
 
-- `LICENSE-APACHE` ([text 121](#licence-text-121))
+- `LICENSE-APACHE` ([text 122](#licence-text-122))
 
 ## gpui_platform_linux 0.3.0
 
 Source: [published crate](https://crates.io/crates/gpui_platform_linux/0.3.0); targets: Linux.
 Declared licence: `Apache-2.0`. Allowed branch: `Apache-2.0`.
 
-- `LICENSE-APACHE` ([text 121](#licence-text-121))
+- `LICENSE-APACHE` ([text 122](#licence-text-122))
 
 ## gpui_platform_windows 0.3.0
 
 Source: [published crate](https://crates.io/crates/gpui_platform_windows/0.3.0); targets: Windows.
 Declared licence: `Apache-2.0`. Allowed branch: `Apache-2.0`.
 
-- `LICENSE-APACHE` ([text 121](#licence-text-121))
+- `LICENSE-APACHE` ([text 122](#licence-text-122))
 
 ## gpui_refineable 0.3.0
 
 Source: [published crate](https://crates.io/crates/gpui_refineable/0.3.0); targets: Linux, Windows.
 Declared licence: `Apache-2.0`. Allowed branch: `Apache-2.0`.
 
-- `LICENSE-APACHE` ([text 121](#licence-text-121))
+- `LICENSE-APACHE` ([text 122](#licence-text-122))
 
 ## gpui_renderer_d3d11 0.3.0
 
 Source: [published crate](https://crates.io/crates/gpui_renderer_d3d11/0.3.0); targets: Windows.
 Declared licence: `Apache-2.0`. Allowed branch: `Apache-2.0`.
 
-- `LICENSE-APACHE` ([text 121](#licence-text-121))
+- `LICENSE-APACHE` ([text 122](#licence-text-122))
 
 ## gpui_renderer_wgpu 0.3.0
 
 Source: [published crate](https://crates.io/crates/gpui_renderer_wgpu/0.3.0); targets: Linux.
 Declared licence: `Apache-2.0`. Allowed branch: `Apache-2.0`.
 
-- `LICENSE-APACHE` ([text 121](#licence-text-121))
+- `LICENSE-APACHE` ([text 122](#licence-text-122))
 
 ## gpui_scheduler 0.3.0
 
 Source: [published crate](https://crates.io/crates/gpui_scheduler/0.3.0); targets: Linux, Windows.
 Declared licence: `Apache-2.0`. Allowed branch: `Apache-2.0`.
 
-- `LICENSE-APACHE` ([text 121](#licence-text-121))
+- `LICENSE-APACHE` ([text 122](#licence-text-122))
 
 ## gpui_shared_string 0.3.0
 
 Source: [published crate](https://crates.io/crates/gpui_shared_string/0.3.0); targets: Linux, Windows.
 Declared licence: `Apache-2.0`. Allowed branch: `Apache-2.0`.
 
-- `LICENSE-APACHE` ([text 121](#licence-text-121))
+- `LICENSE-APACHE` ([text 122](#licence-text-122))
 
 ## gpui_sum_tree 0.3.0
 
 Source: [published crate](https://crates.io/crates/gpui_sum_tree/0.3.0); targets: Linux, Windows.
 Declared licence: `Apache-2.0`. Allowed branch: `Apache-2.0`.
 
-- `LICENSE-APACHE` ([text 121](#licence-text-121))
+- `LICENSE-APACHE` ([text 122](#licence-text-122))
 
 ## gpui_util 0.3.0
 
 Source: [published crate](https://crates.io/crates/gpui_util/0.3.0); targets: Linux, Windows.
 Declared licence: `Apache-2.0`. Allowed branch: `Apache-2.0`.
 
-- `LICENSE-APACHE` ([text 121](#licence-text-121))
+- `LICENSE-APACHE` ([text 122](#licence-text-122))
 
 ## half 2.7.1
 
 Source: [published crate](https://crates.io/crates/half/2.7.1); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 92](#licence-text-92))
-- `LICENSE-MIT` ([text 122](#licence-text-122))
+- `LICENSE-APACHE` ([text 93](#licence-text-93))
+- `LICENSE-MIT` ([text 123](#licence-text-123))
 
 ## harfrust 0.12.0
 
 Source: [published crate](https://crates.io/crates/harfrust/0.12.0); targets: Linux, Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 123](#licence-text-123))
+- `LICENSE` ([text 124](#licence-text-124))
 
 ## harfrust 0.5.2
 
 Source: [published crate](https://crates.io/crates/harfrust/0.5.2); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `https://raw.githubusercontent.com/harfbuzz/harfrust/efdae3142ab76a2f1524d72cff9e3dfdc5afd7ca/LICENSE` ([text 123](#licence-text-123))
+- `https://raw.githubusercontent.com/harfbuzz/harfrust/efdae3142ab76a2f1524d72cff9e3dfdc5afd7ca/LICENSE` ([text 124](#licence-text-124))
 
 ## hash32 0.3.1
 
@@ -1300,7 +1307,7 @@ Source: [published crate](https://crates.io/crates/hash32/0.3.1); targets: Linux
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 124](#licence-text-124))
+- `LICENSE-MIT` ([text 125](#licence-text-125))
 
 ## hashbrown 0.14.5
 
@@ -1332,7 +1339,7 @@ Source: [published crate](https://crates.io/crates/heapless/0.9.4); targets: Lin
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 125](#licence-text-125))
+- `LICENSE-MIT` ([text 126](#licence-text-126))
 
 ## heck 0.5.0
 
@@ -1340,7 +1347,7 @@ Source: [published crate](https://crates.io/crates/heck/0.5.0); targets: Linux, 
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 117](#licence-text-117))
+- `LICENSE-MIT` ([text 118](#licence-text-118))
 
 ## hex 0.4.3
 
@@ -1348,7 +1355,7 @@ Source: [published crate](https://crates.io/crates/hex/0.4.3); targets: Linux.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 31](#licence-text-31))
-- `LICENSE-MIT` ([text 126](#licence-text-126))
+- `LICENSE-MIT` ([text 127](#licence-text-127))
 
 ## hkdf 0.13.0
 
@@ -1356,7 +1363,7 @@ Source: [published crate](https://crates.io/crates/hkdf/0.13.0); targets: Linux.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 6](#licence-text-6))
-- `LICENSE-MIT` ([text 127](#licence-text-127))
+- `LICENSE-MIT` ([text 128](#licence-text-128))
 
 ## hmac 0.13.0
 
@@ -1371,15 +1378,15 @@ Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 Source: [published crate](https://crates.io/crates/http/1.6.0); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 128](#licence-text-128))
-- `LICENSE-MIT` ([text 129](#licence-text-129))
+- `LICENSE-APACHE` ([text 129](#licence-text-129))
+- `LICENSE-MIT` ([text 130](#licence-text-130))
 
 ## http-body 1.1.0
 
 Source: [published crate](https://crates.io/crates/http-body/1.1.0); targets: Linux, Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 130](#licence-text-130))
+- `LICENSE` ([text 131](#licence-text-131))
 
 ## httparse 1.10.1
 
@@ -1387,7 +1394,7 @@ Source: [published crate](https://crates.io/crates/httparse/1.10.1); targets: Li
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 131](#licence-text-131))
+- `LICENSE-MIT` ([text 132](#licence-text-132))
 
 ## hybrid-array 0.4.16
 
@@ -1402,91 +1409,91 @@ Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 Source: [published crate](https://crates.io/crates/icu_casemap/2.4.0); targets: Linux, Windows.
 Declared licence: `Unicode-3.0`. Allowed branch: `Unicode-3.0`.
 
-- `LICENSE` ([text 132](#licence-text-132))
+- `LICENSE` ([text 133](#licence-text-133))
 
 ## icu_casemap_data 2.4.0
 
 Source: [published crate](https://crates.io/crates/icu_casemap_data/2.4.0); targets: Linux, Windows.
 Declared licence: `Unicode-3.0`. Allowed branch: `Unicode-3.0`.
 
-- `LICENSE` ([text 132](#licence-text-132))
+- `LICENSE` ([text 133](#licence-text-133))
 
 ## icu_collections 2.4.0
 
 Source: [published crate](https://crates.io/crates/icu_collections/2.4.0); targets: Linux, Windows.
 Declared licence: `Unicode-3.0`. Allowed branch: `Unicode-3.0`.
 
-- `LICENSE` ([text 132](#licence-text-132))
+- `LICENSE` ([text 133](#licence-text-133))
 
 ## icu_locale_core 2.4.0
 
 Source: [published crate](https://crates.io/crates/icu_locale_core/2.4.0); targets: Linux, Windows.
 Declared licence: `Unicode-3.0`. Allowed branch: `Unicode-3.0`.
 
-- `LICENSE` ([text 132](#licence-text-132))
+- `LICENSE` ([text 133](#licence-text-133))
 
 ## icu_locale_fallback 2.4.0
 
 Source: [published crate](https://crates.io/crates/icu_locale_fallback/2.4.0); targets: Linux, Windows.
 Declared licence: `Unicode-3.0`. Allowed branch: `Unicode-3.0`.
 
-- `LICENSE` ([text 132](#licence-text-132))
+- `LICENSE` ([text 133](#licence-text-133))
 
 ## icu_locale_fallback_data 2.4.0
 
 Source: [published crate](https://crates.io/crates/icu_locale_fallback_data/2.4.0); targets: Linux, Windows.
 Declared licence: `Unicode-3.0`. Allowed branch: `Unicode-3.0`.
 
-- `LICENSE` ([text 132](#licence-text-132))
+- `LICENSE` ([text 133](#licence-text-133))
 
 ## icu_normalizer 2.4.0
 
 Source: [published crate](https://crates.io/crates/icu_normalizer/2.4.0); targets: Linux, Windows.
 Declared licence: `Unicode-3.0`. Allowed branch: `Unicode-3.0`.
 
-- `LICENSE` ([text 132](#licence-text-132))
+- `LICENSE` ([text 133](#licence-text-133))
 
 ## icu_normalizer_data 2.4.0
 
 Source: [published crate](https://crates.io/crates/icu_normalizer_data/2.4.0); targets: Linux, Windows.
 Declared licence: `Unicode-3.0`. Allowed branch: `Unicode-3.0`.
 
-- `LICENSE` ([text 132](#licence-text-132))
+- `LICENSE` ([text 133](#licence-text-133))
 
 ## icu_properties 2.4.0
 
 Source: [published crate](https://crates.io/crates/icu_properties/2.4.0); targets: Linux, Windows.
 Declared licence: `Unicode-3.0`. Allowed branch: `Unicode-3.0`.
 
-- `LICENSE` ([text 132](#licence-text-132))
+- `LICENSE` ([text 133](#licence-text-133))
 
 ## icu_properties_data 2.4.0
 
 Source: [published crate](https://crates.io/crates/icu_properties_data/2.4.0); targets: Linux, Windows.
 Declared licence: `Unicode-3.0`. Allowed branch: `Unicode-3.0`.
 
-- `LICENSE` ([text 132](#licence-text-132))
+- `LICENSE` ([text 133](#licence-text-133))
 
 ## icu_provider 2.4.0
 
 Source: [published crate](https://crates.io/crates/icu_provider/2.4.0); targets: Linux, Windows.
 Declared licence: `Unicode-3.0`. Allowed branch: `Unicode-3.0`.
 
-- `LICENSE` ([text 132](#licence-text-132))
+- `LICENSE` ([text 133](#licence-text-133))
 
 ## icu_segmenter 2.4.0
 
 Source: [published crate](https://crates.io/crates/icu_segmenter/2.4.0); targets: Linux, Windows.
 Declared licence: `Unicode-3.0`. Allowed branch: `Unicode-3.0`.
 
-- `LICENSE` ([text 132](#licence-text-132))
+- `LICENSE` ([text 133](#licence-text-133))
 
 ## icu_segmenter_data 2.4.0
 
 Source: [published crate](https://crates.io/crates/icu_segmenter_data/2.4.0); targets: Linux, Windows.
 Declared licence: `Unicode-3.0`. Allowed branch: `Unicode-3.0`.
 
-- `LICENSE` ([text 132](#licence-text-132))
+- `LICENSE` ([text 133](#licence-text-133))
 
 ## idna 1.1.0
 
@@ -1502,30 +1509,30 @@ Source: [published crate](https://crates.io/crates/idna_adapter/1.2.2); targets:
 Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 133](#licence-text-133))
+- `LICENSE-MIT` ([text 134](#licence-text-134))
 
 ## image 0.25.10
 
 Source: [published crate](https://crates.io/crates/image/0.25.10); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 92](#licence-text-92))
-- `LICENSE-MIT` ([text 93](#licence-text-93))
+- `LICENSE-APACHE` ([text 93](#licence-text-93))
+- `LICENSE-MIT` ([text 94](#licence-text-94))
 
 ## image-webp 0.2.5
 
 Source: [published crate](https://crates.io/crates/image-webp/0.2.5); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 92](#licence-text-92))
-- `LICENSE-MIT` ([text 93](#licence-text-93))
+- `LICENSE-APACHE` ([text 93](#licence-text-93))
+- `LICENSE-MIT` ([text 94](#licence-text-94))
 
 ## imagesize 0.15.0
 
 Source: [published crate](https://crates.io/crates/imagesize/0.15.0); targets: Linux, Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 134](#licence-text-134))
+- `LICENSE` ([text 135](#licence-text-135))
 
 ## indexmap 2.15.0
 
@@ -1533,7 +1540,7 @@ Source: [published crate](https://crates.io/crates/indexmap/2.15.0); targets: Li
 Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 135](#licence-text-135))
+- `LICENSE-MIT` ([text 136](#licence-text-136))
 
 ## inout 0.2.6
 
@@ -1541,7 +1548,7 @@ Source: [published crate](https://crates.io/crates/inout/0.2.6); targets: Linux.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 6](#licence-text-6))
-- `LICENSE-MIT` ([text 136](#licence-text-136))
+- `LICENSE-MIT` ([text 137](#licence-text-137))
 
 ## inventory 0.3.27
 
@@ -1556,14 +1563,14 @@ Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 Source: [published crate](https://crates.io/crates/is-docker/0.2.0); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 137](#licence-text-137))
+- `LICENSE` ([text 138](#licence-text-138))
 
 ## is-wsl 0.4.0
 
 Source: [published crate](https://crates.io/crates/is-wsl/0.4.0); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 137](#licence-text-137))
+- `LICENSE` ([text 138](#licence-text-138))
 
 ## itertools 0.14.0
 
@@ -1571,7 +1578,7 @@ Source: [published crate](https://crates.io/crates/itertools/0.14.0); targets: L
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 75](#licence-text-75))
+- `LICENSE-MIT` ([text 76](#licence-text-76))
 
 ## itoa 1.0.19
 
@@ -1639,7 +1646,7 @@ Source: [published crate](https://crates.io/crates/kurbo/0.13.2); targets: Linux
 Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 
 - `LICENSE-APACHE` ([text 15](#licence-text-15))
-- `LICENSE-MIT` ([text 138](#licence-text-138))
+- `LICENSE-MIT` ([text 139](#licence-text-139))
 
 ## lazy_static 1.5.1
 
@@ -1654,7 +1661,7 @@ Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 Source: [published crate](https://crates.io/crates/lebe/0.5.3); targets: Linux, Windows.
 Declared licence: `BSD-3-Clause`. Allowed branch: `BSD-3-Clause`.
 
-- `LICENSE-BSD-3-Clause` ([text 139](#licence-text-139))
+- `LICENSE-BSD-3-Clause` ([text 140](#licence-text-140))
 
 ## libc 0.2.192
 
@@ -1662,38 +1669,38 @@ Source: [published crate](https://crates.io/crates/libc/0.2.192); targets: Linux
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 12](#licence-text-12))
-- `LICENSE-MIT` ([text 140](#licence-text-140))
+- `LICENSE-MIT` ([text 141](#licence-text-141))
 
 ## libloading 0.8.9
 
 Source: [published crate](https://crates.io/crates/libloading/0.8.9); targets: Linux.
 Declared licence: `ISC`. Allowed branch: `ISC`.
 
-- `LICENSE` ([text 141](#licence-text-141))
+- `LICENSE` ([text 142](#licence-text-142))
 
 ## libm 0.2.16
 
 Source: [published crate](https://crates.io/crates/libm/0.2.16); targets: Linux, Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE.txt` ([text 142](#licence-text-142))
+- `LICENSE.txt` ([text 143](#licence-text-143))
 
 ## linebender_resource_handle 0.1.1
 
 Source: [published crate](https://crates.io/crates/linebender_resource_handle/0.1.1); targets: Linux.
 Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 
-- `LICENSE-APACHE` ([text 92](#licence-text-92))
-- `LICENSE-MIT` ([text 122](#licence-text-122))
+- `LICENSE-APACHE` ([text 93](#licence-text-93))
+- `LICENSE-MIT` ([text 123](#licence-text-123))
 
 ## linux-raw-sys 0.12.1
 
 Source: [published crate](https://crates.io/crates/linux-raw-sys/0.12.1); targets: Linux.
 Declared licence: `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 
-- `COPYRIGHT` ([text 143](#licence-text-143))
+- `COPYRIGHT` ([text 144](#licence-text-144))
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-Apache-2.0_WITH_LLVM-exception` ([text 144](#licence-text-144))
+- `LICENSE-Apache-2.0_WITH_LLVM-exception` ([text 145](#licence-text-145))
 - `LICENSE-MIT` ([text 1](#licence-text-1))
 
 ## litemap 0.8.3
@@ -1701,7 +1708,7 @@ Declared licence: `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT`. Allowed
 Source: [published crate](https://crates.io/crates/litemap/0.8.3); targets: Linux, Windows.
 Declared licence: `Unicode-3.0`. Allowed branch: `Unicode-3.0`.
 
-- `LICENSE` ([text 132](#licence-text-132))
+- `LICENSE` ([text 133](#licence-text-133))
 
 ## litrs 1.1.0
 
@@ -1709,7 +1716,7 @@ Source: [published crate](https://crates.io/crates/litrs/1.1.0); targets: Linux.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 12](#licence-text-12))
-- `LICENSE-MIT` ([text 145](#licence-text-145))
+- `LICENSE-MIT` ([text 146](#licence-text-146))
 
 ## lock_api 0.4.14
 
@@ -1717,7 +1724,7 @@ Source: [published crate](https://crates.io/crates/lock_api/0.4.14); targets: Li
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 146](#licence-text-146))
+- `LICENSE-MIT` ([text 147](#licence-text-147))
 
 ## log 0.4.35
 
@@ -1732,32 +1739,32 @@ Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 Source: [published crate](https://crates.io/crates/lyon_geom/1.0.20); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `https://raw.githubusercontent.com/nical/lyon/db98d26a1a90076a7a894262dcb51117eef643c8/LICENSE-MIT` ([text 147](#licence-text-147))
+- `https://raw.githubusercontent.com/nical/lyon/db98d26a1a90076a7a894262dcb51117eef643c8/LICENSE-MIT` ([text 148](#licence-text-148))
 
 ## lyon_path 1.0.19
 
 Source: [published crate](https://crates.io/crates/lyon_path/1.0.19); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `https://raw.githubusercontent.com/nical/lyon/56219c95c658d4f39de7b190d98e57d5773ba241/LICENSE-MIT` ([text 147](#licence-text-147))
+- `https://raw.githubusercontent.com/nical/lyon/56219c95c658d4f39de7b190d98e57d5773ba241/LICENSE-MIT` ([text 148](#licence-text-148))
 
 ## macro_rules_attribute 0.2.3
 
 Source: [published crate](https://crates.io/crates/macro_rules_attribute/0.2.3); targets: Linux.
 Declared licence: `Apache-2.0 OR MIT OR Zlib`. Allowed branch: `Apache-2.0`.
 
-- `LICENSE-APACHE` ([text 148](#licence-text-148))
-- `LICENSE-MIT` ([text 149](#licence-text-149))
-- `LICENSE-ZLIB` ([text 150](#licence-text-150))
+- `LICENSE-APACHE` ([text 149](#licence-text-149))
+- `LICENSE-MIT` ([text 150](#licence-text-150))
+- `LICENSE-ZLIB` ([text 151](#licence-text-151))
 
 ## macro_rules_attribute-proc_macro 0.2.3
 
 Source: [published crate](https://crates.io/crates/macro_rules_attribute-proc_macro/0.2.3); targets: Linux.
 Declared licence: `Apache-2.0 OR MIT OR Zlib`. Allowed branch: `Apache-2.0`.
 
-- `LICENSE-APACHE` ([text 148](#licence-text-148))
-- `LICENSE-MIT` ([text 149](#licence-text-149))
-- `LICENSE-ZLIB` ([text 150](#licence-text-150))
+- `LICENSE-APACHE` ([text 149](#licence-text-149))
+- `LICENSE-MIT` ([text 150](#licence-text-150))
+- `LICENSE-ZLIB` ([text 151](#licence-text-151))
 
 ## md-5 0.11.0
 
@@ -1765,7 +1772,7 @@ Source: [published crate](https://crates.io/crates/md-5/0.11.0); targets: Linux.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 6](#licence-text-6))
-- `LICENSE-MIT` ([text 151](#licence-text-151))
+- `LICENSE-MIT` ([text 152](#licence-text-152))
 
 ## memchr 2.8.4
 
@@ -1781,36 +1788,43 @@ Declared licence: `Unlicense OR MIT`. Allowed branch: `MIT`.
 Source: [published crate](https://crates.io/crates/memmap2/0.9.12); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 152](#licence-text-152))
-- `LICENSE-MIT` ([text 153](#licence-text-153))
+- `LICENSE-APACHE` ([text 153](#licence-text-153))
+- `LICENSE-MIT` ([text 154](#licence-text-154))
+
+## minisign-verify 0.3.2
+
+Source: [published crate](https://crates.io/crates/minisign-verify/0.3.2); targets: Linux, Windows.
+Declared licence: `MIT`. Allowed branch: `MIT`.
+
+- `LICENSE` ([text 155](#licence-text-155))
 
 ## miniz_oxide 0.8.9
 
 Source: [published crate](https://crates.io/crates/miniz_oxide/0.8.9); targets: Linux, Windows.
 Declared licence: `MIT OR Zlib OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 154](#licence-text-154))
-- `LICENSE-APACHE.md` ([text 92](#licence-text-92))
-- `LICENSE-MIT.md` ([text 155](#licence-text-155))
-- `LICENSE-ZLIB.md` ([text 156](#licence-text-156))
+- `LICENSE` ([text 156](#licence-text-156))
+- `LICENSE-APACHE.md` ([text 93](#licence-text-93))
+- `LICENSE-MIT.md` ([text 157](#licence-text-157))
+- `LICENSE-ZLIB.md` ([text 158](#licence-text-158))
 
 ## miniz_oxide 0.9.1
 
 Source: [published crate](https://crates.io/crates/miniz_oxide/0.9.1); targets: Linux, Windows.
 Declared licence: `MIT OR Zlib OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 154](#licence-text-154))
-- `LICENSE-APACHE.md` ([text 92](#licence-text-92))
-- `LICENSE-MIT.md` ([text 155](#licence-text-155))
-- `LICENSE-ZLIB.md` ([text 156](#licence-text-156))
+- `LICENSE` ([text 156](#licence-text-156))
+- `LICENSE-APACHE.md` ([text 93](#licence-text-93))
+- `LICENSE-MIT.md` ([text 157](#licence-text-157))
+- `LICENSE-ZLIB.md` ([text 158](#licence-text-158))
 
 ## moxcms 0.8.2
 
 Source: [published crate](https://crates.io/crates/moxcms/0.8.2); targets: Linux, Windows.
 Declared licence: `BSD-3-Clause OR Apache-2.0`. Allowed branch: `BSD-3-Clause`.
 
-- `LICENSE-APACHE.md` ([text 157](#licence-text-157))
-- `LICENSE.md` ([text 158](#licence-text-158))
+- `LICENSE-APACHE.md` ([text 159](#licence-text-159))
+- `LICENSE.md` ([text 160](#licence-text-160))
 
 ## multiversion 0.8.1
 
@@ -1818,7 +1832,7 @@ Source: [published crate](https://crates.io/crates/multiversion/0.8.1); targets:
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 15](#licence-text-15))
-- `LICENSE-MIT` ([text 159](#licence-text-159))
+- `LICENSE-MIT` ([text 161](#licence-text-161))
 
 ## multiversion-macros 0.8.1
 
@@ -1826,32 +1840,32 @@ Source: [published crate](https://crates.io/crates/multiversion-macros/0.8.1); t
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 15](#licence-text-15))
-- `LICENSE-MIT` ([text 159](#licence-text-159))
+- `LICENSE-MIT` ([text 161](#licence-text-161))
 
 ## multiversion_no_op 1.0.0
 
 Source: [published crate](https://crates.io/crates/multiversion_no_op/1.0.0); targets: Linux.
 Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 
-- `COPYRIGHT` ([text 160](#licence-text-160))
+- `COPYRIGHT` ([text 162](#licence-text-162))
 - `LICENSE-APACHE` ([text 15](#licence-text-15))
-- `LICENSE-MIT` ([text 78](#licence-text-78))
+- `LICENSE-MIT` ([text 79](#licence-text-79))
 
 ## naga 31.0.1
 
 Source: [published crate](https://crates.io/crates/naga/31.0.1); targets: Linux.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE.APACHE` ([text 92](#licence-text-92))
-- `LICENSE.MIT` ([text 161](#licence-text-161))
+- `LICENSE.APACHE` ([text 93](#licence-text-93))
+- `LICENSE.MIT` ([text 163](#licence-text-163))
 
 ## naga-types 31.0.1
 
 Source: [published crate](https://crates.io/crates/naga-types/31.0.1); targets: Linux.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE.APACHE` ([text 92](#licence-text-92))
-- `LICENSE.MIT` ([text 161](#licence-text-161))
+- `LICENSE.APACHE` ([text 93](#licence-text-93))
+- `LICENSE.MIT` ([text 163](#licence-text-163))
 
 ## native-tls 0.2.18
 
@@ -1859,7 +1873,7 @@ Source: [published crate](https://crates.io/crates/native-tls/0.2.18); targets: 
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 31](#licence-text-31))
-- `LICENSE-MIT` ([text 162](#licence-text-162))
+- `LICENSE-MIT` ([text 164](#licence-text-164))
 
 ## notify-rust 4.19.1
 
@@ -1867,7 +1881,7 @@ Source: [published crate](https://crates.io/crates/notify-rust/4.19.1); targets:
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-Apache` ([text 31](#licence-text-31))
-- `LICENSE-MIT` ([text 163](#licence-text-163))
+- `LICENSE-MIT` ([text 165](#licence-text-165))
 
 ## num 0.4.3
 
@@ -1939,7 +1953,7 @@ Source: [published crate](https://crates.io/crates/num_cpus/1.17.0); targets: Li
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 131](#licence-text-131))
+- `LICENSE-MIT` ([text 132](#licence-text-132))
 
 ## object 0.40.0
 
@@ -1947,7 +1961,7 @@ Source: [published crate](https://crates.io/crates/object/0.40.0); targets: Linu
 Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 164](#licence-text-164))
+- `LICENSE-MIT` ([text 166](#licence-text-166))
 
 ## once_cell 1.21.4
 
@@ -1962,21 +1976,21 @@ Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 Source: [published crate](https://crates.io/crates/oo7/0.7.3); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 165](#licence-text-165))
+- `LICENSE` ([text 167](#licence-text-167))
 
 ## open 5.4.5
 
 Source: [published crate](https://crates.io/crates/open/5.4.5); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE.md` ([text 166](#licence-text-166))
+- `LICENSE.md` ([text 168](#licence-text-168))
 
 ## openssl 0.10.83
 
 Source: [published crate](https://crates.io/crates/openssl/0.10.83); targets: Linux.
 Declared licence: `Apache-2.0`. Allowed branch: `Apache-2.0`.
 
-- `LICENSE` ([text 167](#licence-text-167))
+- `LICENSE` ([text 169](#licence-text-169))
 - `LICENSE-APACHE` ([text 31](#licence-text-31))
 
 ## openssl-macros 0.1.2
@@ -1985,7 +1999,7 @@ Source: [published crate](https://crates.io/crates/openssl-macros/0.1.2); target
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 31](#licence-text-31))
-- `LICENSE-MIT` ([text 168](#licence-text-168))
+- `LICENSE-MIT` ([text 170](#licence-text-170))
 
 ## openssl-probe 0.2.2
 
@@ -2007,14 +2021,14 @@ Declared licence: `MIT`. Allowed branch: `MIT`.
 Source: [published crate](https://crates.io/crates/option-ext/0.2.0); targets: Linux.
 Declared licence: `MPL-2.0`. Allowed branch: `MPL-2.0`.
 
-- `LICENSE.txt` ([text 169](#licence-text-169))
+- `LICENSE.txt` ([text 171](#licence-text-171))
 
 ## ordered-float 5.5.1
 
 Source: [published crate](https://crates.io/crates/ordered-float/5.5.1); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE-MIT` ([text 170](#licence-text-170))
+- `LICENSE-MIT` ([text 172](#licence-text-172))
 
 ## ordered-stream 0.2.1
 
@@ -2031,7 +2045,7 @@ Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
 - `LICENSE-MIT` ([text 1](#licence-text-1))
-- `LICENSE-THIRD-PARTY` ([text 171](#licence-text-171))
+- `LICENSE-THIRD-PARTY` ([text 173](#licence-text-173))
 
 ## parking_lot 0.12.5
 
@@ -2039,7 +2053,7 @@ Source: [published crate](https://crates.io/crates/parking_lot/0.12.5); targets:
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 146](#licence-text-146))
+- `LICENSE-MIT` ([text 147](#licence-text-147))
 
 ## parking_lot_core 0.9.12
 
@@ -2047,7 +2061,7 @@ Source: [published crate](https://crates.io/crates/parking_lot_core/0.9.12); tar
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 146](#licence-text-146))
+- `LICENSE-MIT` ([text 147](#licence-text-147))
 
 ## pastey 0.2.3
 
@@ -2062,14 +2076,14 @@ Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 Source: [published crate](https://crates.io/crates/pathfinder_geometry/0.5.1); targets: Linux.
 Declared licence: `MIT/Apache-2.0`. Allowed branch: `MIT`.
 
-- `https://raw.githubusercontent.com/servo/pathfinder/c1baff34ca00e0fa77d9f5ca015dbbdc0b5268c0/LICENSE-MIT` ([text 172](#licence-text-172))
+- `https://raw.githubusercontent.com/servo/pathfinder/c1baff34ca00e0fa77d9f5ca015dbbdc0b5268c0/LICENSE-MIT` ([text 174](#licence-text-174))
 
 ## pathfinder_simd 0.5.7
 
 Source: [published crate](https://crates.io/crates/pathfinder_simd/0.5.7); targets: Linux.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `https://raw.githubusercontent.com/servo/pathfinder/c1baff34ca00e0fa77d9f5ca015dbbdc0b5268c0/LICENSE-MIT` ([text 173](#licence-text-173))
+- `https://raw.githubusercontent.com/servo/pathfinder/c1baff34ca00e0fa77d9f5ca015dbbdc0b5268c0/LICENSE-MIT` ([text 175](#licence-text-175))
 
 ## pbkdf2 0.13.0
 
@@ -2077,7 +2091,7 @@ Source: [published crate](https://crates.io/crates/pbkdf2/0.13.0); targets: Linu
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 6](#licence-text-6))
-- `LICENSE-MIT` ([text 174](#licence-text-174))
+- `LICENSE-MIT` ([text 176](#licence-text-176))
 
 ## pem-rfc7468 1.0.0
 
@@ -2085,7 +2099,7 @@ Source: [published crate](https://crates.io/crates/pem-rfc7468/1.0.0); targets: 
 Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 
 - `LICENSE-APACHE` ([text 6](#licence-text-6))
-- `LICENSE-MIT` ([text 175](#licence-text-175))
+- `LICENSE-MIT` ([text 177](#licence-text-177))
 
 ## percent-encoding 2.3.2
 
@@ -2100,42 +2114,42 @@ Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 Source: [published crate](https://crates.io/crates/phf/0.13.1); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 176](#licence-text-176))
+- `LICENSE` ([text 178](#licence-text-178))
 
 ## phf_generator 0.13.1
 
 Source: [published crate](https://crates.io/crates/phf_generator/0.13.1); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 176](#licence-text-176))
+- `LICENSE` ([text 178](#licence-text-178))
 
 ## phf_macros 0.13.1
 
 Source: [published crate](https://crates.io/crates/phf_macros/0.13.1); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 176](#licence-text-176))
+- `LICENSE` ([text 178](#licence-text-178))
 
 ## phf_shared 0.13.1
 
 Source: [published crate](https://crates.io/crates/phf_shared/0.13.1); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 176](#licence-text-176))
+- `LICENSE` ([text 178](#licence-text-178))
 
 ## pico-args 0.5.0
 
 Source: [published crate](https://crates.io/crates/pico-args/0.5.0); targets: Linux, Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 177](#licence-text-177))
+- `LICENSE` ([text 179](#licence-text-179))
 
 ## pin-project 1.2.0
 
 Source: [published crate](https://crates.io/crates/pin-project/1.2.0); targets: Linux, Windows.
 Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 
-- `LICENSE-APACHE` ([text 92](#licence-text-92))
+- `LICENSE-APACHE` ([text 93](#licence-text-93))
 - `LICENSE-MIT` ([text 1](#licence-text-1))
 
 ## pin-project-internal 1.2.0
@@ -2143,7 +2157,7 @@ Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 Source: [published crate](https://crates.io/crates/pin-project-internal/1.2.0); targets: Linux, Windows.
 Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 
-- `LICENSE-APACHE` ([text 92](#licence-text-92))
+- `LICENSE-APACHE` ([text 93](#licence-text-93))
 - `LICENSE-MIT` ([text 1](#licence-text-1))
 
 ## pin-project-lite 0.2.19
@@ -2151,7 +2165,7 @@ Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 Source: [published crate](https://crates.io/crates/pin-project-lite/0.2.19); targets: Linux, Windows.
 Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 
-- `LICENSE-APACHE` ([text 92](#licence-text-92))
+- `LICENSE-APACHE` ([text 93](#licence-text-93))
 - `LICENSE-MIT` ([text 1](#licence-text-1))
 
 ## piper 0.2.5
@@ -2176,7 +2190,7 @@ Source: [published crate](https://crates.io/crates/png/0.18.1); targets: Linux, 
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 178](#licence-text-178))
+- `LICENSE-MIT` ([text 180](#licence-text-180))
 
 ## polling 3.12.0
 
@@ -2192,7 +2206,7 @@ Source: [published crate](https://crates.io/crates/pollster/0.4.0); targets: Lin
 Declared licence: `Apache-2.0/MIT`. Allowed branch: `Apache-2.0`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 179](#licence-text-179))
+- `LICENSE-MIT` ([text 181](#licence-text-181))
 
 ## polycool 0.4.0
 
@@ -2200,22 +2214,22 @@ Source: [published crate](https://crates.io/crates/polycool/0.4.0); targets: Lin
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 15](#licence-text-15))
-- `LICENSE-MIT` ([text 138](#licence-text-138))
+- `LICENSE-MIT` ([text 139](#licence-text-139))
 
 ## potential_utf 0.1.6
 
 Source: [published crate](https://crates.io/crates/potential_utf/0.1.6); targets: Linux, Windows.
 Declared licence: `Unicode-3.0`. Allowed branch: `Unicode-3.0`.
 
-- `LICENSE` ([text 132](#licence-text-132))
+- `LICENSE` ([text 133](#licence-text-133))
 
 ## ppv-lite86 0.2.21
 
 Source: [published crate](https://crates.io/crates/ppv-lite86/0.2.21); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 180](#licence-text-180))
-- `LICENSE-MIT` ([text 181](#licence-text-181))
+- `LICENSE-APACHE` ([text 182](#licence-text-182))
+- `LICENSE-MIT` ([text 183](#licence-text-183))
 
 ## presser 0.3.1
 
@@ -2223,7 +2237,7 @@ Source: [published crate](https://crates.io/crates/presser/0.3.1); targets: Linu
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 29](#licence-text-29))
-- `LICENSE-MIT` ([text 182](#licence-text-182))
+- `LICENSE-MIT` ([text 184](#licence-text-184))
 
 ## proc-macro-crate 3.5.0
 
@@ -2246,22 +2260,22 @@ Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 Source: [published crate](https://crates.io/crates/profiling/1.0.18); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `https://raw.githubusercontent.com/aclysma/profiling/8271551172eb6fa4cba47369aedd93790c623df9/LICENSE-MIT` ([text 183](#licence-text-183))
+- `https://raw.githubusercontent.com/aclysma/profiling/8271551172eb6fa4cba47369aedd93790c623df9/LICENSE-MIT` ([text 185](#licence-text-185))
 
 ## profiling-procmacros 1.0.18
 
 Source: [published crate](https://crates.io/crates/profiling-procmacros/1.0.18); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `https://raw.githubusercontent.com/aclysma/profiling/8271551172eb6fa4cba47369aedd93790c623df9/LICENSE-MIT` ([text 183](#licence-text-183))
+- `https://raw.githubusercontent.com/aclysma/profiling/8271551172eb6fa4cba47369aedd93790c623df9/LICENSE-MIT` ([text 185](#licence-text-185))
 
 ## pxfm 0.2.3
 
 Source: [published crate](https://crates.io/crates/pxfm/0.2.3); targets: Linux, Windows.
 Declared licence: `BSD-3-Clause OR Apache-2.0`. Allowed branch: `BSD-3-Clause`.
 
-- `LICENSE-APACHE.md` ([text 157](#licence-text-157))
-- `LICENSE.md` ([text 158](#licence-text-158))
+- `LICENSE-APACHE.md` ([text 159](#licence-text-159))
+- `LICENSE.md` ([text 160](#licence-text-160))
 
 ## qoi 0.4.1
 
@@ -2269,7 +2283,7 @@ Source: [published crate](https://crates.io/crates/qoi/0.4.1); targets: Linux, W
 Declared licence: `MIT/Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 29](#licence-text-29))
-- `LICENSE-MIT` ([text 184](#licence-text-184))
+- `LICENSE-MIT` ([text 186](#licence-text-186))
 
 ## quick-error 2.0.1
 
@@ -2277,14 +2291,14 @@ Source: [published crate](https://crates.io/crates/quick-error/2.0.1); targets: 
 Declared licence: `MIT/Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 31](#licence-text-31))
-- `LICENSE-MIT` ([text 185](#licence-text-185))
+- `LICENSE-MIT` ([text 187](#licence-text-187))
 
 ## quick-xml 0.41.0
 
 Source: [published crate](https://crates.io/crates/quick-xml/0.41.0); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE-MIT.md` ([text 186](#licence-text-186))
+- `LICENSE-MIT.md` ([text 188](#licence-text-188))
 
 ## quote 1.0.47
 
@@ -2299,44 +2313,44 @@ Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 Source: [published crate](https://crates.io/crates/rand/0.9.5); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `COPYRIGHT` ([text 187](#licence-text-187))
-- `LICENSE-APACHE` ([text 188](#licence-text-188))
-- `LICENSE-MIT` ([text 189](#licence-text-189))
+- `COPYRIGHT` ([text 189](#licence-text-189))
+- `LICENSE-APACHE` ([text 190](#licence-text-190))
+- `LICENSE-MIT` ([text 191](#licence-text-191))
 
 ## rand_chacha 0.9.0
 
 Source: [published crate](https://crates.io/crates/rand_chacha/0.9.0); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `COPYRIGHT` ([text 187](#licence-text-187))
-- `LICENSE-APACHE` ([text 188](#licence-text-188))
-- `LICENSE-MIT` ([text 189](#licence-text-189))
+- `COPYRIGHT` ([text 189](#licence-text-189))
+- `LICENSE-APACHE` ([text 190](#licence-text-190))
+- `LICENSE-MIT` ([text 191](#licence-text-191))
 
 ## rand_core 0.9.5
 
 Source: [published crate](https://crates.io/crates/rand_core/0.9.5); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `COPYRIGHT` ([text 187](#licence-text-187))
-- `LICENSE-APACHE` ([text 190](#licence-text-190))
-- `LICENSE-MIT` ([text 189](#licence-text-189))
+- `COPYRIGHT` ([text 189](#licence-text-189))
+- `LICENSE-APACHE` ([text 192](#licence-text-192))
+- `LICENSE-MIT` ([text 191](#licence-text-191))
 
 ## rangemap 1.10.0
 
 Source: [published crate](https://crates.io/crates/rangemap/1.10.0); targets: Linux.
 Declared licence: `MIT/Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 191](#licence-text-191))
-- `LICENSE-MIT` ([text 192](#licence-text-192))
+- `LICENSE-APACHE` ([text 193](#licence-text-193))
+- `LICENSE-MIT` ([text 194](#licence-text-194))
 
 ## raw-window-handle 0.6.2
 
 Source: [published crate](https://crates.io/crates/raw-window-handle/0.6.2); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0 OR Zlib`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE.md` ([text 92](#licence-text-92))
-- `LICENSE-MIT.md` ([text 193](#licence-text-193))
-- `LICENSE-ZLIB.md` ([text 194](#licence-text-194))
+- `LICENSE-APACHE.md` ([text 93](#licence-text-93))
+- `LICENSE-MIT.md` ([text 195](#licence-text-195))
+- `LICENSE-ZLIB.md` ([text 196](#licence-text-196))
 
 ## rayon 1.12.0
 
@@ -2344,7 +2358,7 @@ Source: [published crate](https://crates.io/crates/rayon/1.12.0); targets: Linux
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 173](#licence-text-173))
+- `LICENSE-MIT` ([text 175](#licence-text-175))
 
 ## rayon-core 1.13.0
 
@@ -2352,31 +2366,31 @@ Source: [published crate](https://crates.io/crates/rayon-core/1.13.0); targets: 
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 173](#licence-text-173))
+- `LICENSE-MIT` ([text 175](#licence-text-175))
 
 ## read-fonts 0.37.0
 
 Source: [published crate](https://crates.io/crates/read-fonts/0.37.0); targets: Linux.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 100](#licence-text-100))
-- `LICENSE-MIT` ([text 101](#licence-text-101))
+- `LICENSE-APACHE` ([text 101](#licence-text-101))
+- `LICENSE-MIT` ([text 102](#licence-text-102))
 
 ## read-fonts 0.41.0
 
 Source: [published crate](https://crates.io/crates/read-fonts/0.41.0); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 102](#licence-text-102))
-- `LICENSE-MIT` ([text 103](#licence-text-103))
+- `LICENSE-APACHE` ([text 103](#licence-text-103))
+- `LICENSE-MIT` ([text 104](#licence-text-104))
 
 ## read-fonts 0.47.0
 
 Source: [published crate](https://crates.io/crates/read-fonts/0.47.0); targets: Linux.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 102](#licence-text-102))
-- `LICENSE-MIT` ([text 103](#licence-text-103))
+- `LICENSE-APACHE` ([text 103](#licence-text-103))
+- `LICENSE-MIT` ([text 104](#licence-text-104))
 
 ## ref-cast 1.0.27
 
@@ -2424,22 +2438,22 @@ Source: [published crate](https://crates.io/crates/renderdoc-sys/1.1.0); targets
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 195](#licence-text-195))
+- `LICENSE-MIT` ([text 197](#licence-text-197))
 
 ## resvg 0.49.0
 
 Source: [published crate](https://crates.io/crates/resvg/0.49.0); targets: Linux, Windows.
 Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 
-- `LICENSE-APACHE` ([text 92](#licence-text-92))
-- `LICENSE-MIT` ([text 196](#licence-text-196))
+- `LICENSE-APACHE` ([text 93](#licence-text-93))
+- `LICENSE-MIT` ([text 198](#licence-text-198))
 
 ## rgb 0.8.53
 
 Source: [published crate](https://crates.io/crates/rgb/0.8.53); targets: Linux, Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 197](#licence-text-197))
+- `LICENSE` ([text 199](#licence-text-199))
 
 ## roxmltree 0.21.3
 
@@ -2447,7 +2461,7 @@ Source: [published crate](https://crates.io/crates/roxmltree/0.21.3); targets: L
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 198](#licence-text-198))
+- `LICENSE-MIT` ([text 200](#licence-text-200))
 
 ## rustc-demangle 0.1.28
 
@@ -2479,16 +2493,16 @@ Source: [published crate](https://crates.io/crates/rustc_version/0.4.1); targets
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 146](#licence-text-146))
+- `LICENSE-MIT` ([text 147](#licence-text-147))
 
 ## rustix 1.1.7
 
 Source: [published crate](https://crates.io/crates/rustix/1.1.7); targets: Linux.
 Declared licence: `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 
-- `COPYRIGHT` ([text 199](#licence-text-199))
+- `COPYRIGHT` ([text 201](#licence-text-201))
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-Apache-2.0_WITH_LLVM-exception` ([text 144](#licence-text-144))
+- `LICENSE-Apache-2.0_WITH_LLVM-exception` ([text 145](#licence-text-145))
 - `LICENSE-MIT` ([text 1](#licence-text-1))
 
 ## rustls-pki-types 1.16.0
@@ -2496,8 +2510,8 @@ Declared licence: `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT`. Allowed
 Source: [published crate](https://crates.io/crates/rustls-pki-types/1.16.0); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 200](#licence-text-200))
-- `LICENSE-MIT` ([text 201](#licence-text-201))
+- `LICENSE-APACHE` ([text 202](#licence-text-202))
+- `LICENSE-MIT` ([text 203](#licence-text-203))
 
 ## rustversion 1.0.23
 
@@ -2512,7 +2526,7 @@ Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 Source: [published crate](https://crates.io/crates/ruzstd/0.9.1); targets: Linux, Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 202](#licence-text-202))
+- `LICENSE` ([text 204](#licence-text-204))
 
 ## ryu 1.0.23
 
@@ -2520,7 +2534,7 @@ Source: [published crate](https://crates.io/crates/ryu/1.0.23); targets: Linux, 
 Declared licence: `Apache-2.0 OR BSL-1.0`. Allowed branch: `Apache-2.0`.
 
 - `LICENSE-APACHE` ([text 12](#licence-text-12))
-- `LICENSE-BOOST` ([text 203](#licence-text-203))
+- `LICENSE-BOOST` ([text 205](#licence-text-205))
 
 ## same-file 1.0.6
 
@@ -2528,7 +2542,7 @@ Source: [published crate](https://crates.io/crates/same-file/1.0.6); targets: Li
 Declared licence: `Unlicense/MIT`. Allowed branch: `MIT`.
 
 - `COPYING` ([text 9](#licence-text-9))
-- `LICENSE-MIT` ([text 204](#licence-text-204))
+- `LICENSE-MIT` ([text 206](#licence-text-206))
 - `UNLICENSE` ([text 11](#licence-text-11))
 
 ## schannel 0.1.31
@@ -2536,21 +2550,21 @@ Declared licence: `Unlicense/MIT`. Allowed branch: `MIT`.
 Source: [published crate](https://crates.io/crates/schannel/0.1.31); targets: Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE.md` ([text 205](#licence-text-205))
+- `LICENSE.md` ([text 207](#licence-text-207))
 
 ## schemars 1.2.3
 
 Source: [published crate](https://crates.io/crates/schemars/1.2.3); targets: Linux, Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 206](#licence-text-206))
+- `LICENSE` ([text 208](#licence-text-208))
 
 ## schemars_derive 1.2.3
 
 Source: [published crate](https://crates.io/crates/schemars_derive/1.2.3); targets: Linux, Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 206](#licence-text-206))
+- `LICENSE` ([text 208](#licence-text-208))
 
 ## scoped-tls 1.0.1
 
@@ -2566,14 +2580,14 @@ Source: [published crate](https://crates.io/crates/scopeguard/1.2.0); targets: L
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 207](#licence-text-207))
+- `LICENSE-MIT` ([text 209](#licence-text-209))
 
 ## seahash 4.1.0
 
 Source: [published crate](https://crates.io/crates/seahash/4.1.0); targets: Linux, Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `https://tracker.debian.org/media/packages/r/rust-seahash/copyright-4.1.0-1` ([text 208](#licence-text-208))
+- `https://tracker.debian.org/media/packages/r/rust-seahash/copyright-4.1.0-1` ([text 210](#licence-text-210))
 
 ## self_cell 1.3.0
 
@@ -2581,7 +2595,7 @@ Source: [published crate](https://crates.io/crates/self_cell/1.3.0); targets: Li
 Declared licence: `Apache-2.0 OR GPL-2.0-only`. Allowed branch: `Apache-2.0`.
 
 - `LICENSE-APACHE` ([text 15](#licence-text-15))
-- `LICENSE-GPLv2` ([text 209](#licence-text-209))
+- `LICENSE-GPLv2` ([text 211](#licence-text-211))
 
 ## semver 1.0.28
 
@@ -2652,8 +2666,8 @@ Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 Source: [published crate](https://crates.io/crates/serde_spanned/1.1.3); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 210](#licence-text-210))
-- `LICENSE-MIT` ([text 211](#licence-text-211))
+- `LICENSE-APACHE` ([text 212](#licence-text-212))
+- `LICENSE-MIT` ([text 213](#licence-text-213))
 
 ## serde_urlencoded 0.7.1
 
@@ -2661,14 +2675,14 @@ Source: [published crate](https://crates.io/crates/serde_urlencoded/0.7.1); targ
 Declared licence: `MIT/Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 12](#licence-text-12))
-- `LICENSE-MIT` ([text 212](#licence-text-212))
+- `LICENSE-MIT` ([text 214](#licence-text-214))
 
 ## sha1_smol 1.0.1
 
 Source: [published crate](https://crates.io/crates/sha1_smol/1.0.1); targets: Linux, Windows.
 Declared licence: `BSD-3-Clause`. Allowed branch: `BSD-3-Clause`.
 
-- `LICENSE` ([text 213](#licence-text-213))
+- `LICENSE` ([text 215](#licence-text-215))
 
 ## sha2 0.10.9
 
@@ -2676,7 +2690,7 @@ Source: [published crate](https://crates.io/crates/sha2/0.10.9); targets: Linux,
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 6](#licence-text-6))
-- `LICENSE-MIT` ([text 214](#licence-text-214))
+- `LICENSE-MIT` ([text 216](#licence-text-216))
 
 ## sha2 0.11.3
 
@@ -2684,15 +2698,15 @@ Source: [published crate](https://crates.io/crates/sha2/0.11.3); targets: Linux.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 6](#licence-text-6))
-- `LICENSE-MIT` ([text 151](#licence-text-151))
+- `LICENSE-MIT` ([text 152](#licence-text-152))
 
 ## shlex 2.0.1
 
 Source: [published crate](https://crates.io/crates/shlex/2.0.1); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 215](#licence-text-215))
-- `LICENSE-MIT` ([text 216](#licence-text-216))
+- `LICENSE-APACHE` ([text 217](#licence-text-217))
+- `LICENSE-MIT` ([text 218](#licence-text-218))
 
 ## signal-hook-registry 1.4.9
 
@@ -2700,22 +2714,22 @@ Source: [published crate](https://crates.io/crates/signal-hook-registry/1.4.9); 
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 217](#licence-text-217))
+- `LICENSE-MIT` ([text 219](#licence-text-219))
 
 ## simd-adler32 0.3.10
 
 Source: [published crate](https://crates.io/crates/simd-adler32/0.3.10); targets: Linux, Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE.md` ([text 218](#licence-text-218))
+- `LICENSE.md` ([text 220](#licence-text-220))
 
 ## simdutf8 0.1.5
 
 Source: [published crate](https://crates.io/crates/simdutf8/0.1.5); targets: Linux.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-Apache` ([text 92](#licence-text-92))
-- `LICENSE-MIT` ([text 122](#licence-text-122))
+- `LICENSE-Apache` ([text 93](#licence-text-93))
+- `LICENSE-MIT` ([text 123](#licence-text-123))
 
 ## simplecss 0.2.2
 
@@ -2723,54 +2737,54 @@ Source: [published crate](https://crates.io/crates/simplecss/0.2.2); targets: Li
 Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 219](#licence-text-219))
+- `LICENSE-MIT` ([text 221](#licence-text-221))
 
 ## siphasher 1.0.5
 
 Source: [published crate](https://crates.io/crates/siphasher/1.0.5); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `COPYING` ([text 220](#licence-text-220))
+- `COPYING` ([text 222](#licence-text-222))
 - `LICENSE-APACHE` ([text 15](#licence-text-15))
-- `LICENSE-MIT` ([text 221](#licence-text-221))
+- `LICENSE-MIT` ([text 223](#licence-text-223))
 
 ## skrifa 0.40.0
 
 Source: [published crate](https://crates.io/crates/skrifa/0.40.0); targets: Linux.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 100](#licence-text-100))
-- `LICENSE-MIT` ([text 101](#licence-text-101))
+- `LICENSE-APACHE` ([text 101](#licence-text-101))
+- `LICENSE-MIT` ([text 102](#licence-text-102))
 
 ## skrifa 0.44.0
 
 Source: [published crate](https://crates.io/crates/skrifa/0.44.0); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 102](#licence-text-102))
-- `LICENSE-MIT` ([text 103](#licence-text-103))
+- `LICENSE-APACHE` ([text 103](#licence-text-103))
+- `LICENSE-MIT` ([text 104](#licence-text-104))
 
 ## skrifa 0.50.0
 
 Source: [published crate](https://crates.io/crates/skrifa/0.50.0); targets: Linux.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 102](#licence-text-102))
-- `LICENSE-MIT` ([text 103](#licence-text-103))
+- `LICENSE-APACHE` ([text 103](#licence-text-103))
+- `LICENSE-MIT` ([text 104](#licence-text-104))
 
 ## slab 0.4.12
 
 Source: [published crate](https://crates.io/crates/slab/0.4.12); targets: Linux, Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 222](#licence-text-222))
+- `LICENSE` ([text 224](#licence-text-224))
 
 ## slotmap 1.1.1
 
 Source: [published crate](https://crates.io/crates/slotmap/1.1.1); targets: Linux, Windows.
 Declared licence: `Zlib`. Allowed branch: `Zlib`.
 
-- `LICENSE` ([text 223](#licence-text-223))
+- `LICENSE` ([text 225](#licence-text-225))
 
 ## smallvec 1.16.7
 
@@ -2778,7 +2792,7 @@ Source: [published crate](https://crates.io/crates/smallvec/1.16.7); targets: Li
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 224](#licence-text-224))
+- `LICENSE-MIT` ([text 226](#licence-text-226))
 
 ## smol 2.0.2
 
@@ -2801,14 +2815,14 @@ Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 Source: [published crate](https://crates.io/crates/spin/0.10.1); targets: Linux, Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 225](#licence-text-225))
+- `LICENSE` ([text 227](#licence-text-227))
 
 ## spin 0.9.9
 
 Source: [published crate](https://crates.io/crates/spin/0.9.9); targets: Linux, Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 225](#licence-text-225))
+- `LICENSE` ([text 227](#licence-text-227))
 
 ## spirv 0.4.0+sdk-1.4.341.0
 
@@ -2823,7 +2837,7 @@ Source: [published crate](https://crates.io/crates/stable_deref_trait/1.2.1); ta
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 226](#licence-text-226))
+- `LICENSE-MIT` ([text 228](#licence-text-228))
 
 ## static_assertions 1.1.0
 
@@ -2831,42 +2845,42 @@ Source: [published crate](https://crates.io/crates/static_assertions/1.1.0); tar
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 15](#licence-text-15))
-- `LICENSE-MIT` ([text 227](#licence-text-227))
+- `LICENSE-MIT` ([text 229](#licence-text-229))
 
 ## strict-num 0.1.1
 
 Source: [published crate](https://crates.io/crates/strict-num/0.1.1); targets: Linux, Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 228](#licence-text-228))
+- `LICENSE` ([text 230](#licence-text-230))
 
 ## strum 0.28.0
 
 Source: [published crate](https://crates.io/crates/strum/0.28.0); targets: Linux, Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 229](#licence-text-229))
+- `LICENSE` ([text 231](#licence-text-231))
 
 ## strum_macros 0.28.0
 
 Source: [published crate](https://crates.io/crates/strum_macros/0.28.0); targets: Linux, Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 229](#licence-text-229))
+- `LICENSE` ([text 231](#licence-text-231))
 
 ## subtle 2.6.1
 
 Source: [published crate](https://crates.io/crates/subtle/2.6.1); targets: Linux.
 Declared licence: `BSD-3-Clause`. Allowed branch: `BSD-3-Clause`.
 
-- `LICENSE` ([text 230](#licence-text-230))
+- `LICENSE` ([text 232](#licence-text-232))
 
 ## svg_fmt 0.4.5
 
 Source: [published crate](https://crates.io/crates/svg_fmt/0.4.5); targets: Linux, Windows.
 Declared licence: `MIT/Apache-2.0`. Allowed branch: `MIT`.
 
-- `https://raw.githubusercontent.com/nical/rust_debug/93f414cd572b5c2781df93dbdc068ed13443d05a/LICENSE` ([text 231](#licence-text-231))
+- `https://raw.githubusercontent.com/nical/rust_debug/93f414cd572b5c2781df93dbdc068ed13443d05a/LICENSE` ([text 233](#licence-text-233))
 
 ## svgtypes 0.16.2
 
@@ -2874,7 +2888,7 @@ Source: [published crate](https://crates.io/crates/svgtypes/0.16.2); targets: Li
 Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 232](#licence-text-232))
+- `LICENSE-MIT` ([text 234](#licence-text-234))
 
 ## swash 0.2.11
 
@@ -2882,7 +2896,7 @@ Source: [published crate](https://crates.io/crates/swash/0.2.11); targets: Linux
 Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 233](#licence-text-233))
+- `LICENSE-MIT` ([text 235](#licence-text-235))
 
 ## syn 2.0.119
 
@@ -2905,7 +2919,7 @@ Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 Source: [published crate](https://crates.io/crates/synstructure/0.14.0); targets: Linux, Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 234](#licence-text-234))
+- `LICENSE` ([text 236](#licence-text-236))
 
 ## sys-locale 0.3.2
 
@@ -2913,14 +2927,14 @@ Source: [published crate](https://crates.io/crates/sys-locale/0.3.2); targets: L
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 15](#licence-text-15))
-- `LICENSE-MIT` ([text 235](#licence-text-235))
+- `LICENSE-MIT` ([text 237](#licence-text-237))
 
 ## taffy 0.16.1
 
 Source: [published crate](https://crates.io/crates/taffy/0.16.1); targets: Linux, Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `https://raw.githubusercontent.com/DioxusLabs/taffy/d0ab9cf7344d702d2d24774d31e5237bde989c14/LICENSE` ([text 236](#licence-text-236))
+- `https://raw.githubusercontent.com/DioxusLabs/taffy/d0ab9cf7344d702d2d24774d31e5237bde989c14/LICENSE` ([text 238](#licence-text-238))
 
 ## tar 0.4.47
 
@@ -2928,7 +2942,7 @@ Source: [published crate](https://crates.io/crates/tar/0.4.47); targets: Linux, 
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 237](#licence-text-237))
+- `LICENSE-MIT` ([text 239](#licence-text-239))
 
 ## target-features 0.1.6
 
@@ -2936,7 +2950,7 @@ Source: [published crate](https://crates.io/crates/target-features/0.1.6); targe
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 15](#licence-text-15))
-- `LICENSE-MIT` ([text 238](#licence-text-238))
+- `LICENSE-MIT` ([text 240](#licence-text-240))
 
 ## tempfile 3.27.0
 
@@ -2944,7 +2958,7 @@ Source: [published crate](https://crates.io/crates/tempfile/3.27.0); targets: Li
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 239](#licence-text-239))
+- `LICENSE-MIT` ([text 241](#licence-text-241))
 
 ## thiserror 1.0.69
 
@@ -2983,7 +2997,7 @@ Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 Source: [published crate](https://crates.io/crates/tiff/0.11.3); targets: Linux, Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 240](#licence-text-240))
+- `LICENSE` ([text 242](#licence-text-242))
 
 ## tiny-keccak 2.0.2
 
@@ -2997,21 +3011,21 @@ Declared licence: `CC0-1.0`. Allowed branch: `CC0-1.0`.
 Source: [published crate](https://crates.io/crates/tiny-skia/0.12.0); targets: Linux, Windows.
 Declared licence: `BSD-3-Clause`. Allowed branch: `BSD-3-Clause`.
 
-- `LICENSE` ([text 241](#licence-text-241))
+- `LICENSE` ([text 243](#licence-text-243))
 
 ## tiny-skia-path 0.12.0
 
 Source: [published crate](https://crates.io/crates/tiny-skia-path/0.12.0); targets: Linux, Windows.
 Declared licence: `BSD-3-Clause`. Allowed branch: `BSD-3-Clause`.
 
-- `LICENSE` ([text 241](#licence-text-241))
+- `LICENSE` ([text 243](#licence-text-243))
 
 ## tinystr 0.8.5
 
 Source: [published crate](https://crates.io/crates/tinystr/0.8.5); targets: Linux, Windows.
 Declared licence: `Unicode-3.0`. Allowed branch: `Unicode-3.0`.
 
-- `LICENSE` ([text 132](#licence-text-132))
+- `LICENSE` ([text 133](#licence-text-133))
 
 ## tinyvec 1.13.3
 
@@ -3019,7 +3033,7 @@ Source: [published crate](https://crates.io/crates/tinyvec/1.13.3); targets: Lin
 Declared licence: `Zlib OR Apache-2.0 OR MIT`. Allowed branch: `Zlib`.
 
 - `LICENSE-APACHE.md` ([text 15](#licence-text-15))
-- `LICENSE-MIT.md` ([text 242](#licence-text-242))
+- `LICENSE-MIT.md` ([text 244](#licence-text-244))
 - `LICENSE-ZLIB.md` ([text 38](#licence-text-38))
 
 ## toml 1.2.3+spec-1.1.0
@@ -3027,61 +3041,61 @@ Declared licence: `Zlib OR Apache-2.0 OR MIT`. Allowed branch: `Zlib`.
 Source: [published crate](https://crates.io/crates/toml/1.2.3+spec-1.1.0); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 210](#licence-text-210))
-- `LICENSE-MIT` ([text 211](#licence-text-211))
+- `LICENSE-APACHE` ([text 212](#licence-text-212))
+- `LICENSE-MIT` ([text 213](#licence-text-213))
 
 ## toml_datetime 1.1.3+spec-1.1.0
 
 Source: [published crate](https://crates.io/crates/toml_datetime/1.1.3+spec-1.1.0); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 210](#licence-text-210))
-- `LICENSE-MIT` ([text 211](#licence-text-211))
+- `LICENSE-APACHE` ([text 212](#licence-text-212))
+- `LICENSE-MIT` ([text 213](#licence-text-213))
 
 ## toml_edit 0.25.22+spec-1.1.0
 
 Source: [published crate](https://crates.io/crates/toml_edit/0.25.22+spec-1.1.0); targets: Linux.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 210](#licence-text-210))
-- `LICENSE-MIT` ([text 211](#licence-text-211))
+- `LICENSE-APACHE` ([text 212](#licence-text-212))
+- `LICENSE-MIT` ([text 213](#licence-text-213))
 
 ## toml_parser 1.1.7+spec-1.1.0
 
 Source: [published crate](https://crates.io/crates/toml_parser/1.1.7+spec-1.1.0); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 210](#licence-text-210))
-- `LICENSE-MIT` ([text 211](#licence-text-211))
+- `LICENSE-APACHE` ([text 212](#licence-text-212))
+- `LICENSE-MIT` ([text 213](#licence-text-213))
 
 ## toml_writer 1.2.0+spec-1.1.0
 
 Source: [published crate](https://crates.io/crates/toml_writer/1.2.0+spec-1.1.0); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 210](#licence-text-210))
-- `LICENSE-MIT` ([text 211](#licence-text-211))
+- `LICENSE-APACHE` ([text 212](#licence-text-212))
+- `LICENSE-MIT` ([text 213](#licence-text-213))
 
 ## tracing 0.1.45
 
 Source: [published crate](https://crates.io/crates/tracing/0.1.45); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 243](#licence-text-243))
+- `LICENSE` ([text 245](#licence-text-245))
 
 ## tracing-attributes 0.1.32
 
 Source: [published crate](https://crates.io/crates/tracing-attributes/0.1.32); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 243](#licence-text-243))
+- `LICENSE` ([text 245](#licence-text-245))
 
 ## tracing-core 0.1.37
 
 Source: [published crate](https://crates.io/crates/tracing-core/0.1.37); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 243](#licence-text-243))
+- `LICENSE` ([text 245](#licence-text-245))
 
 ## ttf-parser 0.25.1
 
@@ -3089,14 +3103,14 @@ Source: [published crate](https://crates.io/crates/ttf-parser/0.25.1); targets: 
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 232](#licence-text-232))
+- `LICENSE-MIT` ([text 234](#licence-text-234))
 
 ## twox-hash 2.1.5
 
 Source: [published crate](https://crates.io/crates/twox-hash/2.1.5); targets: Linux, Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE.txt` ([text 244](#licence-text-244))
+- `LICENSE.txt` ([text 246](#licence-text-246))
 
 ## typed-path 0.13.0
 
@@ -3111,18 +3125,18 @@ Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 Source: [published crate](https://crates.io/crates/typenum/1.20.1); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 245](#licence-text-245))
-- `LICENSE-APACHE` ([text 246](#licence-text-246))
-- `LICENSE-MIT` ([text 247](#licence-text-247))
+- `LICENSE` ([text 247](#licence-text-247))
+- `LICENSE-APACHE` ([text 248](#licence-text-248))
+- `LICENSE-MIT` ([text 249](#licence-text-249))
 
 ## unicode-bidi 0.3.18
 
 Source: [published crate](https://crates.io/crates/unicode-bidi/0.3.18); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `COPYRIGHT` ([text 248](#licence-text-248))
+- `COPYRIGHT` ([text 250](#licence-text-250))
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 117](#licence-text-117))
+- `LICENSE-MIT` ([text 118](#licence-text-118))
 
 ## unicode-ident 1.0.27
 
@@ -3131,7 +3145,7 @@ Declared licence: `(MIT OR Apache-2.0) AND Unicode-3.0`. Allowed branch: `MIT AN
 
 - `LICENSE-APACHE` ([text 12](#licence-text-12))
 - `LICENSE-MIT` ([text 1](#licence-text-1))
-- `LICENSE-UNICODE` ([text 249](#licence-text-249))
+- `LICENSE-UNICODE` ([text 251](#licence-text-251))
 
 ## unicode-linebreak 0.1.5
 
@@ -3145,17 +3159,17 @@ Declared licence: `Apache-2.0`. Allowed branch: `Apache-2.0`.
 Source: [published crate](https://crates.io/crates/unicode-script/0.5.9); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 250](#licence-text-250))
-- `LICENSE-MIT` ([text 251](#licence-text-251))
+- `LICENSE-APACHE` ([text 252](#licence-text-252))
+- `LICENSE-MIT` ([text 253](#licence-text-253))
 
 ## unicode-segmentation 1.14.0
 
 Source: [published crate](https://crates.io/crates/unicode-segmentation/1.14.0); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `COPYRIGHT` ([text 252](#licence-text-252))
+- `COPYRIGHT` ([text 254](#licence-text-254))
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 117](#licence-text-117))
+- `LICENSE-MIT` ([text 118](#licence-text-118))
 
 ## unicode-vo 0.1.0
 
@@ -3163,16 +3177,16 @@ Source: [published crate](https://crates.io/crates/unicode-vo/0.1.0); targets: L
 Declared licence: `MIT/Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 219](#licence-text-219))
+- `LICENSE-MIT` ([text 221](#licence-text-221))
 
 ## unicode-width 0.2.3
 
 Source: [published crate](https://crates.io/crates/unicode-width/0.2.3); targets: Linux.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `COPYRIGHT` ([text 252](#licence-text-252))
+- `COPYRIGHT` ([text 254](#licence-text-254))
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 117](#licence-text-117))
+- `LICENSE-MIT` ([text 118](#licence-text-118))
 
 ## ureq 3.6.0
 
@@ -3180,7 +3194,7 @@ Source: [published crate](https://crates.io/crates/ureq/3.6.0); targets: Linux, 
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 15](#licence-text-15))
-- `LICENSE-MIT` ([text 253](#licence-text-253))
+- `LICENSE-MIT` ([text 255](#licence-text-255))
 
 ## ureq-proto 0.7.2
 
@@ -3188,7 +3202,7 @@ Source: [published crate](https://crates.io/crates/ureq-proto/0.7.2); targets: L
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE.txt` ([text 15](#licence-text-15))
-- `LICENSE-MIT.txt` ([text 254](#licence-text-254))
+- `LICENSE-MIT.txt` ([text 256](#licence-text-256))
 
 ## url 2.5.9
 
@@ -3203,17 +3217,17 @@ Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 Source: [published crate](https://crates.io/crates/usvg/0.49.0); targets: Linux, Windows.
 Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 
-- `LICENSE-APACHE` ([text 92](#licence-text-92))
-- `LICENSE-MIT` ([text 196](#licence-text-196))
+- `LICENSE-APACHE` ([text 93](#licence-text-93))
+- `LICENSE-MIT` ([text 198](#licence-text-198))
 
 ## utf16_iter 1.1.0
 
 Source: [published crate](https://crates.io/crates/utf16_iter/1.1.0); targets: Linux, Windows.
 Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 
-- `COPYRIGHT` ([text 255](#licence-text-255))
+- `COPYRIGHT` ([text 257](#licence-text-257))
 - `LICENSE-APACHE` ([text 15](#licence-text-15))
-- `LICENSE-MIT` ([text 78](#licence-text-78))
+- `LICENSE-MIT` ([text 79](#licence-text-79))
 
 ## utf8-zero 0.8.1
 
@@ -3228,18 +3242,18 @@ Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 Source: [published crate](https://crates.io/crates/utf8_iter/1.1.0); targets: Linux, Windows.
 Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 
-- `COPYRIGHT` ([text 256](#licence-text-256))
+- `COPYRIGHT` ([text 258](#licence-text-258))
 - `LICENSE-APACHE` ([text 15](#licence-text-15))
-- `LICENSE-MIT` ([text 78](#licence-text-78))
+- `LICENSE-MIT` ([text 79](#licence-text-79))
 
 ## utf_types 1.0.0
 
 Source: [published crate](https://crates.io/crates/utf_types/1.0.0); targets: Linux, Windows.
 Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 
-- `COPYRIGHT` ([text 257](#licence-text-257))
+- `COPYRIGHT` ([text 259](#licence-text-259))
 - `LICENSE-APACHE` ([text 15](#licence-text-15))
-- `LICENSE-MIT` ([text 78](#licence-text-78))
+- `LICENSE-MIT` ([text 79](#licence-text-79))
 
 ## uuid 1.30.0
 
@@ -3247,7 +3261,7 @@ Source: [published crate](https://crates.io/crates/uuid/1.30.0); targets: Linux,
 Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 258](#licence-text-258))
+- `LICENSE-MIT` ([text 260](#licence-text-260))
 
 ## vcpkg 0.2.15
 
@@ -3255,7 +3269,7 @@ Source: [published crate](https://crates.io/crates/vcpkg/0.2.15); targets: Linux
 Declared licence: `MIT/Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 259](#licence-text-259))
+- `LICENSE-MIT` ([text 261](#licence-text-261))
 
 ## version_check 0.9.5
 
@@ -3263,21 +3277,21 @@ Source: [published crate](https://crates.io/crates/version_check/0.9.5); targets
 Declared licence: `MIT/Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 260](#licence-text-260))
+- `LICENSE-MIT` ([text 262](#licence-text-262))
 
 ## vswhom 0.1.0
 
 Source: [published crate](https://crates.io/crates/vswhom/0.1.0); targets: Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 261](#licence-text-261))
+- `LICENSE` ([text 263](#licence-text-263))
 
 ## vswhom-sys 0.1.3
 
 Source: [published crate](https://crates.io/crates/vswhom-sys/0.1.3); targets: Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 261](#licence-text-261))
+- `LICENSE` ([text 263](#licence-text-263))
 
 ## waker-fn 1.2.0
 
@@ -3301,65 +3315,65 @@ Declared licence: `Unlicense/MIT`. Allowed branch: `MIT`.
 Source: [published crate](https://crates.io/crates/wayland-backend/0.3.17); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE.txt` ([text 262](#licence-text-262))
+- `LICENSE.txt` ([text 264](#licence-text-264))
 
 ## wayland-client 0.31.15
 
 Source: [published crate](https://crates.io/crates/wayland-client/0.31.15); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE.txt` ([text 262](#licence-text-262))
+- `LICENSE.txt` ([text 264](#licence-text-264))
 
 ## wayland-cursor 0.31.14
 
 Source: [published crate](https://crates.io/crates/wayland-cursor/0.31.14); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE.txt` ([text 262](#licence-text-262))
+- `LICENSE.txt` ([text 264](#licence-text-264))
 
 ## wayland-protocols 0.32.13
 
 Source: [published crate](https://crates.io/crates/wayland-protocols/0.32.13); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE.txt` ([text 262](#licence-text-262))
+- `LICENSE.txt` ([text 264](#licence-text-264))
 
 ## wayland-protocols-plasma 0.3.12
 
 Source: [published crate](https://crates.io/crates/wayland-protocols-plasma/0.3.12); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE.txt` ([text 262](#licence-text-262))
-- `plasma-wayland-protocols/COPYING.LIB` ([text 263](#licence-text-263))
+- `LICENSE.txt` ([text 264](#licence-text-264))
+- `plasma-wayland-protocols/COPYING.LIB` ([text 265](#licence-text-265))
 
 ## wayland-protocols-wlr 0.3.12
 
 Source: [published crate](https://crates.io/crates/wayland-protocols-wlr/0.3.12); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE.txt` ([text 262](#licence-text-262))
+- `LICENSE.txt` ([text 264](#licence-text-264))
 
 ## wayland-scanner 0.31.11
 
 Source: [published crate](https://crates.io/crates/wayland-scanner/0.31.11); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE.txt` ([text 262](#licence-text-262))
+- `LICENSE.txt` ([text 264](#licence-text-264))
 
 ## wayland-sys 0.31.11
 
 Source: [published crate](https://crates.io/crates/wayland-sys/0.31.11); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE.txt` ([text 262](#licence-text-262))
+- `LICENSE.txt` ([text 264](#licence-text-264))
 
 ## web-time 1.1.0
 
 Source: [published crate](https://crates.io/crates/web-time/1.1.0); targets: Linux, Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 264](#licence-text-264))
-- `LICENSE-MIT` ([text 265](#licence-text-265))
+- `LICENSE-APACHE` ([text 266](#licence-text-266))
+- `LICENSE-MIT` ([text 267](#licence-text-267))
 
 ## weezl 0.1.12
 
@@ -3367,220 +3381,220 @@ Source: [published crate](https://crates.io/crates/weezl/0.1.12); targets: Linux
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 266](#licence-text-266))
+- `LICENSE-MIT` ([text 268](#licence-text-268))
 
 ## wgpu 31.0.1
 
 Source: [published crate](https://crates.io/crates/wgpu/31.0.1); targets: Linux.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE.APACHE` ([text 92](#licence-text-92))
-- `LICENSE.MIT` ([text 161](#licence-text-161))
+- `LICENSE.APACHE` ([text 93](#licence-text-93))
+- `LICENSE.MIT` ([text 163](#licence-text-163))
 
 ## wgpu-core 31.0.1
 
 Source: [published crate](https://crates.io/crates/wgpu-core/31.0.1); targets: Linux.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE.APACHE` ([text 92](#licence-text-92))
-- `LICENSE.MIT` ([text 161](#licence-text-161))
+- `LICENSE.APACHE` ([text 93](#licence-text-93))
+- `LICENSE.MIT` ([text 163](#licence-text-163))
 
 ## wgpu-core-deps-linux-android-bsd 31.0.1
 
 Source: [published crate](https://crates.io/crates/wgpu-core-deps-linux-android-bsd/31.0.1); targets: Linux.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE.APACHE` ([text 92](#licence-text-92))
-- `LICENSE.MIT` ([text 161](#licence-text-161))
+- `LICENSE.APACHE` ([text 93](#licence-text-93))
+- `LICENSE.MIT` ([text 163](#licence-text-163))
 
 ## wgpu-hal 31.0.1
 
 Source: [published crate](https://crates.io/crates/wgpu-hal/31.0.1); targets: Linux.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE.APACHE` ([text 92](#licence-text-92))
-- `LICENSE.MIT` ([text 161](#licence-text-161))
+- `LICENSE.APACHE` ([text 93](#licence-text-93))
+- `LICENSE.MIT` ([text 163](#licence-text-163))
 
 ## wgpu-naga-bridge 31.0.1
 
 Source: [published crate](https://crates.io/crates/wgpu-naga-bridge/31.0.1); targets: Linux.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE.APACHE` ([text 92](#licence-text-92))
-- `LICENSE.MIT` ([text 161](#licence-text-161))
+- `LICENSE.APACHE` ([text 93](#licence-text-93))
+- `LICENSE.MIT` ([text 163](#licence-text-163))
 
 ## wgpu-sync 31.0.1
 
 Source: [published crate](https://crates.io/crates/wgpu-sync/31.0.1); targets: Linux.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE.APACHE` ([text 92](#licence-text-92))
-- `LICENSE.MIT` ([text 161](#licence-text-161))
+- `LICENSE.APACHE` ([text 93](#licence-text-93))
+- `LICENSE.MIT` ([text 163](#licence-text-163))
 
 ## wgpu-types 31.0.1
 
 Source: [published crate](https://crates.io/crates/wgpu-types/31.0.1); targets: Linux.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `LICENSE.APACHE` ([text 92](#licence-text-92))
-- `LICENSE.MIT` ([text 161](#licence-text-161))
+- `LICENSE.APACHE` ([text 93](#licence-text-93))
+- `LICENSE.MIT` ([text 163](#licence-text-163))
 
 ## which 8.0.7
 
 Source: [published crate](https://crates.io/crates/which/8.0.7); targets: Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE.txt` ([text 267](#licence-text-267))
+- `LICENSE.txt` ([text 269](#licence-text-269))
 
 ## windows 0.62.2
 
 Source: [published crate](https://crates.io/crates/windows/0.62.2); targets: Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `license-apache-2.0` ([text 268](#licence-text-268))
-- `license-mit` ([text 269](#licence-text-269))
+- `license-apache-2.0` ([text 270](#licence-text-270))
+- `license-mit` ([text 271](#licence-text-271))
 
 ## windows-collections 0.3.2
 
 Source: [published crate](https://crates.io/crates/windows-collections/0.3.2); targets: Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `license-apache-2.0` ([text 268](#licence-text-268))
-- `license-mit` ([text 269](#licence-text-269))
+- `license-apache-2.0` ([text 270](#licence-text-270))
+- `license-mit` ([text 271](#licence-text-271))
 
 ## windows-core 0.62.2
 
 Source: [published crate](https://crates.io/crates/windows-core/0.62.2); targets: Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `license-apache-2.0` ([text 268](#licence-text-268))
-- `license-mit` ([text 269](#licence-text-269))
+- `license-apache-2.0` ([text 270](#licence-text-270))
+- `license-mit` ([text 271](#licence-text-271))
 
 ## windows-future 0.3.2
 
 Source: [published crate](https://crates.io/crates/windows-future/0.3.2); targets: Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `license-apache-2.0` ([text 268](#licence-text-268))
-- `license-mit` ([text 269](#licence-text-269))
+- `license-apache-2.0` ([text 270](#licence-text-270))
+- `license-mit` ([text 271](#licence-text-271))
 
 ## windows-implement 0.60.2
 
 Source: [published crate](https://crates.io/crates/windows-implement/0.60.2); targets: Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `license-apache-2.0` ([text 268](#licence-text-268))
-- `license-mit` ([text 269](#licence-text-269))
+- `license-apache-2.0` ([text 270](#licence-text-270))
+- `license-mit` ([text 271](#licence-text-271))
 
 ## windows-interface 0.59.3
 
 Source: [published crate](https://crates.io/crates/windows-interface/0.59.3); targets: Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `license-apache-2.0` ([text 268](#licence-text-268))
-- `license-mit` ([text 269](#licence-text-269))
+- `license-apache-2.0` ([text 270](#licence-text-270))
+- `license-mit` ([text 271](#licence-text-271))
 
 ## windows-link 0.101.0
 
 Source: [published crate](https://crates.io/crates/windows-link/0.101.0); targets: Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `license-apache-2.0` ([text 268](#licence-text-268))
-- `license-mit` ([text 269](#licence-text-269))
+- `license-apache-2.0` ([text 270](#licence-text-270))
+- `license-mit` ([text 271](#licence-text-271))
 
 ## windows-link 0.2.1
 
 Source: [published crate](https://crates.io/crates/windows-link/0.2.1); targets: Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `license-apache-2.0` ([text 268](#licence-text-268))
-- `license-mit` ([text 269](#licence-text-269))
+- `license-apache-2.0` ([text 270](#licence-text-270))
+- `license-mit` ([text 271](#licence-text-271))
 
 ## windows-numerics 0.3.1
 
 Source: [published crate](https://crates.io/crates/windows-numerics/0.3.1); targets: Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `license-apache-2.0` ([text 268](#licence-text-268))
-- `license-mit` ([text 269](#licence-text-269))
+- `license-apache-2.0` ([text 270](#licence-text-270))
+- `license-mit` ([text 271](#licence-text-271))
 
 ## windows-registry 0.6.1
 
 Source: [published crate](https://crates.io/crates/windows-registry/0.6.1); targets: Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `license-apache-2.0` ([text 268](#licence-text-268))
-- `license-mit` ([text 269](#licence-text-269))
+- `license-apache-2.0` ([text 270](#licence-text-270))
+- `license-mit` ([text 271](#licence-text-271))
 
 ## windows-result 0.4.1
 
 Source: [published crate](https://crates.io/crates/windows-result/0.4.1); targets: Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `license-apache-2.0` ([text 268](#licence-text-268))
-- `license-mit` ([text 269](#licence-text-269))
+- `license-apache-2.0` ([text 270](#licence-text-270))
+- `license-mit` ([text 271](#licence-text-271))
 
 ## windows-strings 0.5.1
 
 Source: [published crate](https://crates.io/crates/windows-strings/0.5.1); targets: Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `license-apache-2.0` ([text 268](#licence-text-268))
-- `license-mit` ([text 269](#licence-text-269))
+- `license-apache-2.0` ([text 270](#licence-text-270))
+- `license-mit` ([text 271](#licence-text-271))
 
 ## windows-sys 0.101.0
 
 Source: [published crate](https://crates.io/crates/windows-sys/0.101.0); targets: Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `license-apache-2.0` ([text 268](#licence-text-268))
-- `license-mit` ([text 269](#licence-text-269))
+- `license-apache-2.0` ([text 270](#licence-text-270))
+- `license-mit` ([text 271](#licence-text-271))
 
 ## windows-sys 0.61.2
 
 Source: [published crate](https://crates.io/crates/windows-sys/0.61.2); targets: Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `license-apache-2.0` ([text 268](#licence-text-268))
-- `license-mit` ([text 269](#licence-text-269))
+- `license-apache-2.0` ([text 270](#licence-text-270))
+- `license-mit` ([text 271](#licence-text-271))
 
 ## windows-threading 0.2.1
 
 Source: [published crate](https://crates.io/crates/windows-threading/0.2.1); targets: Windows.
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
-- `license-apache-2.0` ([text 268](#licence-text-268))
-- `license-mit` ([text 269](#licence-text-269))
+- `license-apache-2.0` ([text 270](#licence-text-270))
+- `license-mit` ([text 271](#licence-text-271))
 
 ## winnow 1.0.5
 
 Source: [published crate](https://crates.io/crates/winnow/1.0.5); targets: Linux, Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE-MIT` ([text 270](#licence-text-270))
+- `LICENSE-MIT` ([text 272](#licence-text-272))
 
 ## winreg 0.56.0
 
 Source: [published crate](https://crates.io/crates/winreg/0.56.0); targets: Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 271](#licence-text-271))
+- `LICENSE` ([text 273](#licence-text-273))
 
 ## write16 1.0.0
 
 Source: [published crate](https://crates.io/crates/write16/1.0.0); targets: Linux, Windows.
 Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 
-- `COPYRIGHT` ([text 257](#licence-text-257))
+- `COPYRIGHT` ([text 259](#licence-text-259))
 - `LICENSE-APACHE` ([text 15](#licence-text-15))
-- `LICENSE-MIT` ([text 78](#licence-text-78))
+- `LICENSE-MIT` ([text 79](#licence-text-79))
 
 ## writeable 0.6.4
 
 Source: [published crate](https://crates.io/crates/writeable/0.6.4); targets: Linux, Windows.
 Declared licence: `Unicode-3.0`. Allowed branch: `Unicode-3.0`.
 
-- `LICENSE` ([text 132](#licence-text-132))
+- `LICENSE` ([text 133](#licence-text-133))
 
 ## x11rb 0.13.2
 
@@ -3588,7 +3602,7 @@ Source: [published crate](https://crates.io/crates/x11rb/0.13.2); targets: Linux
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 15](#licence-text-15))
-- `LICENSE-MIT` ([text 272](#licence-text-272))
+- `LICENSE-MIT` ([text 274](#licence-text-274))
 
 ## x11rb-protocol 0.13.2
 
@@ -3596,37 +3610,37 @@ Source: [published crate](https://crates.io/crates/x11rb-protocol/0.13.2); targe
 Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 15](#licence-text-15))
-- `LICENSE-MIT` ([text 272](#licence-text-272))
+- `LICENSE-MIT` ([text 274](#licence-text-274))
 
 ## xcursor 0.3.12
 
 Source: [published crate](https://crates.io/crates/xcursor/0.3.12); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 273](#licence-text-273))
+- `LICENSE` ([text 275](#licence-text-275))
 
 ## xkbcommon 0.8.0
 
 Source: [published crate](https://crates.io/crates/xkbcommon/0.8.0); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 274](#licence-text-274))
+- `LICENSE` ([text 276](#licence-text-276))
 
 ## xkeysym 0.2.1
 
 Source: [published crate](https://crates.io/crates/xkeysym/0.2.1); targets: Linux.
 Declared licence: `MIT OR Apache-2.0 OR Zlib`. Allowed branch: `MIT`.
 
-- `LICENSE-APACHE` ([text 275](#licence-text-275))
-- `LICENSE-MIT` ([text 276](#licence-text-276))
-- `LICENSE-ZLIB` ([text 277](#licence-text-277))
+- `LICENSE-APACHE` ([text 277](#licence-text-277))
+- `LICENSE-MIT` ([text 278](#licence-text-278))
+- `LICENSE-ZLIB` ([text 279](#licence-text-279))
 
 ## xmlwriter 0.1.0
 
 Source: [published crate](https://crates.io/crates/xmlwriter/0.1.0); targets: Linux, Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 278](#licence-text-278))
+- `LICENSE` ([text 280](#licence-text-280))
 
 ## yazi 0.2.2
 
@@ -3634,42 +3648,42 @@ Source: [published crate](https://crates.io/crates/yazi/0.2.2); targets: Linux.
 Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 279](#licence-text-279))
+- `LICENSE-MIT` ([text 281](#licence-text-281))
 
 ## yeslogic-fontconfig-sys 6.0.2
 
 Source: [published crate](https://crates.io/crates/yeslogic-fontconfig-sys/6.0.2); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 280](#licence-text-280))
+- `LICENSE` ([text 282](#licence-text-282))
 
 ## yoke 0.8.4
 
 Source: [published crate](https://crates.io/crates/yoke/0.8.4); targets: Linux, Windows.
 Declared licence: `Unicode-3.0`. Allowed branch: `Unicode-3.0`.
 
-- `LICENSE` ([text 132](#licence-text-132))
+- `LICENSE` ([text 133](#licence-text-133))
 
 ## yoke-derive 0.8.4
 
 Source: [published crate](https://crates.io/crates/yoke-derive/0.8.4); targets: Linux, Windows.
 Declared licence: `Unicode-3.0`. Allowed branch: `Unicode-3.0`.
 
-- `LICENSE` ([text 132](#licence-text-132))
+- `LICENSE` ([text 133](#licence-text-133))
 
 ## zbus 5.19.0
 
 Source: [published crate](https://crates.io/crates/zbus/5.19.0); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 281](#licence-text-281))
+- `LICENSE` ([text 283](#licence-text-283))
 
 ## zbus 6.8.0
 
 Source: [published crate](https://crates.io/crates/zbus/6.8.0); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 281](#licence-text-281))
+- `LICENSE` ([text 283](#licence-text-283))
 
 ## zbus-lockstep 0.5.2
 
@@ -3690,42 +3704,42 @@ Declared licence: `MIT`. Allowed branch: `MIT`.
 Source: [published crate](https://crates.io/crates/zbus_macros/5.19.0); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 281](#licence-text-281))
+- `LICENSE` ([text 283](#licence-text-283))
 
 ## zbus_macros 6.8.0
 
 Source: [published crate](https://crates.io/crates/zbus_macros/6.8.0); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 281](#licence-text-281))
+- `LICENSE` ([text 283](#licence-text-283))
 
 ## zbus_names 4.3.5
 
 Source: [published crate](https://crates.io/crates/zbus_names/4.3.5); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 281](#licence-text-281))
+- `LICENSE` ([text 283](#licence-text-283))
 
 ## zbus_utils 6.2.0
 
 Source: [published crate](https://crates.io/crates/zbus_utils/6.2.0); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 281](#licence-text-281))
+- `LICENSE` ([text 283](#licence-text-283))
 
 ## zbus_xml 5.2.1
 
 Source: [published crate](https://crates.io/crates/zbus_xml/5.2.1); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 281](#licence-text-281))
+- `LICENSE` ([text 283](#licence-text-283))
 
 ## zcheapstr 1.4.0
 
 Source: [published crate](https://crates.io/crates/zcheapstr/1.4.0); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 282](#licence-text-282))
+- `LICENSE` ([text 284](#licence-text-284))
 
 ## zed-font-kit 0.3.0
 
@@ -3740,21 +3754,21 @@ Declared licence: `MIT OR Apache-2.0`. Allowed branch: `MIT`.
 Source: [published crate](https://crates.io/crates/zed-xim/0.3.0); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 283](#licence-text-283))
+- `LICENSE` ([text 285](#licence-text-285))
 
 ## zed-xim-ctext 0.3.0
 
 Source: [published crate](https://crates.io/crates/zed-xim-ctext/0.3.0); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `https://raw.githubusercontent.com/Riey/xim-rs/79288e8e39c58620da46eb2be632b304e81b05bb/LICENSE` ([text 283](#licence-text-283))
+- `https://raw.githubusercontent.com/Riey/xim-rs/79288e8e39c58620da46eb2be632b304e81b05bb/LICENSE` ([text 285](#licence-text-285))
 
 ## zed-xim-parser 0.3.0
 
 Source: [published crate](https://crates.io/crates/zed-xim-parser/0.3.0); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `https://raw.githubusercontent.com/Riey/xim-rs/79288e8e39c58620da46eb2be632b304e81b05bb/LICENSE` ([text 283](#licence-text-283))
+- `https://raw.githubusercontent.com/Riey/xim-rs/79288e8e39c58620da46eb2be632b304e81b05bb/LICENSE` ([text 285](#licence-text-285))
 
 ## zeno 0.3.3
 
@@ -3762,39 +3776,39 @@ Source: [published crate](https://crates.io/crates/zeno/0.3.3); targets: Linux.
 Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 
 - `LICENSE-APACHE` ([text 2](#licence-text-2))
-- `LICENSE-MIT` ([text 233](#licence-text-233))
+- `LICENSE-MIT` ([text 235](#licence-text-235))
 
 ## zerocopy 0.8.66
 
 Source: [published crate](https://crates.io/crates/zerocopy/0.8.66); targets: Linux, Windows.
 Declared licence: `BSD-2-Clause OR Apache-2.0 OR MIT`. Allowed branch: `BSD-2-Clause`.
 
-- `LICENSE-APACHE` ([text 284](#licence-text-284))
-- `LICENSE-BSD` ([text 285](#licence-text-285))
-- `LICENSE-MIT` ([text 286](#licence-text-286))
+- `LICENSE-APACHE` ([text 286](#licence-text-286))
+- `LICENSE-BSD` ([text 287](#licence-text-287))
+- `LICENSE-MIT` ([text 288](#licence-text-288))
 
 ## zerocopy-derive 0.8.66
 
 Source: [published crate](https://crates.io/crates/zerocopy-derive/0.8.66); targets: Linux, Windows.
 Declared licence: `BSD-2-Clause OR Apache-2.0 OR MIT`. Allowed branch: `BSD-2-Clause`.
 
-- `LICENSE-APACHE` ([text 284](#licence-text-284))
-- `LICENSE-BSD` ([text 285](#licence-text-285))
-- `LICENSE-MIT` ([text 286](#licence-text-286))
+- `LICENSE-APACHE` ([text 286](#licence-text-286))
+- `LICENSE-BSD` ([text 287](#licence-text-287))
+- `LICENSE-MIT` ([text 288](#licence-text-288))
 
 ## zerofrom 0.1.8
 
 Source: [published crate](https://crates.io/crates/zerofrom/0.1.8); targets: Linux, Windows.
 Declared licence: `Unicode-3.0`. Allowed branch: `Unicode-3.0`.
 
-- `LICENSE` ([text 132](#licence-text-132))
+- `LICENSE` ([text 133](#licence-text-133))
 
 ## zerofrom-derive 0.1.8
 
 Source: [published crate](https://crates.io/crates/zerofrom-derive/0.1.8); targets: Linux, Windows.
 Declared licence: `Unicode-3.0`. Allowed branch: `Unicode-3.0`.
 
-- `LICENSE` ([text 132](#licence-text-132))
+- `LICENSE` ([text 133](#licence-text-133))
 
 ## zeroize 1.9.2
 
@@ -3802,7 +3816,7 @@ Source: [published crate](https://crates.io/crates/zeroize/1.9.2); targets: Linu
 Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 
 - `LICENSE-APACHE` ([text 15](#licence-text-15))
-- `LICENSE-MIT` ([text 287](#licence-text-287))
+- `LICENSE-MIT` ([text 289](#licence-text-289))
 
 ## zeroize_derive 1.5.0
 
@@ -3810,49 +3824,49 @@ Source: [published crate](https://crates.io/crates/zeroize_derive/1.5.0); target
 Declared licence: `Apache-2.0 OR MIT`. Allowed branch: `Apache-2.0`.
 
 - `LICENSE-APACHE` ([text 15](#licence-text-15))
-- `LICENSE-MIT` ([text 288](#licence-text-288))
+- `LICENSE-MIT` ([text 290](#licence-text-290))
 
 ## zerotrie 0.2.5
 
 Source: [published crate](https://crates.io/crates/zerotrie/0.2.5); targets: Linux, Windows.
 Declared licence: `Unicode-3.0`. Allowed branch: `Unicode-3.0`.
 
-- `LICENSE` ([text 132](#licence-text-132))
+- `LICENSE` ([text 133](#licence-text-133))
 
 ## zerovec 0.11.9
 
 Source: [published crate](https://crates.io/crates/zerovec/0.11.9); targets: Linux, Windows.
 Declared licence: `Unicode-3.0`. Allowed branch: `Unicode-3.0`.
 
-- `LICENSE` ([text 132](#licence-text-132))
+- `LICENSE` ([text 133](#licence-text-133))
 
 ## zerovec-derive 0.11.7
 
 Source: [published crate](https://crates.io/crates/zerovec-derive/0.11.7); targets: Linux, Windows.
 Declared licence: `Unicode-3.0`. Allowed branch: `Unicode-3.0`.
 
-- `LICENSE` ([text 132](#licence-text-132))
+- `LICENSE` ([text 133](#licence-text-133))
 
 ## zgvariant 2.0.0
 
 Source: [published crate](https://crates.io/crates/zgvariant/2.0.0); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 289](#licence-text-289))
+- `LICENSE` ([text 291](#licence-text-291))
 
 ## zgvariant_derive 2.0.0
 
 Source: [published crate](https://crates.io/crates/zgvariant_derive/2.0.0); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 289](#licence-text-289))
+- `LICENSE` ([text 291](#licence-text-291))
 
 ## zip 9.10.1
 
 Source: [published crate](https://crates.io/crates/zip/9.10.1); targets: Linux, Windows.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 225](#licence-text-225))
+- `LICENSE` ([text 227](#licence-text-227))
 
 ## zmij 1.0.23
 
@@ -3866,14 +3880,14 @@ Declared licence: `MIT`. Allowed branch: `MIT`.
 Source: [published crate](https://crates.io/crates/zocket/0.2.1); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 290](#licence-text-290))
+- `LICENSE` ([text 292](#licence-text-292))
 
 ## zruntime 0.2.5
 
 Source: [published crate](https://crates.io/crates/zruntime/0.2.5); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 291](#licence-text-291))
+- `LICENSE` ([text 293](#licence-text-293))
 
 ## zune-core 0.5.5
 
@@ -3881,8 +3895,8 @@ Source: [published crate](https://crates.io/crates/zune-core/0.5.5); targets: Li
 Declared licence: `MIT OR Apache-2.0 OR Zlib`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 15](#licence-text-15))
-- `LICENSE-MIT` ([text 292](#licence-text-292))
-- `LICENSE-ZLIB` ([text 293](#licence-text-293))
+- `LICENSE-MIT` ([text 294](#licence-text-294))
+- `LICENSE-ZLIB` ([text 295](#licence-text-295))
 
 ## zune-inflate 0.2.55
 
@@ -3890,8 +3904,8 @@ Source: [published crate](https://crates.io/crates/zune-inflate/0.2.55); targets
 Declared licence: `MIT OR Apache-2.0 OR Zlib`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 15](#licence-text-15))
-- `LICENSE-MIT` ([text 292](#licence-text-292))
-- `LICENSE-ZLIB` ([text 293](#licence-text-293))
+- `LICENSE-MIT` ([text 294](#licence-text-294))
+- `LICENSE-ZLIB` ([text 295](#licence-text-295))
 
 ## zune-jpeg 0.5.17
 
@@ -3899,22 +3913,22 @@ Source: [published crate](https://crates.io/crates/zune-jpeg/0.5.17); targets: L
 Declared licence: `MIT OR Apache-2.0 OR Zlib`. Allowed branch: `MIT`.
 
 - `LICENSE-APACHE` ([text 15](#licence-text-15))
-- `LICENSE-MIT` ([text 292](#licence-text-292))
-- `LICENSE-ZLIB` ([text 293](#licence-text-293))
+- `LICENSE-MIT` ([text 294](#licence-text-294))
+- `LICENSE-ZLIB` ([text 295](#licence-text-295))
 
 ## zvariant 5.15.1
 
 Source: [published crate](https://crates.io/crates/zvariant/5.15.1); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 281](#licence-text-281))
+- `LICENSE` ([text 283](#licence-text-283))
 
 ## zvariant_derive 5.15.1
 
 Source: [published crate](https://crates.io/crates/zvariant_derive/5.15.1); targets: Linux.
 Declared licence: `MIT`. Allowed branch: `MIT`.
 
-- `LICENSE` ([text 281](#licence-text-281))
+- `LICENSE` ([text 283](#licence-text-283))
 
 ## zvariant_utils 4.2.0
 
@@ -8090,6 +8104,32 @@ DEALINGS IN THE SOFTWARE.
 ### Licence text 75
 
 ```text
+MIT License
+
+Copyright (c) 2020-2026 Frank Denis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### Licence text 76
+
+```text
 Copyright (c) 2015
 
 Permission is hereby granted, free of charge, to any
@@ -8117,7 +8157,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 76
+### Licence text 77
 
 ```text
 The MIT License (MIT)
@@ -8143,7 +8183,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 77
+### Licence text 78
 
 ```text
 encoding_rs is copyright Mozilla Foundation.
@@ -8165,7 +8205,7 @@ Test code within encoding_rs is dedicated to the Public Domain when so
 designated (see the individual files for PD/CC0-dedicated sections).
 ```
 
-### Licence text 78
+### Licence text 79
 
 ```text
 Copyright Mozilla Foundation
@@ -8195,7 +8235,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 79
+### Licence text 80
 
 ```text
 Copyright © WHATWG (Apple, Google, Mozilla, Microsoft).
@@ -8226,7 +8266,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Licence text 80
+### Licence text 81
 
 ```text
 Apache License
@@ -8299,7 +8339,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Licence text 81
+### Licence text 82
 
 ```text
 Copyright (c) 2017-2023 Maik Klein, Maja Kądziołka
@@ -8329,7 +8369,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 82
+### Licence text 83
 
 ```text
 Apache License
@@ -8402,7 +8442,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Licence text 83
+### Licence text 84
 
 ```text
 Copyright (c) 2017 Maik Klein
@@ -8432,7 +8472,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 84
+### Licence text 85
 
 ```text
 Copyright (c) 2016--2023
@@ -8462,7 +8502,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 85
+### Licence text 86
 
 ```text
 Copyright (c) 2014 Chris Wong
@@ -8492,7 +8532,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 86
+### Licence text 87
 
 ```text
 Copyright 2020 Nicolas Silva
@@ -8510,7 +8550,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Licence text 87
+### Licence text 88
 
 ```text
 The MIT License (MIT)
@@ -8535,7 +8575,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 88
+### Licence text 89
 
 ```text
 Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
@@ -8545,7 +8585,7 @@ option. All files in the project carrying such notice may not be
 copied, modified, or distributed except according to those terms.
 ```
 
-### Licence text 89
+### Licence text 90
 
 ```text
 Copyright (c) 2012-2013 Mozilla Foundation
@@ -8575,7 +8615,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 90
+### Licence text 91
 
 ```text
 # Licenses
@@ -8613,7 +8653,7 @@ Redistribution and use in source and binary forms, with or without modification,
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Licence text 91
+### Licence text 92
 
 ```text
 Copyright © 2021 The pdf-rs contributers.
@@ -8625,7 +8665,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 92
+### Licence text 93
 
 ```text
                                  Apache License
@@ -8806,7 +8846,7 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
    END OF TERMS AND CONDITIONS
 ```
 
-### Licence text 93
+### Licence text 94
 
 ```text
 MIT License
@@ -8836,7 +8876,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 94
+### Licence text 95
 
 ```text
 MIT License
@@ -8862,7 +8902,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 95
+### Licence text 96
 
 ```text
 Copyright (c) 2014-2026 Alex Crichton
@@ -8892,7 +8932,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 96
+### Licence text 97
 
 ```text
 Copyright (c) 2014-2020 Optimal Computing (NZ) Ltd
@@ -8916,7 +8956,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 IN THE SOFTWARE.
 ```
 
-### Licence text 97
+### Licence text 98
 
 ```text
 Copyright (c) 2015 The rust-float-ord Developers
@@ -8940,7 +8980,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 98
+### Licence text 99
 
 ```text
    Apache License
@@ -9146,7 +9186,7 @@ SOFTWARE.
    limitations under the License.
 ```
 
-### Licence text 99
+### Licence text 100
 
 ```text
 Copyright (c) 2024 Orson Peters
@@ -9170,7 +9210,7 @@ the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-### Licence text 100
+### Licence text 101
 
 ```text
 Apache License
@@ -9242,7 +9282,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Licence text 101
+### Licence text 102
 
 ```text
 Copyright (c) 2019 Colin Rothfels
@@ -9272,7 +9312,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 102
+### Licence text 103
 
 ```text
 Apache License
@@ -9344,7 +9384,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Licence text 103
+### Licence text 104
 
 ```text
 Copyright (c) 2019 Fontations Developers
@@ -9374,7 +9414,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 104
+### Licence text 105
 
 ```text
 MIT License
@@ -9400,7 +9440,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 105
+### Licence text 106
 
 ```text
 The MIT License (MIT)
@@ -9426,7 +9466,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 106
+### Licence text 107
 
 ```text
 Copyright (c) 2017 The foreign-types Developers
@@ -9450,7 +9490,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 107
+### Licence text 108
 
 ```text
 Copyright (c) 2013-2016 The rust-url developers
@@ -9480,7 +9520,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 108
+### Licence text 109
 
 ```text
 The MIT License (MIT)
@@ -9506,7 +9546,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 109
+### Licence text 110
 
 ```text
                     The FreeType Project LICENSE
@@ -9680,7 +9720,7 @@ Legal Terms
 --- end of FTL.TXT ---
 ```
 
-### Licence text 110
+### Licence text 111
 
 ```text
                               Apache License
@@ -9887,7 +9927,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Licence text 111
+### Licence text 112
 
 ```text
 Copyright (c) 2016 Alex Crichton
@@ -9918,7 +9958,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 112
+### Licence text 113
 
 ```text
 The MIT License (MIT)
@@ -9944,7 +9984,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 113
+### Licence text 114
 
 ```text
                               Apache License
@@ -10150,7 +10190,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Licence text 114
+### Licence text 115
 
 ```text
 Copyright (c) 2018-2025 The rust-random Project Developers
@@ -10181,7 +10221,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 115
+### Licence text 116
 
 ```text
 Copyright (c) 2018-2026 The rust-random Project Developers
@@ -10212,7 +10252,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 116
+### Licence text 117
 
 ```text
 The MIT License (MIT)
@@ -10238,7 +10278,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 117
+### Licence text 118
 
 ```text
 Copyright (c) 2015 The Rust Project Developers
@@ -10268,7 +10308,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 118
+### Licence text 119
 
 ```text
 This software is provided 'as-is', without any express or implied
@@ -10288,7 +10328,7 @@ freely, subject to the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-### Licence text 119
+### Licence text 120
 
 ```text
                               Apache License
@@ -10494,7 +10534,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Licence text 120
+### Licence text 121
 
 ```text
 Copyright (c) 2021 Traverse Research B.V.
@@ -10506,7 +10546,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 121
+### Licence text 122
 
 ```text
 Copyright 2022 - 2025 Zed Industries, Inc.
@@ -10733,7 +10773,7 @@ Apache License
    END OF TERMS AND CONDITIONS
 ```
 
-### Licence text 122
+### Licence text 123
 
 ```text
 MIT License
@@ -10757,7 +10797,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 123
+### Licence text 124
 
 ```text
 The MIT License (MIT)
@@ -10784,7 +10824,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 124
+### Licence text 125
 
 ```text
 Copyright (c) 2018 Jorge Aparicio
@@ -10814,7 +10854,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 125
+### Licence text 126
 
 ```text
 Copyright (c) 2017 Jorge Aparicio
@@ -10844,7 +10884,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 126
+### Licence text 127
 
 ```text
 Copyright (c) 2013-2014 The Rust Project Developers.
@@ -10869,7 +10909,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 127
+### Licence text 128
 
 ```text
 Copyright (c) 2015-2018 Vlad Filippov
@@ -10900,7 +10940,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 128
+### Licence text 129
 
 ```text
                               Apache License
@@ -11106,7 +11146,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Licence text 129
+### Licence text 130
 
 ```text
 Copyright (c) 2017 http-rs authors
@@ -11136,7 +11176,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 130
+### Licence text 131
 
 ```text
 Copyright (c) 2019-2026 Sean McArthur & Hyper Contributors
@@ -11166,7 +11206,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 131
+### Licence text 132
 
 ```text
 Copyright (c) 2015-2025 Sean McArthur
@@ -11190,7 +11230,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Licence text 132
+### Licence text 133
 
 ```text
 UNICODE LICENSE V3
@@ -11241,7 +11281,7 @@ Portions of ICU4X may have been adapted from ICU4C and/or ICU4J.
 ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 ```
 
-### Licence text 133
+### Licence text 134
 
 ```text
 Copyright (c) The rust-url developers
@@ -11271,7 +11311,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 134
+### Licence text 135
 
 ```text
 MIT License
@@ -11297,7 +11337,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 135
+### Licence text 136
 
 ```text
 Copyright (c) 2016--2017
@@ -11327,7 +11367,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 136
+### Licence text 137
 
 ```text
 Copyright (c) 2022-2025 The RustCrypto Project Developers
@@ -11358,7 +11398,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 137
+### Licence text 138
 
 ```text
 MIT License
@@ -11384,7 +11424,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 138
+### Licence text 139
 
 ```text
 Copyright (c) 2018 Raph Levien
@@ -11414,7 +11454,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 139
+### Licence text 140
 
 ```text
 Copyright (c) 2022 Contributors to the lebe Project. All rights reserved.
@@ -11445,7 +11485,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE
 USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Licence text 140
+### Licence text 141
 
 ```text
 Copyright (c) The Rust Project Developers
@@ -11475,7 +11515,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 141
+### Licence text 142
 
 ```text
 Copyright © 2015, Simonas Kazlauskas
@@ -11492,7 +11532,7 @@ NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE US
 THIS SOFTWARE.
 ```
 
-### Licence text 142
+### Licence text 143
 
 ```text
 rust-lang/libm as a whole is available for use under the MIT license:
@@ -11755,7 +11795,7 @@ have been licensed under extremely permissive terms.
 Copyright notices are retained in src/* files where relevant.
 ```
 
-### Licence text 143
+### Licence text 144
 
 ```text
 Short version for non-lawyers:
@@ -11789,7 +11829,7 @@ is licensed under:
 at your option.
 ```
 
-### Licence text 144
+### Licence text 145
 
 ```text
                                  Apache License
@@ -12012,7 +12052,7 @@ the License, but only in their entirety and only with respect to the Combined
 Software.
 ```
 
-### Licence text 145
+### Licence text 146
 
 ```text
 Copyright (c) 2020 Project Developers
@@ -12042,7 +12082,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 146
+### Licence text 147
 
 ```text
 Copyright (c) 2016 The Rust Project Developers
@@ -12072,7 +12112,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 147
+### Licence text 148
 
 ```text
 The MIT License (MIT)
@@ -12097,7 +12137,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 148
+### Licence text 149
 
 ```text
                                  Apache License
@@ -12303,7 +12343,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
    limitations under the License.
 ```
 
-### Licence text 149
+### Licence text 150
 
 ```text
 MIT License
@@ -12329,7 +12369,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 150
+### Licence text 151
 
 ```text
 zlib License
@@ -12353,7 +12393,7 @@ freely, subject to the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-### Licence text 151
+### Licence text 152
 
 ```text
 Copyright (c) 2016-2026 The RustCrypto Project Developers
@@ -12386,7 +12426,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 152
+### Licence text 153
 
 ```text
                               Apache License
@@ -12592,7 +12632,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Licence text 153
+### Licence text 154
 
 ```text
 Copyright (c) 2020 Yevhenii Reizner
@@ -12623,39 +12663,107 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 154
-
-```text
-MIT License
-
-Copyright 2013-2014 RAD Game Tools and Valve Software
-Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
-Copyright (c) 2017 Frommi
-Copyright (c) 2017-2024 oyvindln
-
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
 ### Licence text 155
 
 ```text
+Copyright (c) 2019-2026 Frank Denis
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+--
+
+The sha512.rs, sha256.rs and slh_dsa.rs files in the src/crypto folder
+are covered by the license above.
+
+The other files in the src/crypto folder (blake2b.rs, cryptoutil.rs,
+curve25519.rs and ed25519.rs) are derived from the rust-crypto project:
+https://github.com/DaGenix/rust-crypto
+
+Original ISC license follows:
+
+Copyright (c) 2006-2009 Graydon Hoare
+Copyright (c) 2009-2013 Mozilla Foundation
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
+### Licence text 156
+
+```text
+MIT License
+
+Copyright 2013-2014 RAD Game Tools and Valve Software
+Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
+Copyright (c) 2017 Frommi
+Copyright (c) 2017-2024 oyvindln
+
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### Licence text 157
+
+```text
 MIT License
 
 Copyright 2013-2014 RAD Game Tools and Valve Software
@@ -12682,7 +12790,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 156
+### Licence text 158
 
 ```text
 Copyright 2013-2014 RAD Game Tools and Valve Software
@@ -12701,7 +12809,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-### Licence text 157
+### Licence text 159
 
 ```text
                                  Apache License
@@ -12907,7 +13015,7 @@ Permission is granted to anyone to use this software for any purpose, including 
    limitations under the License.
 ```
 
-### Licence text 158
+### Licence text 160
 
 ```text
 Copyright (c) Radzivon Bartoshyk. All rights reserved.
@@ -12938,7 +13046,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Licence text 159
+### Licence text 161
 
 ```text
 Copyright 2019 Caleb Zulawski
@@ -12950,7 +13058,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 160
+### Licence text 162
 
 ```text
 Copyright Mozilla Foundation
@@ -12970,7 +13078,7 @@ See the Licenses for the specific language governing permissions and
 limitations under the Licenses.
 ```
 
-### Licence text 161
+### Licence text 163
 
 ```text
 MIT License
@@ -12996,7 +13104,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 162
+### Licence text 164
 
 ```text
 Copyright (c) 2016 The rust-native-tls Developers
@@ -13020,7 +13128,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 163
+### Licence text 165
 
 ```text
 MIT License
@@ -13046,7 +13154,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 164
+### Licence text 166
 
 ```text
 Copyright (c) 2015 The Gimli Developers
@@ -13076,7 +13184,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 165
+### Licence text 167
 
 ```text
 MIT License
@@ -13102,7 +13210,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 166
+### Licence text 168
 
 ```text
 The MIT License (MIT)
@@ -13132,7 +13240,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 167
+### Licence text 169
 
 ```text
 Copyright 2011-2017 Google Inc.
@@ -13152,7 +13260,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Licence text 168
+### Licence text 170
 
 ```text
 Copyright (c) 2022 Steven Fackler
@@ -13176,7 +13284,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 169
+### Licence text 171
 
 ```text
 Mozilla Public License Version 2.0
@@ -13554,7 +13662,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 ```
 
-### Licence text 170
+### Licence text 172
 
 ```text
 Copyright (c) 2015 Jonathan Reem
@@ -13584,7 +13692,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 171
+### Licence text 173
 
 ```text
 ===============================================================================
@@ -13598,7 +13706,7 @@ option. All files in the project carrying such notice may not be
 copied, modified, or distributed except according to those terms.
 ```
 
-### Licence text 172
+### Licence text 174
 
 ```text
 Copyright © 2019 The Pathfinder Project Developers.
@@ -13630,7 +13738,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 173
+### Licence text 175
 
 ```text
 Copyright (c) 2010 The Rust Project Developers
@@ -13660,7 +13768,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 174
+### Licence text 176
 
 ```text
 Copyright (c) 2017 Artyom Pavlov
@@ -13691,7 +13799,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 175
+### Licence text 177
 
 ```text
 Copyright (c) 2021-2025 The RustCrypto Project Developers
@@ -13721,7 +13829,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 176
+### Licence text 178
 
 ```text
 The MIT License (MIT)
@@ -13746,7 +13854,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 177
+### Licence text 179
 
 ```text
 Copyright (c) 2019 Yevhenii Reizner
@@ -13770,7 +13878,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Licence text 178
+### Licence text 180
 
 ```text
 Copyright (c) 2015 nwin
@@ -13800,7 +13908,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 179
+### Licence text 181
 
 ```text
 Copyright (c) 2020-2021 Joshua Barretto
@@ -13830,7 +13938,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 180
+### Licence text 182
 
 ```text
                               Apache License
@@ -14036,7 +14144,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Licence text 181
+### Licence text 183
 
 ```text
 Copyright (c) 2019 The CryptoCorrosion Contributors
@@ -14066,7 +14174,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 182
+### Licence text 184
 
 ```text
 Copyright (c) 2019 Embark Studios
@@ -14096,7 +14204,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 183
+### Licence text 185
 
 ```text
 MIT License
@@ -14122,7 +14230,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 184
+### Licence text 186
 
 ```text
 Copyright (c) 2022 Ivan Smirnov
@@ -14152,7 +14260,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 185
+### Licence text 187
 
 ```text
 Copyright (c) 2015 The quick-error Developers
@@ -14176,7 +14284,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 186
+### Licence text 188
 
 ```text
 The MIT License (MIT)
@@ -14204,7 +14312,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Licence text 187
+### Licence text 189
 
 ```text
 Copyrights in the Rand project are retained by their contributors. No
@@ -14221,7 +14329,7 @@ The Rand project includes code from the Rust project
 published under these same licenses.
 ```
 
-### Licence text 188
+### Licence text 190
 
 ```text
                               Apache License
@@ -14402,7 +14510,7 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 END OF TERMS AND CONDITIONS
 ```
 
-### Licence text 189
+### Licence text 191
 
 ```text
 Copyright 2018 Developers of the Rand project
@@ -14433,7 +14541,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 190
+### Licence text 192
 
 ```text
                               Apache License
@@ -14625,7 +14733,7 @@ APPENDIX: How to apply the Apache License to your work.
    identification within third-party archives.
 ```
 
-### Licence text 191
+### Licence text 193
 
 ```text
                                  Apache License
@@ -14820,7 +14928,7 @@ APPENDIX: How to apply the Apache License to your work.
    limitations under the License.
 ```
 
-### Licence text 192
+### Licence text 194
 
 ```text
 Copyright 2019 Jeffrey Parsons
@@ -14832,7 +14940,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 193
+### Licence text 195
 
 ```text
 MIT License
@@ -14858,7 +14966,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 194
+### Licence text 196
 
 ```text
 Copyright (c) 2020 Osspial
@@ -14874,7 +14982,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-### Licence text 195
+### Licence text 197
 
 ```text
 Copyright (c) 2022 Eyal Kalderon
@@ -14904,7 +15012,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 196
+### Licence text 198
 
 ```text
 Copyright 2017 the Resvg Authors
@@ -14934,7 +15042,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 197
+### Licence text 199
 
 ```text
 MIT License
@@ -14960,7 +15068,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 198
+### Licence text 200
 
 ```text
 The MIT License (MIT)
@@ -14986,7 +15094,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 199
+### Licence text 201
 
 ```text
 Short version for non-lawyers:
@@ -15020,7 +15128,7 @@ is licensed under:
 at your option.
 ```
 
-### Licence text 200
+### Licence text 202
 
 ```text
                               Apache License
@@ -15226,7 +15334,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Licence text 201
+### Licence text 203
 
 ```text
 Copyright (c) 2023 Dirkjan Ochtman <dirkjan@ochtman.nl>
@@ -15256,7 +15364,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 202
+### Licence text 204
 
 ```text
 MIT License
@@ -15282,7 +15390,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 203
+### Licence text 205
 
 ```text
 Boost Software License - Version 1.0 - August 17th, 2003
@@ -15310,7 +15418,7 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 204
+### Licence text 206
 
 ```text
 The MIT License (MIT)
@@ -15336,7 +15444,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Licence text 205
+### Licence text 207
 
 ```text
 Copyright (c) 2015 steffengy
@@ -15349,7 +15457,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 206
+### Licence text 208
 
 ```text
 MIT License
@@ -15375,7 +15483,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 207
+### Licence text 209
 
 ```text
 Copyright (c) 2016-2019 Ulrik Sverdrup "bluss" and scopeguard developers
@@ -15405,7 +15513,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 208
+### Licence text 210
 
 ```text
 2019-2021 ticki <ticki@users.noreply.github.com>
@@ -15430,7 +15538,7 @@ Permission is hereby granted, free of charge, to any person obtaining a copy
  SOFTWARE.
 ```
 
-### Licence text 209
+### Licence text 211
 
 ```text
                     GNU GENERAL PUBLIC LICENSE
@@ -15774,7 +15882,7 @@ library.  If this is what you want to do, use the GNU Lesser General
 Public License instead of this License.
 ```
 
-### Licence text 210
+### Licence text 212
 
 ```text
                                  Apache License
@@ -15980,7 +16088,7 @@ Public License instead of this License.
    limitations under the License.
 ```
 
-### Licence text 211
+### Licence text 213
 
 ```text
 Copyright (c) Individual contributors
@@ -16004,7 +16112,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 212
+### Licence text 214
 
 ```text
 Copyright (c) 2016 Anthony Ramine
@@ -16034,7 +16142,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 213
+### Licence text 215
 
 ```text
 BSD 3-Clause License
@@ -16099,7 +16207,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 214
+### Licence text 216
 
 ```text
 Copyright (c) 2006-2009 Graydon Hoare
@@ -16131,7 +16239,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 215
+### Licence text 217
 
 ```text
 Copyright 2015 Nicholas Allegra (comex).
@@ -16149,7 +16257,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Licence text 216
+### Licence text 218
 
 ```text
 The MIT License (MIT)
@@ -16175,7 +16283,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Licence text 217
+### Licence text 219
 
 ```text
 Copyright (c) 2017 tokio-jsonrpc developers
@@ -16205,7 +16313,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 218
+### Licence text 220
 
 ```text
 MIT License
@@ -16231,7 +16339,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 219
+### Licence text 221
 
 ```text
 The MIT License (MIT)
@@ -16257,7 +16365,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 220
+### Licence text 222
 
 ```text
 Copyright 2012-2016 The Rust Project Developers.
@@ -16269,7 +16377,7 @@ http://www.apache.org/licenses/LICENSE-2.0> or the MIT license
 option.
 ```
 
-### Licence text 221
+### Licence text 223
 
 ```text
 Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -16291,7 +16399,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 222
+### Licence text 224
 
 ```text
 Copyright (c) 2019 Carl Lerche
@@ -16321,7 +16429,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 223
+### Licence text 225
 
 ```text
 Copyright (c) 2021 Orson Peters <orsonpeters@gmail.com>
@@ -16345,7 +16453,7 @@ the following restrictions:
  3. This notice may not be removed or altered from any source distribution.
 ```
 
-### Licence text 224
+### Licence text 226
 
 ```text
 Copyright (c) 2018 The Servo Project Developers
@@ -16375,7 +16483,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 225
+### Licence text 227
 
 ```text
 The MIT License (MIT)
@@ -16401,7 +16509,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 226
+### Licence text 228
 
 ```text
 Copyright (c) 2017 Robert Grosse
@@ -16431,7 +16539,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 227
+### Licence text 229
 
 ```text
 MIT License
@@ -16457,7 +16565,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 228
+### Licence text 230
 
 ```text
 Copyright (c) 2022 Yevhenii Reizner
@@ -16481,7 +16589,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Licence text 229
+### Licence text 231
 
 ```text
 MIT License
@@ -16507,7 +16615,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 230
+### Licence text 232
 
 ```text
 Copyright (c) 2016-2017 Isis Agora Lovecruft, Henry de Valence. All rights reserved.
@@ -16541,7 +16649,7 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Licence text 231
+### Licence text 233
 
 ```text
 MIT License
@@ -16567,7 +16675,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 232
+### Licence text 234
 
 ```text
 Copyright (c) 2018 Yevhenii Reizner
@@ -16591,7 +16699,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Licence text 233
+### Licence text 235
 
 ```text
 Copyright (c) 2020 Chad Brokaw
@@ -16621,7 +16729,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 234
+### Licence text 236
 
 ```text
 Copyright 2016 Nika Layzell
@@ -16633,7 +16741,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 235
+### Licence text 237
 
 ```text
 MIT License
@@ -16659,7 +16767,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 236
+### Licence text 238
 
 ```text
 MIT License
@@ -16686,7 +16794,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 237
+### Licence text 239
 
 ```text
 Copyright (c) The tar-rs Project Contributors
@@ -16716,7 +16824,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 238
+### Licence text 240
 
 ```text
 Copyright 2022 Caleb Zulawski
@@ -16728,7 +16836,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 239
+### Licence text 241
 
 ```text
 Copyright (c) 2015 Steven Allen
@@ -16758,7 +16866,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 240
+### Licence text 242
 
 ```text
 MIT License
@@ -16784,7 +16892,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 241
+### Licence text 243
 
 ```text
 Copyright (c) 2011 Google Inc. All rights reserved.
@@ -16819,7 +16927,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Licence text 242
+### Licence text 244
 
 ```text
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
@@ -16829,7 +16937,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 243
+### Licence text 245
 
 ```text
 Copyright (c) 2019 Tokio Contributors
@@ -16859,7 +16967,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 244
+### Licence text 246
 
 ```text
 The MIT License (MIT)
@@ -16885,13 +16993,13 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 245
+### Licence text 247
 
 ```text
 MIT OR Apache-2.0
 ```
 
-### Licence text 246
+### Licence text 248
 
 ```text
                               Apache License
@@ -17097,7 +17205,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Licence text 247
+### Licence text 249
 
 ```text
 The MIT License (MIT)
@@ -17123,7 +17231,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 248
+### Licence text 250
 
 ```text
 This project is copyright 2015, The Servo Project Developers (given in the
@@ -17136,7 +17244,7 @@ carrying such notice may not be copied, modified, or distributed except
 according to those terms.
 ```
 
-### Licence text 249
+### Licence text 251
 
 ```text
 UNICODE LICENSE V3
@@ -17180,7 +17288,7 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 ```
 
-### Licence text 250
+### Licence text 252
 
 ```text
                               Apache License
@@ -17386,7 +17494,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Licence text 251
+### Licence text 253
 
 ```text
 MIT License
@@ -17418,7 +17526,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 252
+### Licence text 254
 
 ```text
 Licensed under the Apache License, Version 2.0
@@ -17430,7 +17538,7 @@ notice may not be copied, modified, or distributed except
 according to those terms.
 ```
 
-### Licence text 253
+### Licence text 255
 
 ```text
 MIT License
@@ -17456,7 +17564,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 254
+### Licence text 256
 
 ```text
 Copyright 2022 Martin Algesten
@@ -17468,7 +17576,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 255
+### Licence text 257
 
 ```text
 Copyright Mozilla Foundation
@@ -17515,7 +17623,7 @@ licensed under the Apache License, Version 2.0 <LICENSE-APACHE> or
 <LICENSE-MIT> or <http://opensource.org/licenses/MIT>, at your option.
 ```
 
-### Licence text 256
+### Licence text 258
 
 ```text
 Copyright Mozilla Foundation
@@ -17562,7 +17670,7 @@ licensed under the Apache License, Version 2.0 <LICENSE-APACHE> or
 <LICENSE-MIT> or <http://opensource.org/licenses/MIT>, at your option.
 ```
 
-### Licence text 257
+### Licence text 259
 
 ```text
 Copyright Mozilla Foundation
@@ -17587,7 +17695,7 @@ Test code is dedicated to the Public Domain when so designated (see
 the individual files for PD/CC0-dedicated sections).
 ```
 
-### Licence text 258
+### Licence text 260
 
 ```text
 Copyright (c) 2014 The Rust Project Developers
@@ -17618,7 +17726,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 259
+### Licence text 261
 
 ```text
 Copyright (c) 2017 Jim McGrath
@@ -17648,7 +17756,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 260
+### Licence text 262
 
 ```text
 The MIT License (MIT)
@@ -17672,7 +17780,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 261
+### Licence text 263
 
 ```text
 The MIT License (MIT)
@@ -17698,7 +17806,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 262
+### Licence text 264
 
 ```text
 Copyright (c) 2015 Elinor Berger
@@ -17722,7 +17830,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Licence text 263
+### Licence text 265
 
 ```text
                   GNU LESSER GENERAL PUBLIC LICENSE
@@ -18234,7 +18342,7 @@ if necessary.  Here is a sample; alter the names:
 That's all there is to it!
 ```
 
-### Licence text 264
+### Licence text 266
 
 ```text
                                  Apache License
@@ -18440,7 +18548,7 @@ That's all there is to it!
    limitations under the License.
 ```
 
-### Licence text 265
+### Licence text 267
 
 ```text
 MIT License
@@ -18466,7 +18574,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 266
+### Licence text 268
 
 ```text
 The MIT License (MIT)
@@ -18492,7 +18600,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 267
+### Licence text 269
 
 ```text
 Copyright (c) 2015 fangyuanziti
@@ -18516,7 +18624,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Licence text 268
+### Licence text 270
 
 ```text
                                  Apache License
@@ -18722,7 +18830,7 @@ THE SOFTWARE.
    limitations under the License.
 ```
 
-### Licence text 269
+### Licence text 271
 
 ```text
     MIT License
@@ -18748,7 +18856,7 @@ THE SOFTWARE.
     SOFTWARE
 ```
 
-### Licence text 270
+### Licence text 272
 
 ```text
 Permission is hereby granted, free of charge, to any person obtaining
@@ -18771,7 +18879,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 271
+### Licence text 273
 
 ```text
 Copyright (c) 2015 Igor Shaula
@@ -18795,7 +18903,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Licence text 272
+### Licence text 274
 
 ```text
 Copyright 2019 x11rb Contributers
@@ -18825,7 +18933,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 273
+### Licence text 275
 
 ```text
 MIT License
@@ -18851,7 +18959,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 274
+### Licence text 276
 
 ```text
 Copyright (c) 2016 Remi Thebault <remi.thebault@gmail.com>
@@ -18881,7 +18989,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 275
+### Licence text 277
 
 ```text
                                  Apache License
@@ -19087,7 +19195,7 @@ DEALINGS IN THE SOFTWARE.
    limitations under the License.
 ```
 
-### Licence text 276
+### Licence text 278
 
 ```text
 Copyright (c) 2022-2023 John Nunley
@@ -19111,7 +19219,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 277
+### Licence text 279
 
 ```text
 Copyright (c) 2022-2023 John Nunley
@@ -19127,7 +19235,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-### Licence text 278
+### Licence text 280
 
 ```text
 The MIT License (MIT)
@@ -19153,7 +19261,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 279
+### Licence text 281
 
 ```text
 Copyright (c) 2020 Chad Brokaw
@@ -19177,7 +19285,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Licence text 280
+### Licence text 282
 
 ```text
 The MIT License (MIT)
@@ -19206,7 +19314,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 281
+### Licence text 283
 
 ```text
 Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
@@ -19236,7 +19344,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 282
+### Licence text 284
 
 ```text
 Copyright (c) 2026 Zeeshan Ali Khan & zcheapstr contributors
@@ -19266,7 +19374,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 283
+### Licence text 285
 
 ```text
 MIT License
@@ -19292,7 +19400,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 284
+### Licence text 286
 
 ```text
                                  Apache License
@@ -19498,7 +19606,7 @@ SOFTWARE.
    limitations under the License.
 ```
 
-### Licence text 285
+### Licence text 287
 
 ```text
 Copyright 2019 The Fuchsia Authors.
@@ -19527,7 +19635,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Licence text 286
+### Licence text 288
 
 ```text
 Copyright 2023 The Fuchsia Authors
@@ -19557,7 +19665,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 287
+### Licence text 289
 
 ```text
 Copyright (c) 2018-2026 The RustCrypto Project Developers
@@ -19587,7 +19695,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 288
+### Licence text 290
 
 ```text
 Copyright (c) 2019-2026 The RustCrypto Project Developers
@@ -19617,7 +19725,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 289
+### Licence text 291
 
 ```text
 Copyright (c) 2026 Zeeshan Ali Khan & zgvariant contributors
@@ -19647,7 +19755,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 290
+### Licence text 292
 
 ```text
 Copyright (c) 2026 Zeeshan Ali Khan & zocket contributors
@@ -19677,7 +19785,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Licence text 291
+### Licence text 293
 
 ```text
 Copyright (c) 2026 Zeeshan Ali Khan & zruntime contributors
@@ -19713,7 +19821,7 @@ benchmark (`benches/broadcast.rs`) come from the async-broadcast crate
 Copyright (c) 2020 Yoshua Wuyts, Stjepan Glavina & Zeeshan Ali Khan
 ```
 
-### Licence text 292
+### Licence text 294
 
 ```text
 MIT License
@@ -19739,7 +19847,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Licence text 293
+### Licence text 295
 
 ```text
 zlib License

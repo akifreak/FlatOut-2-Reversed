@@ -5,9 +5,7 @@ use std::sync::mpsc::{self, TryRecvError};
 use std::time::Duration;
 
 use fo2launcher_core::feed::GitHubFeed;
-use fo2launcher_core::flow::{
-    CancelToken, Channel, ErrorKind, Event, FlowState, ReleaseRequest, Step,
-};
+use fo2launcher_core::flow::{CancelToken, ErrorKind, Event, FlowState, ReleaseRequest, Step};
 use fo2launcher_core::update::{self, Placement, UpdateCheck};
 use fo2launcher_core::{paths::Settings, play};
 use gpui::{prelude::*, App, Context, Entity, Window};
@@ -30,7 +28,6 @@ pub struct Launcher {
     tag: Entity<TextField>,
     work: Entity<TextField>,
     out: Entity<TextField>,
-    channel: Option<Channel>,
     install: InstallView,
     run: Option<Running>,
     confirm_close: bool,
@@ -54,7 +51,6 @@ pub struct Launcher {
 impl Launcher {
     pub fn new(
         smoke: bool,
-        channel: Option<Channel>,
         updated_from: Option<String>,
         recovery_notice: Option<String>,
         window: &mut Window,
@@ -68,7 +64,6 @@ impl Launcher {
             tag: cx.new(|cx| TextField::new("Latest release", cx)),
             work: cx.new(|cx| TextField::new("Path to the work folder", cx)),
             out: cx.new(|cx| TextField::new("Path to the install folder", cx)),
-            channel,
             install: InstallView::default(),
             run: None,
             confirm_close: false,
@@ -141,14 +136,6 @@ impl Launcher {
             && !matches!(self.launcher_update, LauncherUpdate::Working)
     }
 
-    fn set_channel(&mut self, channel: Option<Channel>, cx: &mut Context<Self>) {
-        if self.channel != channel {
-            self.channel = channel;
-            self.discover_update(cx);
-            cx.notify();
-        }
-    }
-
     fn discover_update(&mut self, cx: &mut Context<Self>) {
         if !LauncherUpdate::discovery_allowed(self.updated_from.as_deref(), self.update_dismissed) {
             return;
@@ -160,10 +147,7 @@ impl Launcher {
         let cancel = CancelToken::new();
         self.update_discovery = Some(cancel.clone());
         let worker_cancel = cancel.clone();
-        let request = ReleaseRequest {
-            channel: self.channel,
-            tag: None,
-        };
+        let request = ReleaseRequest::default();
         let feed = self.feed.clone();
         let task = cx.background_spawn(async move {
             let target = update::target_for_running_launcher();
@@ -259,7 +243,6 @@ impl Launcher {
         };
         let tag = self.tag.read(cx).text.trim();
         let request = ReleaseRequest {
-            channel: self.channel,
             tag: (!tag.is_empty()).then(|| tag.into()),
         };
         self.install = InstallView::new(PathBuf::from(&settings.game));

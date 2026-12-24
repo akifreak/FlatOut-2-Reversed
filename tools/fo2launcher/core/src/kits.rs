@@ -1,7 +1,7 @@
 //! Disk-backed kit store. Open one store per flow; the lock spans the whole flow.
 
 use crate::download::{read_limited, KitDownloader};
-use crate::feed::{commit_sha, tag_channel, GitHubFeed};
+use crate::feed::{commit_sha, is_release_tag, GitHubFeed};
 use crate::flow::{
     BuildRunner, CancelToken, ErrorKind, Event, Flow, FlowConfig, FlowError, FlowState, KitHandle,
     KitId, KitStore, Release, Staging, Step,
@@ -343,7 +343,7 @@ impl KitStore for DiskKitStore {
     }
 
     fn downloads_dir(&self, release: &Release) -> Result<PathBuf, FlowError> {
-        if tag_channel(&release.tag) != Some(release.channel) || !commit_sha(&release.git_commit) {
+        if !is_release_tag(&release.tag) || !commit_sha(&release.git_commit) {
             return Err(store("Invalid release cache identity".into()));
         }
         fs::create_dir_all(&self.downloads)
@@ -463,7 +463,7 @@ pub fn run_kit_flow(
     let flow = Flow {
         feed,
         downloader: &KitDownloader::default(),
-        verifier: &ArchiveKitVerifier,
+        verifier: &ArchiveKitVerifier::default(),
         store: disk,
         runner,
     };

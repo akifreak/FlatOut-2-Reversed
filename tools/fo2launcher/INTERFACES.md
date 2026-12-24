@@ -40,7 +40,7 @@ Sizes in bytes; when work and install are on the same filesystem the needs are s
 
 ## Kit identity and store
 - `kits/<git_commit>-<platform>/`, `git_commit` = 40 lowercase hex, equal to the commit the resolved release tag names
-  (a nightly tag's short SHA is a prefix; for a stable tag, the commit from the API's tag object). `kit_version` is 1.
+  (from the API's tag object). `kit_version` is 1.
 - `active` is a file naming the active kit, written through `active.tmp` and a rename.
 - One lock file held across install, activate and cleanup. Staging in `kits/.staging-<random>/`, same filesystem,
   created exclusively. An already verified kit of the same identity is reused. After a failed or cancelled build
@@ -48,11 +48,13 @@ Sizes in bytes; when work and install are on the same filesystem the needs are s
   `active.tmp`. Only `kits/.staging-*` directories this process created are ever deleted; an existing kit or a folder
   the user chose is never deleted. Keep one previous kit.
 
-## Feed and channels
-Repository `owner/name` is a compile-time constant. `stable`: newest non-prerelease whose tag matches
-`^v[0-9]+\.[0-9]+\.[0-9]+$`. `nightly`: newest published prerelease whose tag matches
-`^nightly-[0-9]{8}-[0-9a-f]{7,40}$`. Default: stable if one exists, else nightly; the UI always shows which. Anonymous
-GitHub API with the User-Agent `FlatOut2Recomp-Launcher/<version>`, ETag caching, nothing about the user.
+## Feed (no channels, no nightlies)
+Repository `owner/name` is a compile-time constant. The launcher reads only **published, non-prerelease releases whose tag
+matches `^v[0-9]+\.[0-9]+\.[0-9]+$`** whose asset set is exactly the two launchers; the newest by `published_at` wins, or the one
+named by `--release <tag>`. Drafts, prereleases, `nightly-…` tags and layout-1 releases (kit files in the player release)
+are ignored (listing) or rejected as an unknown layout (explicit tag). There is no channel setting: `--channel` is a usage
+error in every command, and the UI shows the release version only. Anonymous GitHub API with the User-Agent
+`FlatOut2Recomp-Launcher/<version>`, ETag caching, nothing about the user.
 
 ## Flow
 `resolve -> download -> verify -> activate -> check-game -> build -> ready`. First-run order: detection fills the
@@ -62,36 +64,43 @@ exists the folder shows "not checked yet"). Events go to the UI.
 ## Headless command line of the app (no window)
 `--version`; `--self-check` (paths, prerequisites, no network; Linux: python3 version and `import capstone, pefile`
 under `-I`, `clang`, `clang++`, the Vulkan loader); `--licenses` (the embedded notices);
-`--headless-install --channel <stable|nightly> [--release <tag>] --game <dir> [--data-dir <dir>]` exits 0 or 1 with
+`--headless-install [--release <vX.Y.Z>] --game <dir> [--data-dir <dir>]` exits 0 or 1 with
 progress on stdout; `--smoke-window` (L0: open the real window, wait for the first presented frame, exit 0).
 
-## Release layout 2 (decided 2026-12-24; the contract between the release workflow (RL) and the launcher (LU))
+## Release layout 2 (the only layout; the contract between the release workflow and the launcher)
 
 | Release | Tag | Kind | Assets (exactly) |
 |---|---|---|---|
-| player, nightly | `nightly-YYYYMMDD-<12 hex>` | published prerelease | `FlatOut2Recomp-Launcher-x86_64.exe`, `FlatOut2Recomp-Launcher-x86_64.AppImage` |
-| player, stable | `vX.Y.Z` | published release, latest | the same two files, byte-identical to the nightly's |
-| kit | `kit-<40 lowercase hex>` (the full commit) | published prerelease, never latest | `fo2-kit-linux-x64.tar.zst`, `fo2-kit-win-x64.zip`, both `…-manifest.json`, both `…-LICENSES.txt`, `ffmpeg-<ver>.tar.xz`, `ffmpeg-{linux,win}-x64-config.txt`, `SHA256SUMS` (10 assets) |
+| player | `vX.Y.Z` | published release, latest | `FlatOut2Recomp-Launcher-x86_64.exe`, `FlatOut2Recomp-Launcher-x86_64.AppImage` (2 assets) |
+| kit | `kit-<40 lowercase hex>` (the full commit) | published prerelease, never latest | `fo2-kit-linux-x64.tar.zst`, `fo2-kit-win-x64.zip`, both `…-manifest.json`, both `…-LICENSES.txt`, `ffmpeg-<ver>.tar.xz`, `ffmpeg-{linux,win}-x64-config.txt`, `SHA256SUMS`, `SHA256SUMS.minisig` (11 assets) |
 
-- The kit release's `SHA256SUMS` has 11 lines (the 9 kit files and the two launchers) and is the one source of every
-  hash. The player release has no `SHA256SUMS`. One kit release per commit; a nightly and the stable promoted from it share it.
-- Publication order: the kit release first (draft, checked, published, checked through the public endpoint), then the
-  player release. A launcher that sees a player release always finds its kit.
-- **Layout 1** (v0.1.0 and the nightlies 2026-12-21 to 2026-12-23) has kits, manifests, LICENSES, FFmpeg and `SHA256SUMS`
-  in the player release. Supported sets: (a) the 9 kit files and `SHA256SUMS`, no launchers; (b) the same plus the two
-  launchers. Anything else, in either layout, is "unknown layout".
-- `flow::Release`: `assets` are the kit's files (layout 1: the player release's; layout 2: the kit release's),
-  `kit_release` is `Some("kit-<commit>")` in layout 2, `launcher_assets` the player release's launcher files,
-  `page_url` the player release page. The kit's download cache stays keyed by the player tag.
-- Error kinds: an unknown layout, a draft kit release or a kit tag at another commit is `Verify`; a 404 for the kit
-  release is `Other` ("the kit for <tag> is not published yet").
+- The kit release's `SHA256SUMS` covers the 9 kit files and the two launchers and is the one source of every hash. The
+  player release has no `SHA256SUMS`. One kit release per commit.
+- **Signature.** `SHA256SUMS.minisig` is a minisign signature over the exact bytes of `SHA256SUMS`, made by the user with
+  the key whose public half is `tools/release/minisign.pub` (compiled into the launcher with `include_str!`; currently a
+  minisign 2 SLH-DSA key; the verifier is the `minisign-verify` crate, which also reads Ed25519 keys, so a key change is
+  a file change only). Legacy (non-prehashed) signatures are refused; the trusted comment is not used for anything.
+  `core/src/sig.rs` (`TrustedKey::verify_sums`) is called **before any hash from `SHA256SUMS` is read**, for kits
+  (`ArchiveKitVerifier`) and for the launcher self-update. A missing, malformed or wrong-key signature or changed sums
+  is a `Verify` error (kits) or `Unavailable` ("SHA256SUMS signature check failed …", self-update check): no fallback,
+  no "unsigned" mode. Tests build their own keys (`core/tests/common_sig.rs`) and pass them in
+  (`ArchiveKitVerifier::with_key`, `update::check_with`); one committed public fixture
+  (`core/tests/fixtures/sig/`) was signed by the real `minisign` tool with a throwaway SLH-DSA key.
+- Publication order: the kit release first (draft, signed, checked, published), then the player release. A launcher
+  that sees a player release always finds its kit. `v0.2.0` appears only signed. Nothing is published by CI.
+- `flow::Release`: `assets` are the kit release's 11 files, `kit_release` is `kit-<commit>`, `launcher_assets` the
+  player release's two launcher files, `page_url` the player release page. `ReleaseRequest` is `{ tag: Option<String> }`;
+  `Event::Resolved { tag }`. The kit's download cache stays keyed by the player tag.
+- Error kinds: an unknown layout (any other asset set), a draft kit release, a kit tag at another commit or a bad
+  signature is `Verify`; a 404 for the kit release is `Other` ("the kit for <tag> is not published yet").
 
 ## Self-update (LU)
 
 - Own commit = the one `--version` prints; `unknown` or not 40 lowercase hex never offers an update.
 - Offer only when `GET /compare/<own>...<C>` says `status == "ahead"` (both validated full SHAs, response ≤ 1 MiB); behind,
   diverged, identical, 404, unknown status or a malformed body is `NotNewer`; a rate limit or network error is `Unavailable`.
-- The expected SHA-256 comes from the kit release's `SHA256SUMS` (layout 1: the player release's) before the download.
+- The expected SHA-256 comes from the kit release's `SHA256SUMS`, read only after `SHA256SUMS.minisig` verified (see
+  "Release layout 2"), before the download.
   Mandatory checks: SHA-256, magic bytes (ELF + `AI\x02` / `MZ` + PE machine 0x8664), and the candidate's `--version`
   printing exactly C (60 s; on Linux with `--appimage-extract-and-run` and `APPIMAGE`, `APPDIR`, `ARGV0`, `OWD` removed).
 - Placement: Linux only for an AppImage (`$APPIMAGE` absolute, a regular file owned by the user, the file this process
@@ -107,7 +116,7 @@ progress on stdout; `--smoke-window` (L0: open the real window, wait for the fir
 - Restart: the new file is started detached with the original arguments (earlier `--updated-from`, `--self-update`,
   `--check-update` removed) plus `--updated-from <old commit>`, which suppresses update discovery for that start; the
   old process exits normally. `recover_at_start` (journal-driven) runs at every start before the UI.
-- Headless: `--check-update [--channel c] [--release <tag>] [--data-dir <dir>]` prints one line (`update: available <tag> <commit>`,
-  `update: none (<reason>)`, `update: unavailable (<reason>)`) and exits 0; `--self-update [--channel c] [--data-dir <dir>]` does check,
+- Headless: `--check-update [--release <vX.Y.Z>] [--data-dir <dir>]` prints one line (`update: available <tag> <commit>`,
+  `update: none (<reason>)`, `update: unavailable (<reason>)`) and exits 0; `--self-update [--data-dir <dir>]` does check,
   download, verify and placement without restarting (prints the new path or `link-only: <url>`; exit 0 when replaced or
   up to date, else 1); `--self-update --restart` also restarts. `--updated-from <commit>` is internal.

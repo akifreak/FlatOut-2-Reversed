@@ -82,35 +82,10 @@ impl std::error::Error for FlowError {}
 // Data shared with L2
 // ---------------------------------------------------------------------------------------------------------------
 
-/// The release channel (INTERFACES.md "Feed and channels").
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Channel {
-    Stable,
-    Nightly,
-}
-
-impl Channel {
-    pub fn name(self) -> &'static str {
-        match self {
-            Channel::Stable => "stable",
-            Channel::Nightly => "nightly",
-        }
-    }
-    pub fn parse(text: &str) -> Option<Channel> {
-        match text {
-            "stable" => Some(Channel::Stable),
-            "nightly" => Some(Channel::Nightly),
-            _ => None,
-        }
-    }
-}
-
-/// What the user asked for: a channel, optionally pinned to one tag (`--release <tag>`).
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// What the user asked for: the newest published release, optionally pinned to one `vX.Y.Z` tag (`--release <tag>`).
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct ReleaseRequest {
-    /// `None`: the default (stable if one exists, else nightly).
-    pub channel: Option<Channel>,
-    /// An exact tag; it must belong to `channel`'s tag pattern (and to one of the two patterns when `channel` is None).
+    /// An exact tag; it must match `^v[0-9]+\.[0-9]+\.[0-9]+$`.
     pub tag: Option<String>,
 }
 
@@ -127,17 +102,14 @@ pub struct Asset {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Release {
     pub tag: String,
-    /// The channel the release belongs to.
-    pub channel: Channel,
-    /// True when the request named no channel and stable did not exist, so nightly was used.
-    pub fell_back: bool,
     /// 40 lowercase hex characters, equal to the commit the tag names (INTERFACES.md "Kit identity").
     pub git_commit: String,
-    /// The kit's files: in layout 1 the player release's own assets, in layout 2 the assets of `kit-<commit>`.
+    /// The kit's files: the 11 assets of `kit-<commit>` (INTERFACES.md "Release layout 2"), including
+    /// `SHA256SUMS` and `SHA256SUMS.minisig`.
     pub assets: Vec<Asset>,
-    /// The `kit-<commit>` tag (layout 2), `None` for layout 1 (INTERFACES.md "Release layout 2").
-    pub kit_release: Option<String>,
-    /// The player release's launcher files (layout 2, and layout 1 set (b)); empty when it has none.
+    /// The `kit-<commit>` tag.
+    pub kit_release: String,
+    /// The player release's two launcher files.
     pub launcher_assets: Vec<Asset>,
     /// The player release's page, for "download it yourself" links.
     pub page_url: String,
@@ -184,9 +156,8 @@ pub struct Staging {
 
 /// Reads the release feed. Network, ETag caching and paging are the implementation's business.
 pub trait FeedSource {
-    /// Resolve `request` to one release. With no explicit channel the implementation applies the default (stable if
-    /// one exists, else nightly) and reports it through `Release::fell_back`. Errors: `Network`, or `Other` when the
-    /// tag does not exist or does not match the channel's pattern.
+    /// Resolve `request` to one published `vX.Y.Z` release (the newest when no tag is named). Errors: `Network`, or
+    /// `Other` when the tag does not exist or is not a `vX.Y.Z` tag.
     fn resolve(&self, request: &ReleaseRequest, cancel: &CancelToken)
         -> Result<Release, FlowError>;
 }
@@ -348,12 +319,8 @@ impl Step {
 pub enum Event {
     /// A step begins.
     StepStarted(Step),
-    /// The feed answered. The UI always shows which channel is in use (`fell_back` says it was not asked for).
-    Resolved {
-        tag: String,
-        channel: Channel,
-        fell_back: bool,
-    },
+    /// The feed answered with this published release.
+    Resolved { tag: String },
     /// The kit already existed and verified: download, verify and extract are skipped.
     KitReused { tag: String },
     /// Download progress of one asset.
@@ -512,8 +479,6 @@ impl Flow<'_> {
         }
         on_event(&Event::Resolved {
             tag: release.tag.clone(),
-            channel: release.channel,
-            fell_back: release.fell_back,
         });
         on_event(&Event::StepFinished(Step::Resolve));
         let id = KitId {
@@ -650,10 +615,9 @@ impl Flow<'_> {
 // The headless install
 // ---------------------------------------------------------------------------------------------------------------
 
-/// The arguments of `--headless-install --channel <c> [--release <tag>] --game <dir> [--data-dir <dir>]`.
+/// The arguments of `--headless-install [--release <tag>] --game <dir> [--data-dir <dir>]`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HeadlessArgs {
-    pub channel: Option<Channel>,
     pub release: Option<String>,
     pub game: PathBuf,
     pub data_dir: Option<PathBuf>,
@@ -662,7 +626,6 @@ pub struct HeadlessArgs {
 impl HeadlessArgs {
     pub fn request(&self) -> ReleaseRequest {
         ReleaseRequest {
-            channel: self.channel,
             tag: self.release.clone(),
         }
     }
@@ -671,7 +634,6 @@ impl HeadlessArgs {
 /// Parse the app's argument list (the whole list is fine: `--headless-install` itself is skipped; `--flag value` and
 /// `--flag=value` both work). The error is a plain sentence.
 pub fn parse_headless_args(args: &[String]) -> Result<HeadlessArgs, String> {
-    let mut channel = None;
     let mut release = None;
     let mut game = None;
     let mut data_dir = None;
@@ -685,10 +647,13 @@ pub fn parse_headless_args(args: &[String]) -> Result<HeadlessArgs, String> {
         if flag == "--headless-install" {
             continue;
         }
-        if !matches!(
-            flag.as_str(),
-            "--channel" | "--release" | "--game" | "--data-dir"
-        ) {
+        if flag == "--channel" {
+            return Err(
+                "--channel was removed: the launcher reads only the newest published vX.Y.Z release"
+                    .to_string(),
+            );
+        }
+        if !matches!(flag.as_str(), "--release" | "--game" | "--data-dir") {
             return Err(format!("Unknown argument: {flag}"));
         }
         let value = match inline {
@@ -700,12 +665,6 @@ pub fn parse_headless_args(args: &[String]) -> Result<HeadlessArgs, String> {
             }
         };
         match flag.as_str() {
-            "--channel" => {
-                channel = Some(
-                    Channel::parse(&value)
-                        .ok_or_else(|| "--channel must be stable or nightly".to_string())?,
-                )
-            }
             "--release" => release = Some(value),
             "--game" => game = Some(PathBuf::from(value)),
             _ => data_dir = Some(PathBuf::from(value)),
@@ -713,7 +672,6 @@ pub fn parse_headless_args(args: &[String]) -> Result<HeadlessArgs, String> {
     }
     let game = game.ok_or_else(|| "--game <dir> is required".to_string())?;
     Ok(HeadlessArgs {
-        channel,
         release,
         game,
         data_dir,
@@ -739,19 +697,7 @@ pub fn headless_install(
         cfg,
         &mut |event| match event {
             Event::StepStarted(step) => say(format!("step {}", step.name())),
-            Event::Resolved {
-                tag,
-                channel,
-                fell_back,
-            } => say(format!(
-                "release {tag} on the {} channel{}",
-                channel.name(),
-                if *fell_back {
-                    " (no stable release exists yet)"
-                } else {
-                    ""
-                }
-            )),
+            Event::Resolved { tag } => say(format!("release {tag}")),
             Event::KitReused { tag } => say(format!(
                 "the kit for {tag} is already installed and verified"
             )),

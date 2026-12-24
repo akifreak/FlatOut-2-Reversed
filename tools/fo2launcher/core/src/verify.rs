@@ -5,6 +5,7 @@ use crate::extract::{checked_name, unpack};
 use crate::feed::{commit_sha, lowercase_hex};
 use crate::flow::{Asset, CancelToken, ErrorKind, FlowError, KitId, KitVerifier, Release, Staging};
 use crate::kits::require_kind;
+use crate::sig::TrustedKey;
 use serde::{de, Deserialize, Deserializer};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashSet};
@@ -284,10 +285,18 @@ pub(crate) fn checked_installed(
     Ok(digest)
 }
 
+/// Verifies kits against the release's `SHA256SUMS`, which must carry a valid signature from `key` first.
 #[derive(Default)]
-pub struct ArchiveKitVerifier;
+pub struct ArchiveKitVerifier {
+    key: TrustedKey,
+}
 
 impl ArchiveKitVerifier {
+    /// A verifier that trusts `key` instead of the compiled-in release key (tests).
+    pub fn with_key(key: TrustedKey) -> Self {
+        Self { key }
+    }
+
     fn check(
         &self,
         id: &KitId,
@@ -300,6 +309,10 @@ impl ArchiveKitVerifier {
             require_kind(file, true)?;
         }
         let sums = read_file(&downloads.join("SHA256SUMS"), MAX_SUMS_BYTES)?;
+        // The signature comes first: no hash from SHA256SUMS is looked at before it verifies.
+        let signature = read_file(&downloads.join("SHA256SUMS.minisig"), MAX_SUMS_BYTES)
+            .map_err(|e| format!("SHA256SUMS.minisig: {e}"))?;
+        self.key.verify_sums(&sums, &signature)?;
         let sums = parse_sums(&sums)?;
         let expected = |name| {
             sums.get(name)
@@ -353,6 +366,7 @@ impl KitVerifier for ArchiveKitVerifier {
             platform.archive_name(),
             platform.manifest_name(),
             "SHA256SUMS",
+            "SHA256SUMS.minisig",
         ]
         .into_iter()
         .map(|name| {

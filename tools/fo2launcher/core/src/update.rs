@@ -10,13 +10,14 @@ use std::time::{Duration, Instant};
 
 use crate::download::{read_limited, KitDownloader, MAX_LAUNCHER_BYTES, MAX_SUMS_BYTES};
 use crate::feed::{
-    commit_sha, tag_channel, GitHubFeed, LAUNCHER_LINUX, LAUNCHER_WINDOWS, REPOSITORY,
+    commit_sha, is_release_tag, GitHubFeed, LAUNCHER_LINUX, LAUNCHER_WINDOWS, REPOSITORY,
 };
 use crate::flow::{
     Asset, CancelToken, Downloader, ErrorKind, FeedSource, FlowError, ReleaseRequest,
 };
 use crate::kits::{require_kind, try_lock};
 use crate::paths::Dirs;
+use crate::sig::TrustedKey;
 use crate::verify::{launcher_magic, parse_sums};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -30,7 +31,7 @@ const LAUNCHER_ASSET: &str = if cfg!(windows) {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UpdateCheck {
     UpToDate,
-    /// The channel's release is not a descendant of the running commit (behind, diverged, unknown, malformed).
+    /// The newest release is not a descendant of the running commit (behind, diverged, unknown, malformed).
     NotNewer {
         reason: String,
     },
@@ -284,12 +285,20 @@ pub fn check(
     own_commit: &str,
     cancel: &CancelToken,
 ) -> UpdateCheck {
-    check_with(feed, &KitDownloader::default(), request, own_commit, cancel)
+    check_with(
+        feed,
+        &KitDownloader::default(),
+        &TrustedKey::production(),
+        request,
+        own_commit,
+        cancel,
+    )
 }
 
 fn check_with(
     feed: &GitHubFeed,
     downloader: &KitDownloader,
+    key: &TrustedKey,
     request: &ReleaseRequest,
     own_commit: &str,
     cancel: &CancelToken,
@@ -330,10 +339,18 @@ fn check_with(
     else {
         return unavailable("release has no SHA256SUMS".into());
     };
-    let expected_sha256 = match launcher_checksum(downloader, sums, &asset.name, cancel) {
-        Ok(sha) => sha,
-        Err(reason) => return unavailable(reason),
+    let Some(minisig) = release
+        .assets
+        .iter()
+        .find(|asset| asset.name == "SHA256SUMS.minisig")
+    else {
+        return unavailable("release has no SHA256SUMS.minisig".into());
     };
+    let expected_sha256 =
+        match launcher_checksum(downloader, key, sums, minisig, &asset.name, cancel) {
+            Ok(sha) => sha,
+            Err(reason) => return unavailable(reason),
+        };
     UpdateCheck::Offer(UpdateOffer {
         page_url: release_page(&release.tag).expect("feed resolved a valid player tag"),
         tag: release.tag,
@@ -345,25 +362,33 @@ fn check_with(
 }
 
 fn release_page(tag: &str) -> Option<String> {
-    tag_channel(tag).map(|_| format!("https://github.com/{REPOSITORY}/releases/tag/{tag}"))
+    is_release_tag(tag).then(|| format!("https://github.com/{REPOSITORY}/releases/tag/{tag}"))
 }
 
+/// The launcher's SHA-256 from `SHA256SUMS`, read only after `SHA256SUMS.minisig` verified against `key`.
 fn launcher_checksum(
     downloader: &KitDownloader,
+    key: &TrustedKey,
     sums: &Asset,
+    minisig: &Asset,
     name: &str,
     cancel: &CancelToken,
 ) -> Result<String, String> {
     let dir = tempfile::tempdir().map_err(|error| error.to_string())?;
-    let path = dir.path().join("SHA256SUMS");
-    downloader
-        .download(sums, &path, &mut |_, _| {}, cancel)
-        .map_err(|error| error.message)?;
-    let bytes = read_limited(
-        File::open(path).map_err(|error| error.to_string())?,
-        MAX_SUMS_BYTES,
-    )
-    .map_err(|error| error.to_string())?;
+    let fetch = |asset: &Asset| -> Result<Vec<u8>, String> {
+        let path = dir.path().join(&asset.name);
+        downloader
+            .download(asset, &path, &mut |_, _| {}, cancel)
+            .map_err(|error| error.message)?;
+        read_limited(
+            File::open(path).map_err(|error| error.to_string())?,
+            MAX_SUMS_BYTES,
+        )
+        .map_err(|error| error.to_string())
+    };
+    let bytes = fetch(sums)?;
+    let signature = fetch(minisig)?;
+    key.verify_sums(&bytes, &signature)?;
     parse_sums(&bytes)?
         .get(name)
         .map(|sha| (*sha).into())
@@ -1221,7 +1246,7 @@ pub fn restart(path: &Path, args: &[OsString], old_commit: &str) -> Result<(), F
 mod tests {
     use super::*;
     use crate::download::test_server::{reply, spawn};
-    use crate::flow::Channel;
+    use crate::sig::testkit::TestKey;
     use serde_json::json;
 
     // v0.1.0~100, v0.1.0, and v0.1.0~101: actual repository ancestors.
@@ -1229,7 +1254,6 @@ mod tests {
     const NEW: &str = "e648f8682f5487fd6812e045d42a1bb809c554e1";
     const OLDER: &str = "feeeeef6327379ec7f60f75bb81124631656331f";
     const TAG: &str = "v0.2.0";
-    const NIGHTLY: &str = "nightly-20261223-e648f8682f54";
 
     fn offer(bytes: &[u8], base: &str) -> UpdateOffer {
         UpdateOffer {
@@ -1250,16 +1274,23 @@ mod tests {
         }
     }
 
-    fn release(id: u64, tag: &str, nightly: bool, names: &[&str], sums_size: usize) -> String {
+    fn release(
+        id: u64,
+        tag: &str,
+        prerelease: bool,
+        names: &[&str],
+        sums_size: usize,
+        sig_size: usize,
+    ) -> String {
         reply(
             "200 OK",
             "",
             &json!({
-                "id": id, "tag_name": tag, "prerelease": nightly, "draft": false,
+                "id": id, "tag_name": tag, "prerelease": prerelease, "draft": false,
                 "published_at": "2026-12-24T00:00:00Z", "html_url": "https://untrusted.invalid",
                 "assets": names.iter().enumerate().map(|(index, name)| json!({
                     "id": id + index as u64, "name": name,
-                    "size": if *name == "SHA256SUMS" { sums_size } else { 6 },
+                    "size": if *name == "SHA256SUMS" { sums_size } else if *name == "SHA256SUMS.minisig" { sig_size } else { 6 },
                     "updated_at": "2026-12-24T00:00:00Z",
                     "browser_download_url": "https://untrusted.invalid",
                 })).collect::<Vec<_>>(),
@@ -1274,8 +1305,21 @@ mod tests {
         response: Option<String>,
         sums: Option<&str>,
     ) -> UpdateCheck {
+        let signature = sums.map(|sums| TestKey::new(1).sign(sums.as_bytes()));
+        check_fixture_signed(tag, commit, response, sums, signature)
+    }
+
+    /// `signature` is the `SHA256SUMS.minisig` body the server returns (the launcher trusts `TestKey::new(1)`).
+    fn check_fixture_signed(
+        tag: &str,
+        commit: &str,
+        response: Option<String>,
+        sums: Option<&str>,
+        signature: Option<Vec<u8>>,
+    ) -> UpdateCheck {
         let kit_tag = format!("kit-{commit}");
         let sum_bytes = sums.map_or(0, str::len);
+        let sig_bytes = signature.as_ref().map_or(0, Vec::len);
         let object = reply(
             "200 OK",
             "",
@@ -1284,13 +1328,7 @@ mod tests {
         let mut steps = vec![
             (
                 vec![format!("/releases/tags/{tag}")],
-                release(
-                    100,
-                    tag,
-                    tag == NIGHTLY,
-                    &[LAUNCHER_WINDOWS, LAUNCHER_LINUX],
-                    0,
-                ),
+                release(100, tag, false, &[LAUNCHER_WINDOWS, LAUNCHER_LINUX], 0, 0),
             ),
             (vec![format!("/git/ref/tags/{tag}")], object.clone()),
             (
@@ -1301,6 +1339,7 @@ mod tests {
                     true,
                     &[
                         "SHA256SUMS",
+                        "SHA256SUMS.minisig",
                         "fo2-kit-linux-x64.tar.zst",
                         "fo2-kit-win-x64.zip",
                         "fo2-kit-linux-x64-manifest.json",
@@ -1312,6 +1351,7 @@ mod tests {
                         "ffmpeg-8.1.4.tar.xz",
                     ],
                     sum_bytes,
+                    sig_bytes,
                 ),
             ),
             (vec![format!("/git/ref/tags/{kit_tag}")], object),
@@ -1325,15 +1365,21 @@ mod tests {
                 reply("200 OK", "", sums),
             ));
         }
+        if let Some(signature) = signature {
+            steps.push((
+                vec!["/releases/assets/201".into()],
+                reply("200 OK", "", &String::from_utf8(signature).unwrap()),
+            ));
+        }
         let (base, server) = spawn(steps);
         let request = ReleaseRequest {
-            channel: tag_channel(tag),
             tag: Some(tag.into()),
         };
         let download = KitDownloader::for_test(&base);
         let result = check_with(
             &GitHubFeed::for_test(base),
             &download,
+            &TestKey::new(1).trusted(),
             &request,
             OWN,
             &CancelToken::new(),
@@ -1343,11 +1389,11 @@ mod tests {
     }
 
     #[test]
-    fn newer_nightly_offers_and_older_stable_does_not() {
+    fn newer_release_offers_and_older_does_not() {
         let expected = "c".repeat(64);
         let sums = format!("{expected}  {LAUNCHER_ASSET}\n");
         let fixture = check_fixture(
-            NIGHTLY,
+            TAG,
             NEW,
             Some(reply("200 OK", "", r#"{"status":"ahead","ahead_by":219}"#)),
             Some(&sums),
@@ -1357,7 +1403,7 @@ mod tests {
         };
         assert_eq!(found.expected_sha256, expected);
         assert_eq!(found.commit, NEW);
-        assert_eq!(found.page_url, release_page(NIGHTLY).unwrap());
+        assert_eq!(found.page_url, release_page(TAG).unwrap());
         assert_eq!(found.asset.name, LAUNCHER_ASSET);
         assert_eq!(
             check_fixture(
@@ -1375,10 +1421,7 @@ mod tests {
     #[test]
     fn same_unknown_or_ambiguous_commits_never_offer() {
         assert_eq!(check_fixture(TAG, OWN, None, None), UpdateCheck::UpToDate);
-        let request = ReleaseRequest {
-            channel: Some(Channel::Stable),
-            tag: None,
-        };
+        let request = ReleaseRequest::default();
         assert!(matches!(
             check(
                 &GitHubFeed::default(),
@@ -1406,6 +1449,36 @@ mod tests {
             matches!(check_fixture(TAG, NEW, Some(reply("429 Too Many Requests", "Retry-After: 30\r\n", "")), None),
             UpdateCheck::Unavailable { reason } if reason.contains("rate limit"))
         );
+    }
+
+    #[test]
+    fn an_unsigned_wrongly_signed_or_tampered_sums_file_never_offers() {
+        let expected = "c".repeat(64);
+        let sums = format!("{expected}  {LAUNCHER_ASSET}\n");
+        let ahead = || reply("200 OK", "", r#"{"status":"ahead"}"#);
+        let other_sums = format!("{}  {LAUNCHER_ASSET}\n", "d".repeat(64));
+        let signatures = [
+            // signed by another key
+            TestKey::new(2).sign(sums.as_bytes()),
+            // a valid signature over different sums (the sums were tampered with)
+            TestKey::new(1).sign(other_sums.as_bytes()),
+            // a legacy (non-prehashed) signature
+            TestKey::new(1).sign_legacy(sums.as_bytes()),
+            b"not a signature\n".to_vec(),
+        ];
+        for signature in signatures {
+            let result =
+                check_fixture_signed(TAG, NEW, Some(ahead()), Some(&sums), Some(signature));
+            assert!(
+                matches!(&result, UpdateCheck::Unavailable { reason } if reason.contains("SHA256SUMS")),
+                "{result:?}"
+            );
+        }
+        // sanity: the same fixture with the right signature offers
+        assert!(matches!(
+            check_fixture(TAG, NEW, Some(ahead()), Some(&sums)),
+            UpdateCheck::Offer(_)
+        ));
     }
 
     #[test]
@@ -1784,19 +1857,20 @@ mod tests {
     }
 
     #[test]
-    fn restart_strips_update_flags_and_retains_the_original_channel() {
+    fn restart_strips_update_flags_and_retains_the_other_arguments() {
         let original = [
             "--self-update",
             "--restart",
             "--check-update",
             "--updated-from",
             NEW,
-            "--channel",
-            "nightly",
+            "--data-dir",
+            "/data",
+            "--game-flag",
         ];
         assert_eq!(
             restart_args(&original.map(OsString::from), OWN),
-            ["--channel", "nightly", "--updated-from", OWN].map(OsString::from)
+            ["--game-flag", "--updated-from", OWN].map(OsString::from)
         );
     }
 }
