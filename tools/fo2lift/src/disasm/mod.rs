@@ -210,7 +210,7 @@ impl<'a> Disassembler<'a> {
         Ok(Some((function, instruction_count == 1 && first_is_jump)))
     }
 
-    fn probes_as_function_body(&mut self, va: u32, window: usize) -> Result<bool> {
+    pub(crate) fn probes_as_function_body(&mut self, va: u32, window: usize) -> Result<bool> {
         // py: disasm32.py:342-373
         let Some(bounds) = self.view.code_section_bounds(va) else {
             return Ok(false);

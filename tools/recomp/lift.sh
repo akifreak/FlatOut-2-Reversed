@@ -108,13 +108,13 @@ lift_summary() { grep -E '"functions"|lift_failures|unimplemented_total|seconds'
 echo "== FlatOut2.exe: seeds and catalog ($lift_route)"
 invalidate_exe_catalog_on_mode_change "$work" "$gen" "$route_stamp"
 if [[ ! -f $work/catalog.done ]]; then
-    [[ -f $work/vtable_seeds.json ]] || "${py[@]}" "$PCRECOMP/tools/cpp/vtable_scan.py" "$exe" --seeds "$work/vtable_seeds.json" | tail -1
+    [[ -f $work/vtable_seeds.json ]] || lift_step "$lift_route" vtable-scan "$PCRECOMP/tools/cpp/vtable_scan.py" "$exe" --seeds "$work/vtable_seeds.json" | tail -1
     [[ -f $work/rtti_seeds.json ]] || lift_step "$lift_route" rtti "$PCRECOMP/tools/cpp/rtti.py" "$exe" --seeds "$work/rtti_seeds.json" | tail -1
     # catalog.ps1 never runs this, though NOTES.md §5 counts on its seeds
     [[ -f $work/reloc_seeds.json ]] || lift_step "$lift_route" reloc-seeds "$scripts/reloc_seeds.py" "$exe" "$work/reloc_seeds.json"
     catalog_passes "$exe" "$work" "$lift_route"
-    "${py[@]}" "$scripts/sled_seeds.py" "$exe" "$work/catalog.json"
-    "${py[@]}" "$scripts/data_pointer_rescue.py" "$exe" "$work/catalog.json"
+    lift_step "$lift_route" sled-seeds "$scripts/sled_seeds.py" "$exe" "$work/catalog.json"
+    lift_step "$lift_route" data-pointer-rescue "$scripts/data_pointer_rescue.py" "$exe" "$work/catalog.json"
     printf '%s\n' "$route_stamp" > "$work/catalog.mode"
     touch "$work/catalog.done"
 elif [[ ! -f $work/catalog.mode ]]; then
