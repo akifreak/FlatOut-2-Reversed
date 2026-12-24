@@ -171,6 +171,6 @@ mod tests {
             updated_from(&args).unwrap(),
             (vec!["--smoke-window".into()], Some(old))
         );
-        assert!(updated_from(&args[..3]).is_err());
+        assert!(updated_from(&args[..2]).is_err());
     }
 }
