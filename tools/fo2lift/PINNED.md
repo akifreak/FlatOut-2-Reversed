@@ -62,3 +62,8 @@ Append one line per pinned behavior, with the Python file and line and a short d
 - `analyze.py:110-122`: at most 20 passes, Gauss-Seidel updates, a later `None` never clears a known delta; stderr counter repr in insertion order (`lw`)
 - `annotate.py:21-62`: `strip`, then `apply` replaces the `n`-th `RECOMP_ICALL(` with the n-th `icd`, and the first remaining `RECOMP_CALL(f)` per `cgs` entry (duplicates in order); count mismatches fail; `header` scans both `RECOMP_CALL` regexes over all units, sorted names, `k` defaults to 8 (`lw`)
 - `*recomp_[0-9]*.c` glob, `sorted()`, text mode: UTF-8 with universal newlines in, LF out (`lw`)
+
+- `lift32.py:785-787; simd32.py:117-132`: SIMD dispatch uses the original instruction, after scalar patch-site setup; only a true `handles` result calls `emit`, followed by the original instruction comment.
+- `simd32.py:135-136,188-192`: SIMD reuses scalar memory addressing and operand formatting; it adds the scalar assignment's semicolon.
+- `simd32.py:430-435; lift32.py:743-750`: SIMD COMI changes the setter and sequence only, before formatting the operands; its inline flag-kind store does not suppress the outer wrapper's store.
+- `simd32.py:161,176,195-199,496`: only `NotImplementedError` becomes the SIMD fallback; use its bare message verbatim.
