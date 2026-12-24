@@ -1149,7 +1149,7 @@ fn restart_args(args: &[OsString], old_commit: &str) -> Vec<OsString> {
     let mut original = args.iter();
     let mut clean = Vec::new();
     while let Some(arg) = original.next() {
-        if arg == "--updated-from" {
+        if arg == "--updated-from" || arg == "--data-dir" {
             original.next();
         } else if arg != "--self-update" && arg != "--check-update" && arg != "--restart" {
             clean.push(arg.clone());

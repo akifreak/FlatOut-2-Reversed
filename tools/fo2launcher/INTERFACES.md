@@ -107,7 +107,7 @@ progress on stdout; `--smoke-window` (L0: open the real window, wait for the fir
 - Restart: the new file is started detached with the original arguments (earlier `--updated-from`, `--self-update`,
   `--check-update` removed) plus `--updated-from <old commit>`, which suppresses update discovery for that start; the
   old process exits normally. `recover_at_start` (journal-driven) runs at every start before the UI.
-- Headless: `--check-update [--channel c] [--release <tag>]` prints one line (`update: available <tag> <commit>`,
-  `update: none (<reason>)`, `update: unavailable (<reason>)`) and exits 0; `--self-update [--channel c]` does check,
+- Headless: `--check-update [--channel c] [--release <tag>] [--data-dir <dir>]` prints one line (`update: available <tag> <commit>`,
+  `update: none (<reason>)`, `update: unavailable (<reason>)`) and exits 0; `--self-update [--channel c] [--data-dir <dir>]` does check,
   download, verify and placement without restarting (prints the new path or `link-only: <url>`; exit 0 when replaced or
   up to date, else 1); `--self-update --restart` also restarts. `--updated-from <commit>` is internal.
