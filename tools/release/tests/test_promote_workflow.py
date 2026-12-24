@@ -36,12 +36,18 @@ def asset(rel, name):
     return base64.b64decode(next(a["data"] for a in rel["assets"] if a["name"] == name))
 
 
+def need_rehearsal_tools():
+    need_tools()
+    if rehearsal.yaml is None:
+        raise unittest.SkipTest("PyYAML is missing")
+
+
 class PublishBase(unittest.TestCase):
     """release.yml's `publish` job, push arm, with the artifacts of a synthetic commit."""
 
     @classmethod
     def setUpClass(cls):
-        need_tools()
+        need_rehearsal_tools()
         scratch_dir(cls)
         cls.release = cls.scratch / "release"
         build_set(cls.release)

@@ -12,7 +12,10 @@ import subprocess
 import sys
 import tempfile
 
-import yaml
+try:
+    import yaml
+except ImportError:   # the tests skip themselves (need_tools in test_promote_check)
+    yaml = None
 
 ROOT = Path(__file__).resolve().parents[3]
 FAKE_GH = Path(__file__).resolve().parent / "fake_gh.py"

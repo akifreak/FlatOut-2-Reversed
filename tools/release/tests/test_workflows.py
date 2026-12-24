@@ -133,6 +133,23 @@ class Workflows(unittest.TestCase):
         self.assertIn("player assets \\([0-9]", PROMOTE)
         self.assertIn("kit assets \\([0-9]", PROMOTE)
 
+    def test_every_run_script_parses_as_bash_and_the_yaml_loads(self):
+        # a stand-in for actionlint, which is not installed everywhere: the YAML loads and each `run:` body is valid bash
+        try:
+            import yaml
+        except ImportError:
+            self.skipTest("PyYAML is missing")
+        import subprocess
+        for path in sorted((ROOT / ".github/workflows").glob("*.yml")):
+            doc = yaml.safe_load(path.read_text())
+            for job, body in doc["jobs"].items():
+                for step in body.get("steps", []):
+                    shell = step.get("shell") or body.get("defaults", {}).get("run", {}).get("shell") \
+                        or doc.get("defaults", {}).get("run", {}).get("shell", "bash")
+                    if "run" in step and shell == "bash":
+                        r = subprocess.run(["bash", "-n"], input=step["run"].replace("${{", "$ {{"), text=True, capture_output=True)
+                        self.assertEqual(r.returncode, 0, f"{path.name} {job} {step.get('name')}: {r.stderr}")
+
 
 if __name__ == "__main__":
     unittest.main()
