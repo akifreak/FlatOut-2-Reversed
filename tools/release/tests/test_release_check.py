@@ -1,11 +1,9 @@
-"""tools/release/promote_check.sh (two sets: player dir and kit dir) on a synthetic release and on tampered copies.
+"""tools/release/release_check.sh (two sets: player dir and kit dir) on a synthetic release and on tampered copies.
 
 The synthetic release (SyntheticSet) is built in a temporary directory: small real archives, manifests, licences, a fake
-ELF/AppImage and a fake PE launcher, no network. Every tampered copy replaces exactly one file or rule.
-RealNightly downloads the public layout-1 nightly (about 200 MB, generic User-Agent) once and checks that its
-layout is REJECTED ("layout 1 cannot be promoted"); it is skipped when the download fails, when
-FO2_PROMOTE_OFFLINE is set, or when tools are missing; FO2_PROMOTE_ASSETS=<dir> uses an existing download
-(read only)."""
+ELF/AppImage and a fake PE launcher, no network. Every tampered copy replaces exactly one file or rule. The signature tests
+(Signature) generate a throw-away key with the real `minisign` (`minisign -G -W`) and skip themselves when it is not
+installed; the "no verifier installed" paths run with an empty PATH and need nothing."""
 
 import hashlib
 import json
@@ -17,37 +15,17 @@ import struct
 import subprocess
 import tempfile
 import unittest
-import urllib.request
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[3]
-SCRIPT = ROOT / "tools/release/promote_check.sh"
+SCRIPT = ROOT / "tools/release/release_check.sh"
 KIT_FIXED = ["fo2-kit-linux-x64.tar.zst", "fo2-kit-win-x64.zip", "fo2-kit-linux-x64-manifest.json",
              "fo2-kit-win-x64-manifest.json", "fo2-kit-linux-x64-LICENSES.txt", "fo2-kit-win-x64-LICENSES.txt",
              "ffmpeg-8.1.4.tar.xz", "ffmpeg-linux-x64-config.txt", "ffmpeg-win-x64-config.txt"]
-TAG = "nightly-20261221-75c05ee5169e"
-SHORT = "75c05ee5169e"
-FIXED = ["fo2-kit-linux-x64.tar.zst", "fo2-kit-win-x64.zip", "fo2-kit-linux-x64-manifest.json",
-         "fo2-kit-win-x64-manifest.json", "fo2-kit-linux-x64-LICENSES.txt", "fo2-kit-win-x64-LICENSES.txt",
-         "ffmpeg-8.1.4.tar.xz", "ffmpeg-linux-x64-config.txt", "ffmpeg-win-x64-config.txt", "SHA256SUMS"]
 EXE = "FlatOut2Recomp-Launcher-x86_64.exe"
 APPIMAGE = "FlatOut2Recomp-Launcher-x86_64.AppImage"
 SYN_SHA = "ab" * 20
-SYN_TAG = "nightly-20261223-" + SYN_SHA[:12]
-
-
-def repo_slug():
-    if os.environ.get("FO2_RELEASE_REPO"):
-        return os.environ["FO2_RELEASE_REPO"]
-    url = subprocess.run(["git", "-C", str(ROOT), "remote", "get-url", "origin"], capture_output=True, text=True).stdout
-    m = re.search(r"github\.com[:/](.+?)(?:\.git)?\s*$", url)
-    return m.group(1) if m else None
-
-
-def full_sha():
-    out = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--verify", SHORT + "^{commit}"],
-                         capture_output=True, text=True)
-    return out.stdout.strip() if out.returncode == 0 and len(out.stdout.strip()) == 40 else None
+SYN_TAG = "v0.2.0"
 
 
 def fake_appimage(magic=b"AI\x02"):
@@ -113,7 +91,7 @@ def need_tools():
 
 def scratch_dir(cls):
     base = Path("/tmp/opencode") if Path("/tmp/opencode").is_dir() else Path(tempfile.gettempdir())
-    cls.scratch = Path(tempfile.mkdtemp(prefix="promote-check.", dir=base))
+    cls.scratch = Path(tempfile.mkdtemp(prefix="release-check.", dir=base))
     cls.addClassCleanup(shutil.rmtree, cls.scratch, ignore_errors=True)
 
 
@@ -165,25 +143,26 @@ class SyntheticSet(unittest.TestCase):
         r = self.run_check(self.player, self.kit)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(r.stdout.strip().splitlines()[-1],
-                         f"promote_check: ok: {SYN_TAG}, commit {SYN_SHA}, SHA256SUMS digest "
-                         f"{sha256(self.kit / 'SHA256SUMS')}, player assets 2, kit assets 10")
+                         f"release_check: ok: {SYN_TAG}, commit {SYN_SHA}, SHA256SUMS digest "
+                         f"{sha256(self.kit / 'SHA256SUMS')}, player assets 2, kit assets 10, signature not present")
         self.assertEqual(len(list(self.player.iterdir())), 2)
         self.assertEqual(len(list(self.kit.iterdir())), 10)
         self.assertEqual(len((self.kit / "SHA256SUMS").read_text().splitlines()), 11)
 
     def test_wrong_commit(self):
-        self.assertRejected((self.player, self.kit), "does not name commit", sha="0" * 40)
+        self.assertRejected((self.player, self.kit), "git_commit is not " + "0" * 40, sha="0" * 40)
 
     def test_usage_errors(self):
         self.assertEqual(subprocess.run(["bash", str(SCRIPT)], capture_output=True).returncode, 2)
         self.assertEqual(subprocess.run(["bash", str(SCRIPT), str(self.kit), SYN_TAG, self.sha],
                                         capture_output=True).returncode, 2)   # the old three-argument form
         self.assertEqual(self.run_check(self.player, self.kit, sha="abab").returncode, 2)
-        self.assertEqual(self.run_check(self.player, self.kit, tag="v0.1.0").returncode, 2)
+        for tag in ("v0.1", "0.2.0", "nightly-20261223-abababababab", "v0.2.0-rc1", "kit-" + SYN_SHA):
+            self.assertEqual(self.run_check(self.player, self.kit, tag=tag).returncode, 2, tag)
         self.assertEqual(self.run_check(self.scratch / "nope", self.kit).returncode, 2)
         self.assertEqual(self.run_check(self.player, self.scratch / "nope").returncode, 2)
 
-    def test_old_single_directory_layout_cannot_be_promoted(self):
+    def test_old_single_directory_layout_is_not_supported(self):
         # layout 1: launchers, kit files and SHA256SUMS together in one directory
         player, kit = self.variant()
         one = kit.parent / "one"
@@ -193,7 +172,7 @@ class SyntheticSet(unittest.TestCase):
                 shutil.copy(p, one / p.name)
         r = self.run_check(one, one)
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
-        self.assertIn("layout 1 cannot be promoted", r.stderr)
+        self.assertIn("layout 1 is not supported", r.stderr)
         # the same set as the player dir with an empty kit dir is no better
         empty = kit.parent / "empty"
         empty.mkdir()
@@ -356,42 +335,131 @@ class SyntheticSet(unittest.TestCase):
         self.assertRejected(self.tampered_launcher(EXE, b"MZ" + b"\x00" * 10), "has no PE header")
 
 
-class RealNightly(unittest.TestCase):
-    """The real layout-1 nightly (everything in one release): it can never be promoted."""
+class Signature(unittest.TestCase):
+    """--require-signature and a present SHA256SUMS.minisig, with keys generated by the real minisign."""
 
     @classmethod
     def setUpClass(cls):
-        if os.environ.get("FO2_PROMOTE_OFFLINE"):
-            raise unittest.SkipTest("FO2_PROMOTE_OFFLINE is set")
         need_tools()
-        cls.sha = full_sha()
-        if cls.sha is None:
-            raise unittest.SkipTest(f"commit {SHORT} is not in this checkout")
+        if shutil.which("minisign") is None:
+            raise unittest.SkipTest("minisign is not installed")
         scratch_dir(cls)
-        given = os.environ.get("FO2_PROMOTE_ASSETS")
-        if given:
-            cls.assets = Path(given).resolve()
-            return
-        slug = repo_slug()
-        if slug is None:
-            raise unittest.SkipTest("no GitHub remote to download from")
-        cls.assets = cls.scratch / "assets"
-        cls.assets.mkdir()
-        for name in FIXED:
-            url = f"https://github.com/{slug}/releases/download/{TAG}/{name}"
-            request = urllib.request.Request(url, headers={"User-Agent": "release-check"})
-            try:
-                with urllib.request.urlopen(request, timeout=120) as r, open(cls.assets / name, "wb") as f:
-                    shutil.copyfileobj(r, f)
-            except OSError as e:
-                raise unittest.SkipTest(f"download of {name} failed: {e}")
+        cls.release = cls.scratch / "release"
+        build_set(cls.release)
+        cls.keys = cls.scratch / "keys"
+        cls.keys.mkdir()
+        cls.pub, cls.other_pub = cls.make_key("good"), cls.make_key("other")
 
-    def test_layout_1_nightly_is_rejected(self):
-        r = subprocess.run(["bash", str(SCRIPT), str(self.assets), str(self.assets), TAG, self.sha],
-                           capture_output=True, text=True)
+    @classmethod
+    def make_key(cls, name):
+        pub, sec = cls.keys / f"{name}.pub", cls.keys / f"{name}.key"
+        subprocess.run(["minisign", "-G", "-W", "-f", "-p", str(pub), "-s", str(sec)], check=True, capture_output=True)
+        return pub
+
+    def signed(self, key="good", sums=None):
+        """A copy of the set whose SHA256SUMS is signed by <key> (over `sums` when given: a signature of other bytes)."""
+        root = Path(tempfile.mkdtemp(prefix="s.", dir=self.scratch)) / "set"
+        shutil.copytree(self.release, root)
+        target = root / "kit" / "SHA256SUMS" if sums is None else sums
+        if sums is not None:
+            sums.write_bytes((root / "kit" / "SHA256SUMS").read_bytes() + b"")
+        subprocess.run(["minisign", "-S", "-s", str(self.keys / f"{key}.key"), "-m", str(target),
+                        "-x", str(root / "kit" / "SHA256SUMS.minisig")], check=True, capture_output=True)
+        return root / "player", root / "kit"
+
+    def run_check(self, player, kit, *flags, pub=None, env_path=None):
+        env = dict(os.environ, FO2_MINISIGN_PUB=str(pub or self.pub))
+        if env_path is not None:
+            env["PATH"] = env_path
+        return subprocess.run(["bash", str(SCRIPT), str(player), str(kit), SYN_TAG, SYN_SHA, *flags],
+                              capture_output=True, text=True, env=env)
+
+    def test_good_signature_with_and_without_the_flag(self):
+        player, kit = self.signed()
+        for flags in ((), ("--require-signature",)):
+            r = self.run_check(player, kit, *flags)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertTrue(r.stdout.strip().splitlines()[-1].endswith("kit assets 11, signature verified"), r.stdout)
+
+    def test_missing_signature(self):
+        player, kit = self.signed()
+        (kit / "SHA256SUMS.minisig").unlink()
+        r = self.run_check(player, kit, "--require-signature")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("SHA256SUMS.minisig is missing", r.stderr)
+        self.assertEqual(self.run_check(player, kit).returncode, 0)   # a draft before signing
+
+    def test_wrong_key(self):
+        player, kit = self.signed(key="other")
+        for flags in ((), ("--require-signature",)):
+            r = self.run_check(player, kit, *flags)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            self.assertIn("does not verify", r.stderr)
+
+    def test_tampered_sums_after_signing(self):
+        player, kit = self.signed()
+        # a launcher and its SHA256SUMS line change together: every other rule holds, only the signature breaks
+        replace(player / EXE, fake_exe() + b"x")
+        write_sums(kit, player)
+        r = self.run_check(player, kit, "--require-signature")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("does not verify", r.stderr)
+
+    def test_garbled_signature(self):
+        player, kit = self.signed()
+        (kit / "SHA256SUMS.minisig").write_text("not a signature\n")
+        r = self.run_check(player, kit, "--require-signature")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        r = self.run_check(player, kit)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        (kit / "SHA256SUMS.minisig").write_bytes(b"")
+        self.assertEqual(self.run_check(player, kit, "--require-signature").returncode, 1)
+
+    def test_trusted_comment_is_not_trusted(self):
+        player, kit = self.signed()
+        text = (kit / "SHA256SUMS.minisig").read_text().splitlines()
+        text[2] = "trusted comment: something else"   # the global signature covers it: the check must fail
+        (kit / "SHA256SUMS.minisig").write_text("\n".join(text) + "\n")
+        self.assertEqual(self.run_check(player, kit, "--require-signature").returncode, 1)
+
+    def test_extra_asset_next_to_the_signature_is_still_rejected(self):
+        player, kit = self.signed()
+        (kit / "SHA256SUMS.minisig.bak").write_text("x")
+        r = self.run_check(player, kit, "--require-signature")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("unexpected asset in the kit dir: SHA256SUMS.minisig.bak", r.stderr)
+
+    def test_no_verifier_installed(self):
+        # an empty PATH holds none of the tools: use a directory with only the symlinks the script needs, but no minisign
+        bin_dir = self.scratch / "bin-without-minisign"
+        if not bin_dir.exists():
+            bin_dir.mkdir()
+            for tool in ("jq", "sha256sum", "tar", "zstd", "unzip", "cmp", "od", "tr", "cut", "sort", "find", "mapfile",
+                         "cat", "rm", "grep", "sed", "mktemp", "dirname", "head", "tail", "awk", "env", "basename"):
+                found = shutil.which(tool)
+                if found:
+                    os.symlink(found, bin_dir / tool)
+            os.symlink(shutil.which("bash"), bin_dir / "bash")
+        player, kit = self.signed()
+        r = self.run_check(player, kit, "--require-signature", env_path=str(bin_dir))
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
-        self.assertIn("layout 1 cannot be promoted", r.stderr)
+        self.assertIn("needs minisign", r.stderr)
+        r = self.run_check(player, kit, env_path=str(bin_dir))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("NOT checked", r.stderr)
+        self.assertTrue(r.stdout.strip().splitlines()[-1].endswith("kit assets 11, signature not checked"))
+        # no signature and no verifier, without the flag: nothing to say
+        plain = (self.release / "player", self.release / "kit")
+        r = self.run_check(*plain, env_path=str(bin_dir))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
+    def test_the_real_public_key_is_a_valid_key_file(self):
+        # the committed key must at least parse: a signature by another key is rejected cleanly (exit 1, not a crash)
+        player, kit = self.signed()
+        r = subprocess.run(["bash", str(SCRIPT), str(player), str(kit), SYN_TAG, SYN_SHA, "--require-signature"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("does not verify against minisign.pub", r.stderr)
 
 if __name__ == "__main__":
     unittest.main()

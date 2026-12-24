@@ -5,7 +5,7 @@
 #
 # Every function validates the file's names and its exact membership BEFORE any `sha256sum -c` touches downloaded
 # data, so a hostile SHA256SUMS (a path, an option-looking name, a duplicate, a stray line) can never make
-# sha256sum read or write anywhere else. Used by promote_check.sh, release.yml's publish, promote.yml and gate.sh.
+# sha256sum read or write anywhere else. Used by release_check.sh, release.yml's draft job, publish.sh and gate.sh.
 # Every function prints its complaint on stderr and returns 1 (usage errors return 2).
 
 # The 9 kit files of layout 2 without the FFmpeg source archive (its name carries a version).

@@ -4,7 +4,7 @@ GitHub model kept in the JSON file $FAKE_GH_STATE. Every call is appended to $FA
 Nothing here touches a network.
 
 State: {"releases": [...], "tags": {name: {"type", "sha"}}, "tag_objects": {sha: {"object": {...}, "message": ...}},
-"next_id", "clock", "latest", "fail": [substrings], "corrupt": [tags whose first uploaded asset is altered], "hooks": [a third party adds a Git tag after N matching calls], "malformed": ["releases", "releases-shape", "refs"] (answers that are cut off or of the wrong shape), "runs": [...], "jobs": {run id: [...]}}.
+"next_id", "clock", "latest", "fail": [substrings], "corrupt": [tags whose first uploaded asset is altered], "heads": {branch: commit}, "hooks": [a third party adds a Git tag after N matching calls], "malformed": ["releases", "releases-shape", "refs"] (answers that are cut off or of the wrong shape), "runs": [...], "jobs": {run id: [...]}}.
 A release: id, tag_name, draft, prerelease, target_commitish, published_at, assets [{id, name, data(b64)}].
 `fail`: every call whose argument line contains one of these substrings fails with HTTP 500 (a `delete:<tag>` entry
 makes `gh release delete <tag>` fail), so a test can say "the API broke here"."""
@@ -150,6 +150,11 @@ def api(state, args):
         if name not in state["tags"]:
             not_found()
         emit({"ref": f"refs/tags/{name}", "object": state["tags"][name]}, args, False)
+    elif rest.startswith("git/ref/heads/"):
+        name = rest[len("git/ref/heads/"):]
+        if name not in state.get("heads", {}):
+            not_found()
+        emit({"ref": f"refs/heads/{name}", "object": {"type": "commit", "sha": state["heads"][name]}}, args, False)
     elif rest.startswith("git/tags/"):
         obj = state["tag_objects"].get(rest[len("git/tags/"):])
         if obj is None:

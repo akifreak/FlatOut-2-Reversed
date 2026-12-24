@@ -14,7 +14,7 @@ import tempfile
 
 try:
     import yaml
-except ImportError:   # the tests skip themselves (need_tools in test_promote_check)
+except ImportError:   # the tests skip themselves (need_tools in test_release_check)
     yaml = None
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -29,19 +29,21 @@ def load_workflow(name):
 
 
 class Rehearsal:
-    def __init__(self, test, workflow, repo="owner/repo", sha="ab" * 20, event="push", ref_name="main"):
+    def __init__(self, test, workflow, repo="owner/repo", sha="ab" * 20, event="push", ref_name="main", version="0.2.0",
+                 ref="refs/heads/main"):
         base = Path("/tmp/opencode") if Path("/tmp/opencode").is_dir() else Path(tempfile.gettempdir())
         self.dir = Path(tempfile.mkdtemp(prefix="rehearsal.", dir=base))
         test.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
         self.workflow = load_workflow(workflow)
         self.sha, self.repo, self.event, self.ref_name = sha, repo, event, ref_name
+        self.version, self.ref = version, ref
         self.outputs = {}           # {"step id": {"name": value}} and {"job:<needs>": {...}}
         self.needs = {}
         self.log = self.dir / "gh.log"
         self.state_file = self.dir / "state.json"
         self.log.write_text("")
         self.state = {"releases": [], "tags": {}, "tag_objects": {}, "next_id": 1000, "clock": 0, "latest": None,
-                      "fail": [], "corrupt": [], "runs": [], "jobs": {}}
+                      "fail": [], "corrupt": [], "runs": [], "jobs": {}, "heads": {"main": sha}}
         self.save()
         self.bin = self.dir / "bin"
         self.bin.mkdir()
@@ -118,7 +120,7 @@ class Rehearsal:
         if parts[0] == "needs":
             return self.needs.get(parts[1], {}).get(parts[3] if len(parts) > 3 else "result", "")
         return {"github.event_name": self.event, "github.token": "token", "github.repository": self.repo,
-                "github.ref_name": self.ref_name, "github.ref": "refs/heads/main", "runner.temp": str(self.temp),
+                "github.ref_name": self.ref_name, "github.ref": self.ref, "inputs.version": self.version, "runner.temp": str(self.temp),
                 "github.sha": self.sha}.get(path, "")
 
     def evaluate(self, expr):
@@ -145,7 +147,7 @@ class Rehearsal:
         env = {k: os.environ[k] for k in ("HOME", "LANG", "LC_ALL", "TZ") if k in os.environ}
         env.update({
             "PATH": f"{self.bin}:" + os.environ["PATH"], "GH_TOKEN": "token", "GH_REPO": self.repo,
-            "GITHUB_REPOSITORY": self.repo, "GITHUB_SHA": self.sha, "GITHUB_REF_NAME": self.ref_name,
+            "GITHUB_REPOSITORY": self.repo, "GITHUB_SHA": self.sha, "GITHUB_REF_NAME": self.ref_name, "GITHUB_REF": self.ref,
             "GITHUB_EVENT_NAME": self.event, "GITHUB_OUTPUT": str(self.github_output), "RUNNER_TEMP": str(self.temp),
             "GITHUB_WORKSPACE": str(self.workspace), "FAKE_GH_STATE": str(self.state_file), "FAKE_GH_LOG": str(self.log),
             "FAKE_NOT_ON_MAIN": str(self.dir / "not_on_main"),
