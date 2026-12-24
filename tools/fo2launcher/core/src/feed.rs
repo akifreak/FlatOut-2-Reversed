@@ -313,7 +313,9 @@ impl GitHubFeed {
                 self.get(&format!("/releases?per_page=30&page={page}"), cancel)?;
             for release in releases {
                 if !release.is_stable()
-                    || !release.asset_names().is_ok_and(|names| player_layout(&names))
+                    || !release
+                        .asset_names()
+                        .is_ok_and(|names| player_layout(&names))
                 {
                     continue;
                 }
@@ -501,7 +503,13 @@ mod tests {
     }
 
     /// A player release as the launcher expects it: the two launchers.
-    fn release(id: u64, tag: &str, prerelease: bool, draft: bool, published: Option<&str>) -> Value {
+    fn release(
+        id: u64,
+        tag: &str,
+        prerelease: bool,
+        draft: bool,
+        published: Option<&str>,
+    ) -> Value {
         release_with(id, tag, prerelease, draft, published, player_names())
     }
 
@@ -635,7 +643,9 @@ mod tests {
         assert_eq!(result.assets.len(), 11);
         assert!(result.assets[0].url.contains("/releases/assets/130#"));
         assert_eq!(result.launcher_assets.len(), 2);
-        assert!(result.launcher_assets[0].url.contains("/releases/assets/110#"));
+        assert!(result.launcher_assets[0]
+            .url
+            .contains("/releases/assets/110#"));
         server.join().unwrap();
     }
 
@@ -661,7 +671,12 @@ mod tests {
 
     #[test]
     fn etag_and_rate_limit() {
-        let list = || fixture(json!([release(11, "v0.2.0", false, false, CURRENT)]), "ETag: \"releases-1\"\r\n");
+        let list = || {
+            fixture(
+                json!([release(11, "v0.2.0", false, false, CURRENT)]),
+                "ETag: \"releases-1\"\r\n",
+            )
+        };
         let mut steps = vec![(vec![], list())];
         steps.extend(kit_steps("v0.2.0", fixture(kit(30, false), ""), SHA));
         steps.push((

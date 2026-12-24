@@ -346,11 +346,11 @@ fn check_with(
     else {
         return unavailable("release has no SHA256SUMS.minisig".into());
     };
-    let expected_sha256 = match launcher_checksum(downloader, key, sums, minisig, &asset.name, cancel)
-    {
-        Ok(sha) => sha,
-        Err(reason) => return unavailable(reason),
-    };
+    let expected_sha256 =
+        match launcher_checksum(downloader, key, sums, minisig, &asset.name, cancel) {
+            Ok(sha) => sha,
+            Err(reason) => return unavailable(reason),
+        };
     UpdateCheck::Offer(UpdateOffer {
         page_url: release_page(&release.tag).expect("feed resolved a valid player tag"),
         tag: release.tag,
@@ -1467,7 +1467,8 @@ mod tests {
             b"not a signature\n".to_vec(),
         ];
         for signature in signatures {
-            let result = check_fixture_signed(TAG, NEW, Some(ahead()), Some(&sums), Some(signature));
+            let result =
+                check_fixture_signed(TAG, NEW, Some(ahead()), Some(&sums), Some(signature));
             assert!(
                 matches!(&result, UpdateCheck::Unavailable { reason } if reason.contains("SHA256SUMS")),
                 "{result:?}"
