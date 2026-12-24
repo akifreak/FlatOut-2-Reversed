@@ -7,7 +7,6 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use fo2launcher_core::{
-    flow::Channel,
     paths::{self, Dirs},
     update,
 };
@@ -59,6 +58,12 @@ fn update_data_dir(args: Vec<String>) -> Result<(Vec<String>, Option<String>), S
     Ok((kept, root))
 }
 
+const USAGE: &str =
+    "Usage: FlatOut2Recomp-Launcher [--version | --licenses | --self-check | --smoke-window | \
+     --headless-install [--release <vX.Y.Z>] --game <dir> [--data-dir <dir>] | \
+     --check-update [--release <vX.Y.Z>] [--data-dir <dir>] | \
+     --self-update [--restart] [--data-dir <dir>]]";
+
 fn run(args: &[String]) -> Result<ExitCode, String> {
     let (args, updated_from) = updated_from(args)?;
     let (args, root) = update_data_dir(args)?;
@@ -75,10 +80,15 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         eprintln!("{notice}");
     }
     match args.first().map(String::as_str) {
-        None => window::run(false, None, updated_from, recovery_notice)?,
-        Some("--channel") if updated_from.is_some() && args.len() == 2 => {
-            let channel = Channel::parse(&args[1]).ok_or("Expected stable or nightly")?;
-            window::run(false, Some(channel), updated_from, recovery_notice)?;
+        None => window::run(false, updated_from, recovery_notice)?,
+        Some(_)
+            if args
+                .iter()
+                .any(|arg| arg == "--channel" || arg.starts_with("--channel=")) =>
+        {
+            return Err(format!(
+                "--channel was removed: the launcher reads only the newest published vX.Y.Z release.\n{USAGE}"
+            ));
         }
         Some("--version") if args.len() == 1 => {
             println!("{NAME} {} ({OWN_COMMIT})", env!("CARGO_PKG_VERSION"));
@@ -89,19 +99,14 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             .map_err(|error| error.to_string())?,
         Some("--self-check") if args.len() == 1 => cli::self_check()?,
         Some("--smoke-window") if args.len() == 1 => {
-            window::run(true, None, updated_from, recovery_notice)?
+            window::run(true, updated_from, recovery_notice)?
         }
         Some("--headless-install") => return cli::install(&args),
         Some("--check-update" | "--self-update") if updated_from.is_none() => {
             return cli::launcher_update(&args, &dirs);
         }
         _ => {
-            return Err(format!(
-                "Usage: {NAME} [--version | --licenses | --self-check | --smoke-window | \
-                 --headless-install --channel <stable|nightly> [--release <tag>] --game <dir> [--data-dir <dir>] | \
-                 --check-update [--channel <stable|nightly>] [--release <tag>] | \
-                 --self-update [--channel <stable|nightly>] [--restart]]"
-            ));
+            return Err(USAGE.into());
         }
     }
     Ok(ExitCode::SUCCESS)
@@ -143,11 +148,11 @@ mod tests {
             "--check-update",
             "--data-dir",
             "/x",
-            "--channel",
-            "nightly",
+            "--release",
+            "v0.2.0",
         ]))
         .unwrap();
-        assert_eq!(rest, args(&["--check-update", "--channel", "nightly"]));
+        assert_eq!(rest, args(&["--check-update", "--release", "v0.2.0"]));
         assert_eq!(root.as_deref(), Some("/x"));
         let install = args(&["--headless-install", "--data-dir", "/y"]);
         assert_eq!(update_data_dir(install.clone()).unwrap(), (install, None));
@@ -158,14 +163,13 @@ mod tests {
     fn updated_from_marks_restart_without_retaining_the_flag() {
         let old = "a".repeat(40);
         let args = [
-            "--channel".into(),
-            "nightly".into(),
+            "--smoke-window".into(),
             "--updated-from".into(),
             old.clone(),
         ];
         assert_eq!(
             updated_from(&args).unwrap(),
-            (vec!["--channel".into(), "nightly".into()], Some(old))
+            (vec!["--smoke-window".into()], Some(old))
         );
         assert!(updated_from(&args[..3]).is_err());
     }

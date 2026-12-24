@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use fo2launcher_core::flow::{BuildProgress, Channel, ErrorKind, Event, FlowState, Step};
+use fo2launcher_core::flow::{BuildProgress, ErrorKind, Event, FlowState, Step};
 use fo2launcher_core::update::{Placement, Target, UpdateOffer};
 
 pub const BUILD_STAGES: [&str; 5] = ["validate", "lift", "compile", "archive", "install"];
@@ -66,7 +66,7 @@ impl LauncherUpdate {
 #[derive(Default)]
 pub struct InstallView {
     pub state: Option<FlowState>,
-    pub release: Option<(String, Channel, bool)>,
+    pub release: Option<String>,
     pub reused: bool,
     pub download: Option<DownloadProgress>,
     pub download_complete: bool,
@@ -102,11 +102,7 @@ impl InstallView {
     pub fn apply(&mut self, event: Event) {
         match event {
             Event::StepStarted(step) => self.state = Some(FlowState::Running(step)),
-            Event::Resolved {
-                tag,
-                channel,
-                fell_back,
-            } => self.release = Some((tag, channel, fell_back)),
+            Event::Resolved { tag } => self.release = Some(tag),
             Event::KitReused { .. } => self.reused = true,
             Event::Downloading { asset, done, total } => {
                 self.download = Some(DownloadProgress { asset, done, total });
@@ -271,19 +267,14 @@ mod tests {
         let game = Path::new("My Game");
         let mut view = InstallView::new(game.into());
         view.apply(Event::Resolved {
-            tag: "nightly".into(),
-            channel: Channel::Nightly,
-            fell_back: true,
+            tag: "v0.2.0".into(),
         });
         view.apply(Event::KitReused {
-            tag: "nightly".into(),
+            tag: "v0.2.0".into(),
         });
         view.apply(Event::StepFinished(Step::Activate));
         assert!(view.reused);
-        assert_eq!(
-            view.release,
-            Some(("nightly".into(), Channel::Nightly, true))
-        );
+        assert_eq!(view.release.as_deref(), Some("v0.2.0"));
         assert_eq!(view.verdict(game), None);
         view.apply(Event::GameChecked {
             ok: true,
