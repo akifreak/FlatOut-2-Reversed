@@ -52,6 +52,10 @@ class Snapshot:
                 output.write(f"\n# tools/recomp/{name}\n".encode() + self.tool(f"tools/recomp/{name}").read_bytes())
         (self.port / "project-tools").mkdir()
         shutil.copyfile(self.tool("tools/recomp/dll_catalog.py"), self.port / "project-tools/dll_catalog.py")
+        # R6 needs the config exactly as run_lift.py sees it (hooks and skippable lists appended).
+        saved = self.ref / "lift-config"
+        shutil.copytree(self.port / "config", saved.with_name("lift-config.tmp"))
+        saved.with_name("lift-config.tmp").rename(saved)
         # make_kit.py patches the Portmaster runtime; no patch may silently start
         # changing scripts or config this oracle copied without applying it.
         for patch in self.tool("tools/recomp/patches").glob("*.patch"):
@@ -204,13 +208,16 @@ def main():
     verify(main, game, ref, args.ref_r3)
 
 
+DEV_MARKER = "lw.done"  # exactly gen/lw.done; every other file stays strictly compared
+
+
 def synthesize_history(main, directory):
     """No earlier reference tree is left: take the last accepted lift in main/build (gen and include) as the history."""
     for folder in ("gen", "include"):
         root = main / "build" / folder
         # lw.done is a developer marker of lift.sh; the builder's lift never writes it.
         lines = [f"{sha256(p)}  {p.relative_to(root).as_posix()}" for p in sorted(root.rglob("*"))
-                 if p.is_file() and p.name != "lw.done"]
+                 if p.is_file() and not (folder == "gen" and p.relative_to(root).as_posix() == DEV_MARKER)]
         if not lines:
             raise RuntimeError(f"{root} is empty: nothing to accept the snapshot against")
         (directory / f"{folder}.sha").write_text("\n".join(lines) + "\n")
